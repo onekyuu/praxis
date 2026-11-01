@@ -32,6 +32,34 @@ praxis 为当前 Coding Agent 模型提供可按任务读取的工程与代码�
 
 交付报告区分通过、失败和未执行，证据对应最终代码。缺少 TDD 记录不能单独证明代码错误；文件存在、模型自述和局部检查通过也不能替代真实任务验收。
 
+## 开发与测试
+
+开发基线为 Node.js 24，使用项目指定的 pnpm 12.16.1；TypeScript 保持严格检查与 ESM，语言目标为 ES2024，Node 类型使用 24 系列。
+
+```sh
+pnpm install --frozen-lockfile
+pnpm typecheck
+pnpm build
+pnpm test
+```
+
+`pnpm build` 只将生产源码编译到 `dist/`。`pnpm test` 先清理 `.test-dist/`，使用 `tsconfig.test.json` 编译源码与测试，再在该目录中运行 Node 内置测试，避免重复执行 TypeScript 源测试或保留已删除测试的旧输出。`dist/` 与 `.test-dist/` 均由 Git 和格式工具忽略。
+
+运行指定测试文件时，参数使用测试编译目录中的相对路径和 `.js` 扩展名，例如源码 `tests/runtime.test.ts` 对应：
+
+```sh
+pnpm test tests/runtime.test.js
+```
+
+也可分别执行编译与指定测试：
+
+```sh
+pnpm test:build
+node --test .test-dist/tests/runtime.test.js
+```
+
+当前基础测试在真实临时目录中读写文件，通过独立进程导入编译后的 ESM 入口，验证交互取消的退出码及目录清理，不修改真实个人配置。此测试用于确认运行基线，不作为新增产品行为的 TDD 红灯证据；后续行为实现按任务中的 RED／GREEN 要求推进。
+
 ## 安装与使用说明（后续补充）
 
 后续将在此补充私人 `.tgz` 安装、内容选择与依赖确认、预览、配置复用、Codex App／CLI 接入与重载、状态含义、安全移除及失败恢复。目标是用户级按需接入，保护业务仓库、其他客户端和用户修改；这些安装行为当前尚未交付。
