@@ -10,7 +10,40 @@
 
 例如订单编辑区同时包含独立的地址校验与保存交互时，可提取地址编辑组件，使草稿和校验有清楚所有者；一行带格式的总价显示直接保留，无需仅按 JSX 行数抽组件。相关状态逻辑构成可命名能力、被复用或有独立生命周期时才提取 Hook，不把所有状态例行搬入 `useXxx`。
 
-用户动作在事件处理处完成，与外部系统同步时使用 Effect，处理依赖、清理和过期结果。列表身份、受控输入和生命周期按框架契约处理，检查错误 key 或渲染中重复定义组件带来的状态重置。`memo`、`useMemo`、`useCallback` 基于可解释的性能问题或引用稳定性契约使用。
+用户动作在事件处理处完成，与外部系统同步时使用 Effect，处理依赖、清理和过期结果。受控输入和生命周期按框架契约处理，检查渲染中重复定义组件带来的状态重置。`memo`、`useMemo`、`useCallback` 基于可解释的性能问题或引用稳定性契约使用。
+
+## JSX 与渲染数据
+
+**条件性。** 一组 JSX 项表达同一概念、结构相同，仅标签、样式、链接等值变化时，将变化项组织成命名数据，用一个模板渲染。固定定义放在所属功能附近，依赖 Props 或状态的分支先选出具名结果，再交给 JSX。同一项的标签与色块等相关字段放在同一条记录中。
+
+例如在地图组件所在模块定义推荐等级图例。
+
+```tsx
+const RECOMMENDATION_LEGEND = [
+  { grade: 'S', swatchClass: 'legend-s' },
+  { grade: 'A', swatchClass: 'legend-a' },
+  { grade: 'B', swatchClass: 'legend-b' },
+  { grade: 'C', swatchClass: 'legend-c' },
+  { grade: 'D', swatchClass: 'legend-d' },
+];
+```
+
+组件根据当前图层选出 `legendItems`，然后渲染。
+
+```tsx
+<ul>
+  {legendItems.map(({ grade, swatchClass }) => (
+    <li key={grade}>
+      <i className={swatchClass} aria-hidden="true" />
+      {grade}
+    </li>
+  ))}
+</ul>
+```
+
+图例只有简单展示时，可以保留在地图组件里。各有独立语义、结构或交互的少量元素适合直接写 JSX，简短的显示条件也可以内联。
+
+**正确性。** 列表使用来自数据、在同级唯一且稳定的 `key`。图例的等级在同一列表内唯一且身份稳定时，可以用 `grade`。验收切换图层后的标签、顺序和色块对应关系。
 
 ## UI、样式与可访问性
 
