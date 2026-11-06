@@ -20,7 +20,9 @@ praxis 为当前 Coding Agent 模型提供可按任务读取的工程与代码�
 
 入口先读取[通用实施要求](content/standards/implementation.md)，再按任务涉及的内容选择[书写](content/standards/writing.md)、[设计拆分](content/standards/design.md)、[文件模块](content/standards/modules.md)、[数据错误边界](content/standards/boundaries.md)和[验证](content/standards/verification.md)。正文保持一份，不要求每次全量加载。
 
-[语言索引](content/languages/README.md)提供 TypeScript、Frontend／React、Python 和 Rust 专项。只读取任务相关且内容集中提供的专项；Frontend／React 依赖 TypeScript 的类型与模块规则，Python 和 Rust 不引入其他语言。后续按需安装时，索引将只列选中内容及明确确认的必要依赖。
+接口、权限和后台任务按需读取[后端服务](content/standards/backend.md)。涉及查询、事务、表结构或迁移时读取[关系型数据库](content/standards/database.md)。
+
+专项按任务读取。前端通用专项覆盖网页 UI、布局、样式和可访问性，React 专项覆盖组件、Hooks 和 JSX，并依赖 TypeScript 的类型与模块规则。前端通用专项可独立选择。后续按需安装时，索引将只列选中内容及明确确认的必要依赖。[语言索引](content/languages/README.md)
 
 规范区分正确性要求、条件性原则和风格默认值。业务项目的明确规范、工具配置与稳定惯例优先于风格默认值；正确性问题仍按真实契约核实。拆函数、组件或文件依据职责、状态和理解成本，不按统一行数触发；不为采用个人默认风格扩大改动。
 
