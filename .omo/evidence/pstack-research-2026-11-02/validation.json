@@ -1,0 +1,31 @@
+{
+  "scenario": "Static pstack research report: pinned source inventory, exact downloaded blob integrity, cited source existence and line-range validity",
+  "invocation": "python3 .omo/evidence/pstack-research-2026-11-02/validate.py",
+  "observable": "exit 0, result PASS, errors empty; 182 valid pinned source citations; inventory 58/24/23/2/3",
+  "result": "PASS",
+  "upstream_commit": "ae5650febf4320793844c12c4adaa937f417f8da",
+  "report": "/Volumes/SanDisk/Workspace/praxis/docs/research/pstack-analysis-2026-11-02.md",
+  "report_bytes": 51279,
+  "report_sha256": "db8cd383253e8bf1d6fe8fac9e4896e1b63811a261b70276a1b62d1d4dc74c82",
+  "source_snapshot": "/tmp/pstack-research-2026-11-02/research-snapshot.json",
+  "source_files_retrieved": 143,
+  "pstack_blobs_verified_against_tree": 142,
+  "pinned_line_citations": 182,
+  "counts": {
+    "normal_skills": 58,
+    "principle_skills": 24,
+    "playbooks": 23,
+    "agents": 2,
+    "benny_skills": 3
+  },
+  "errors": [],
+  "limits": "Static research only. No upstream executable, test suite, plugin installation, automation or live service integration was executed.",
+  "semantic_spot_checks": [
+    "poteto-mode: triggers 13-37, principles 39-80, autonomy 82-90, playbooks 122-150",
+    "architect: multiple structural candidates and optional checkpoint",
+    "show-me-your-work: append-only records, transcript audit, independent review",
+    "statechart: limits and code replay; atomic output publish",
+    "watch-pr: missing checks fail closed; no merge execution",
+    "Benny: dormant pack; trusted thread marker; draft PR only"
+  ]
+}
