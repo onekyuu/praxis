@@ -7,5 +7,5 @@ node_modules/
 # Local planning and evidence
 /.agents/
 /.omo/
-/docs/superpower/
+/docs/
 /openspec/
