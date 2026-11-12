@@ -1,6 +1,6 @@
 # TypeScript／JavaScript
 
-本专项补充任务已读取的通用规范，不代替[数据边界](../standards/boundaries.md)、[文件模块](../standards/modules.md)或[行为验证](../standards/verification.md)。
+本专项补充任务已读取的通用规范，不代替[数据边界](boundaries.md)、[文件模块](modules.md)或[行为验证](verification.md)。
 
 ## 正确性
 
@@ -13,9 +13,15 @@
 
 ## 默认值与项目优先
 
-当跨模块调用方依赖特定的返回形状，且实现改动可能改变推断结果时，显式标注这部分公开契约。清楚的局部类型交给推断。普通命名函数优先函数声明，短回调使用箭头函数；既有风格、`this` 语义和工具约束优先。
+沿用项目的命名、格式和模块约定。缺少明确约定时，采用以下写法。
+
+- 变量、参数和函数使用 `camelCase`，类、接口和类型别名使用 `PascalCase`。
+- 普通命名函数优先用 `function` 声明，短回调用箭头函数。需要特定 `this` 行为时，按调用契约选择写法。
+- 当跨模块调用方依赖特定的返回形状，且实现改动可能改变推断结果时，显式标注这部分公开契约。清楚的局部类型交给推断。
 
 例如项目规定 `export const parseOrder = (...) => ...`，并使用 `orderParser.ts` 命名时，新增同类解析器沿用它；不为默认函数声明或文件命名偏好批量迁移现有接口。
+
+命名、函数写法和源码组织可参考 Google 的 TS／JS 指南及 Airbnb 的 JavaScript 指南。Google 的旧版纯 JavaScript 指南已停止更新，页面指向 TS／JS 指南。[Google TS/JS Style Guide](https://google.github.io/styleguide/tsguide.html) · [Airbnb JavaScript Style Guide](https://github.com/airbnb/javascript) · [Google 旧版 JavaScript 指南](https://google.github.io/styleguide/jsguide.html)
 
 ## 按改动检查
 

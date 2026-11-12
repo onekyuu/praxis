@@ -1,6 +1,15 @@
 # React
 
-React 任务读取本专项和[语言索引](README.md)中的 TypeScript 专项，核对 Props、状态变体和模块边界。任务也涉及网页布局、样式或可访问性时，通过索引读取已安装的前端通用专项。
+任务涉及 TypeScript／JavaScript 类型、模块或实现约定时，按[规范索引](README.md)补读 TypeScript。任务涉及网页布局、样式或可访问性时，补读前端通用专项。
+
+## 组件与 JSX 风格
+
+**默认值。** 沿用项目的组件写法和 JSX 格式。缺少明确约定时，采用以下写法。
+
+- 组件名使用 `PascalCase`。新建命名函数组件时优先用函数声明，例如 `export function OrderSummary(props: OrderSummaryProps)`。
+- 简短的 JSX 标签可以写在一行。属性需要换行时，每行放一个属性，多行 JSX 返回值用括号包裹。
+
+组件声明可参考 Grafana，组件命名和 JSX 排版可参考 Airbnb。Airbnb 的类组件示例对应早期 React，组件实现应按项目所用版本选择。React 的旧版贡献指南也把 Airbnb 作为代码风格参考。[Grafana Frontend Style Guide](https://github.com/grafana/grafana/blob/main/contribute/style-guides/frontend.md) · [Airbnb React/JSX Style Guide](https://github.com/airbnb/javascript/blob/master/react/README.md) · [React 旧版贡献指南](https://legacy.reactjs.org/docs/how-to-contribute.html#style-guide)
 
 ## 组件、状态与 Hooks
 
