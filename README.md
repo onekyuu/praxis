@@ -2,7 +2,7 @@
 
 praxis 为当前 Coding Agent 模型提供可按任务读取的工程与代码规范，帮助功能开发、缺陷修复和代码审查遵循业务项目约定，并交付实际验证证据。
 
-当前已提供共享规范、语言专项和三个任务入口的内容源。CLI 仍为初始化示例，安装、状态、选择导出、移除及私人 `.tgz` 分发尚未实现；此处不提供可运行的安装命令。
+规范正文与统一索引位于 `content/guidance/`，三个任务入口位于 `content/skills/`。CLI 仍为初始化示例，安装、状态、选择导出、移除及私人 `.tgz` 分发尚未实现；此处不提供可运行的安装命令。
 
 ## 三个任务入口
 
@@ -18,15 +18,19 @@ praxis 为当前 Coding Agent 模型提供可按任务读取的工程与代码�
 
 ## 按需读取与项目约定
 
-入口先读取[通用实施要求](content/standards/implementation.md)，再按任务涉及的内容选择[书写](content/standards/writing.md)、[设计拆分](content/standards/design.md)、[文件模块](content/standards/modules.md)、[数据错误边界](content/standards/boundaries.md)和[验证](content/standards/verification.md)。正文保持一份，不要求每次全量加载。
+入口先读取[通用实施要求](content/guidance/implementation.md)，再按任务涉及的内容选择[书写](content/guidance/writing.md)、[设计拆分](content/guidance/design.md)、[文件模块](content/guidance/modules.md)、[数据错误边界](content/guidance/boundaries.md)和[验证](content/guidance/verification.md)。正文保持一份，不要求每次全量加载。
 
-[语言索引](content/languages/README.md)提供 TypeScript、Frontend／React、Python 和 Rust 专项。只读取任务相关且内容集中提供的专项；Frontend／React 依赖 TypeScript 的类型与模块规则，Python 和 Rust 不引入其他语言。后续按需安装时，索引将只列选中内容及明确确认的必要依赖。
+接口、权限和后台任务按需读取[后端服务](content/guidance/backend.md)。涉及查询、事务、表结构或迁移时读取[关系型数据库](content/guidance/database.md)。
+
+安装方案按客户端和任务入口选择。选中任一入口时，共享规范、全部专项和索引随入口部署一份。Frontend、React、Backend、Database 和各语言规范都使用同一规则，作为入口的参考文档。
+
+执行任务时，入口根据实际改动读取相关正文。例如，React 页面改动涉及布局时读取前端通用与 React 专项，涉及 TypeScript 类型契约时再读 TypeScript。Python 后端任务按需读取 Python、Backend，以及涉及关系型数据库时的 Database。其余规范文件仅随包存放。[规范索引](content/guidance/README.md)
 
 规范区分正确性要求、条件性原则和风格默认值。业务项目的明确规范、工具配置与稳定惯例优先于风格默认值；正确性问题仍按真实契约核实。拆函数、组件或文件依据职责、状态和理解成本，不按统一行数触发；不为采用个人默认风格扩大改动。
 
 ## TDD 与证据
 
-完整策略见 [TDD 指导](content/standards/tdd.md)。有清楚、稳定测试路径的行为变更默认采用小步红—绿—重构，可实用回归的缺陷先在原代码上观察目标行为失败。环境故障和无关编译错误不是有效红灯；首次已通过要查明原因并据实记录。
+完整策略见 [TDD 指导](content/guidance/tdd.md)。有清楚、稳定测试路径的行为变更默认采用小步红—绿—重构，可实用回归的缺陷先在原代码上观察目标行为失败。环境故障和无关编译错误不是有效红灯；首次已通过要查明原因并据实记录。
 
 保持行为的重构先确认相关测试基线，必要时补刻画测试，保持绿色重构并复验。文档、纯格式等改动检查实际产物；无实用测试路径且未明确强制 TDD 时，说明原因、执行最接近行为的验证并列出未覆盖部分。用户或项目明确要求 TDD 时，遇到无法执行的障碍需报告并等待调整，不能静默改为事后补测，也不能删除已有实现补做红灯。
 
@@ -62,6 +66,8 @@ node --test .test-dist/tests/runtime.test.js
 
 ## 安装与使用说明（后续补充）
 
-后续将在此补充私人 `.tgz` 安装、内容选择与依赖确认、预览、配置复用、Codex App／CLI 接入与重载、状态含义、安全移除及失败恢复。目标是用户级按需接入，保护业务仓库、其他客户端和用户修改；这些安装行为当前尚未交付。
+后续将在此补充私人 `.tgz` 安装、入口选择与随附规范、预览、配置复用、Codex App／CLI 接入与重载、状态含义、安全移除及失败恢复。这些安装行为当前尚未交付。
+
+改选入口或升级时，praxis 会整套替换经确认归属的插件生成目录。替换和卸载会清除其中的手工修改及额外文件，预览会在确认前提示。请将需要保留的个性化配置放在生成目录之外。业务仓库、用户配置、其他客户端及其他插件受保护；目标归属无法确认时，操作会停止并报告冲突。
 
 规范和 Skills 独立编写，pstack 仅作为已有研究的参考；阅读和执行正文不要求下载或访问它。已完成开发、缺陷修复和只读审查三个隔离样例的单次对照试用，验证了显式读取入口后的代码、报告及检查结果；这不能证明稳定质量提升，真实插件接入、自动匹配及跨平台效果仍未验收。
