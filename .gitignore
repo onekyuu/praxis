@@ -4,7 +4,8 @@ node_modules/
 /dist/
 /.test-dist/
 
-# Local planning documents
+# Local planning and evidence
 /.agents/
+/.omo/
 /docs/superpower/
 /openspec/
