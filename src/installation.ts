@@ -14,8 +14,11 @@ export const selectResources: SelectResources = (selection) => {
       },
     };
   }
-  const entries = [...selection.skills, ...selection.workflows];
-  const skillResources = entries.toSorted().map((entry) => SKILL_RESOURCES[entry]);
+
+  const entries = Object.values(SKILL_RESOURCES)
+    .map((resource) => resource.entry)
+    .toSorted();
+  const skillResources = entries.map((entry) => SKILL_RESOURCES[entry]);
 
   return {
     ok: true,

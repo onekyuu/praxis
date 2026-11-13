@@ -1,20 +1,16 @@
 import assert from 'node:assert/strict';
-import test from 'node:test';
 import { statSync } from 'node:fs';
+import test from 'node:test';
 
 import type { ResolvedSelection, Selection } from '../../src/contracts.js';
 import { selectResources } from '../../src/installation.js';
 
-test('selects only the develop entry with all bundled guidance', () => {
-  const selection: Selection = {
-    client: 'codex',
-    skills: ['develop'],
-    workflows: [],
-  };
+test('resolves all Codex entries and bundled guidance', () => {
+  const selection: Selection = { client: 'codex' };
 
   const expected: ResolvedSelection = {
-    selection: { client: 'codex', skills: ['develop'], workflows: [] },
-    entries: ['develop'],
+    selection: { client: 'codex' },
+    entries: ['debug', 'develop', 'review'],
     resources: [
       {
         kind: 'guidance',
@@ -102,9 +98,21 @@ test('selects only the develop entry with all bundled guidance', () => {
       },
       {
         kind: 'skill',
+        id: 'skill:debug',
+        entry: 'debug',
+        source: 'content/skills/debug/SKILL.md',
+      },
+      {
+        kind: 'skill',
         id: 'skill:develop',
         entry: 'develop',
         source: 'content/skills/develop/SKILL.md',
+      },
+      {
+        kind: 'skill',
+        id: 'skill:review',
+        entry: 'review',
+        source: 'content/skills/review/SKILL.md',
       },
     ],
   };
@@ -114,41 +122,10 @@ test('selects only the develop entry with all bundled guidance', () => {
   assert.deepEqual(actual, { ok: true, value: expected });
 });
 
-test('selects the develop workflow with all bundled guidance', () => {
-  const selection: Selection = { client: 'codex', skills: [], workflows: ['develop'] };
-
-  const result = selectResources(selection);
-
-  assert.ok(result.ok);
-  assert.deepEqual(result.value.entries, ['develop']);
-  assert.deepEqual(
-    result.value.resources.map((resource) => resource.id),
-    [
-      'guidance:backend',
-      'guidance:boundaries',
-      'guidance:database',
-      'guidance:design',
-      'guidance:frontend',
-      'guidance:implementation',
-      'guidance:modules',
-      'guidance:python',
-      'guidance:react',
-      'guidance:rust',
-      'guidance:tdd',
-      'guidance:typescript',
-      'guidance:verification',
-      'guidance:writing',
-      'skill:develop',
-    ],
-  );
-});
-
 test('rejects unsupported clients', () => {
   const result = selectResources({
     // @ts-expect-error 模拟 JavaScript 调用传入不受支持的客户端。
     client: 'claude-code',
-    skills: ['develop'],
-    workflows: [],
   });
 
   assert.ok(!result.ok);
@@ -156,17 +133,12 @@ test('rejects unsupported clients', () => {
   assert.deepEqual(result.error.path, ['client']);
 });
 
-test('resolves each Codex entry to real bundled files', () => {
+test('resolves Codex resources to real bundled files', () => {
   const projectRoot = new URL('../../../', import.meta.url);
+  const result = selectResources({ client: 'codex' });
 
-  for (const entry of ['develop', 'review', 'debug'] as const) {
-    const result = selectResources({ client: 'codex', skills: [entry], workflows: [] });
-
-    assert.ok(result.ok);
-    assert.ok(result.value.resources.some((resource) => resource.id === `skill:${entry}`));
-
-    for (const { source } of result.value.resources) {
-      assert.ok(statSync(new URL(source, projectRoot)).isFile(), source);
-    }
+  assert.ok(result.ok);
+  for (const { source } of result.value.resources) {
+    assert.ok(statSync(new URL(source, projectRoot)).isFile(), source);
   }
 });
