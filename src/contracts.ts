@@ -1,6 +1,4 @@
 export type ClientId = 'codex';
-export type SkillId = 'develop' | 'review' | 'debug';
-export type WorkflowId = 'develop' | 'review' | 'debug';
 export type EntryId = 'develop' | 'review' | 'debug';
 
 export type GuidanceId =
@@ -21,8 +19,6 @@ export type GuidanceId =
 
 export interface Selection {
   readonly client: ClientId;
-  readonly skills: readonly SkillId[];
-  readonly workflows: readonly WorkflowId[];
 }
 
 export type Resource =
@@ -47,7 +43,7 @@ export interface ResolvedSelection {
   readonly resources: readonly Resource[];
 }
 
-export type IssueCode = 'UNKNOWN_CLIENT' | 'UNKNOWN_SKILL' | 'UNKNOWN_WORKFLOW' | 'EMPTY_SELECTION';
+export type IssueCode = 'UNKNOWN_CLIENT';
 
 export interface Issue {
   readonly code: IssueCode;
