@@ -43,6 +43,9 @@ export interface ResolvedSelection {
   readonly resources: readonly Resource[];
 }
 
+export type HostAction =
+  'add-source' | 'install-plugin' | 'refresh-plugin' | 'uninstall-plugin' | 'remove-source';
+
 export type IssueCode = 'UNKNOWN_CLIENT';
 
 export interface Issue {

@@ -1,5 +1,12 @@
 import { GUIDANCE_RESOURCES, SKILL_RESOURCES } from './catalog.js';
-import type { ResolvedSelection, Result, Selection, ClientId, EntryId } from './contracts.js';
+import type {
+  ClientId,
+  EntryId,
+  HostAction,
+  ResolvedSelection,
+  Result,
+  Selection,
+} from './contracts.js';
 import { lstat } from 'node:fs/promises';
 
 export type SelectResources = (selection: Selection) => Result<ResolvedSelection>;
@@ -43,9 +50,6 @@ interface PreviewState {
 }
 
 type PreviewConflict = 'TARGET_UNOWNED' | 'SOURCE_CONFLICT' | 'SHARED_SOURCE';
-
-type HostAction =
-  'add-source' | 'install-plugin' | 'refresh-plugin' | 'uninstall-plugin' | 'remove-source';
 
 export interface InstallPreview {
   readonly client: ClientId;
