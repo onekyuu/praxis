@@ -2,14 +2,15 @@ import { execFile } from 'node:child_process';
 import { mkdir, readFile, realpath, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
 
 import type { HostAction, Resource } from '../contracts.js';
 
 const PLUGIN_NAME = 'praxis';
 const PLUGIN_PATH = `plugins/${PLUGIN_NAME}`;
-const MARKETPLACE_NAME = 'praxis-local';
-const PLUGIN_ID = `${PLUGIN_NAME}@${MARKETPLACE_NAME}`;
+export const CODEX_MARKETPLACE_NAME = 'praxis-local';
+const PLUGIN_ID = `${PLUGIN_NAME}@${CODEX_MARKETPLACE_NAME}`;
 const execFileAsync = promisify(execFile);
 
 type RunCodex = (args: readonly string[]) => Promise<string>;
@@ -115,7 +116,7 @@ function hasLocalMarketplace(output: string, marketplaceDirectory: string): bool
         'Codex marketplace list contains an invalid entry.',
       );
     }
-    if (marketplace.name !== MARKETPLACE_NAME) {
+    if (marketplace.name !== CODEX_MARKETPLACE_NAME) {
       continue;
     }
     const source = 'marketplaceSource' in marketplace ? marketplace.marketplaceSource : undefined;
@@ -147,7 +148,7 @@ const PLUGIN_COMMANDS = {
   'install-plugin': ['plugin', 'add', PLUGIN_ID],
   'refresh-plugin': ['plugin', 'add', PLUGIN_ID],
   'uninstall-plugin': ['plugin', 'remove', PLUGIN_ID],
-  'remove-source': ['plugin', 'marketplace', 'remove', MARKETPLACE_NAME],
+  'remove-source': ['plugin', 'marketplace', 'remove', CODEX_MARKETPLACE_NAME],
 } satisfies Record<Exclude<HostAction, 'add-source'>, readonly string[]>;
 
 async function addLocalMarketplace(run: RunCodex, root: string): Promise<void> {
@@ -164,7 +165,7 @@ async function addLocalMarketplace(run: RunCodex, root: string): Promise<void> {
     typeof response !== 'object' ||
     response === null ||
     !('marketplaceName' in response) ||
-    response.marketplaceName !== MARKETPLACE_NAME ||
+    response.marketplaceName !== CODEX_MARKETPLACE_NAME ||
     !('installedRoot' in response) ||
     response.installedRoot !== root
   ) {
@@ -174,6 +175,19 @@ async function addLocalMarketplace(run: RunCodex, root: string): Promise<void> {
       'Codex did not confirm the expected praxis-local marketplace and path.',
     );
   }
+}
+
+export async function isCodexMarketplaceRegistered(
+  marketplaceDirectory: string,
+  run: RunCodex = runCodex,
+): Promise<boolean> {
+  const output = await runHostCommand(run, 'list-sources', [
+    'plugin',
+    'marketplace',
+    'list',
+    '--json',
+  ]);
+  return hasLocalMarketplace(output, marketplaceDirectory);
 }
 
 export async function applyCodexHostActions(
@@ -192,13 +206,7 @@ export async function applyCodexHostActions(
     }
     throw error;
   });
-  const output = await runHostCommand(run, 'list-sources', [
-    'plugin',
-    'marketplace',
-    'list',
-    '--json',
-  ]);
-  let hasSource = hasLocalMarketplace(output, root);
+  let hasSource = await isCodexMarketplaceRegistered(root, run);
   for (const action of actions) {
     if (action === 'add-source') {
       if (!hasSource) {
@@ -229,12 +237,16 @@ export function resolveCodexMarketplaceDirectory(homeDirectory = homedir()): str
   return join(homeDirectory, '.local', 'share', 'praxis', 'codex', 'marketplace');
 }
 
+export function resolveCodexPluginDirectory(marketplaceDirectory: string): string {
+  return join(marketplaceDirectory, PLUGIN_PATH);
+}
+
 export async function generateCodexPlugin(
   resources: readonly Resource[],
   marketplaceDirectory: string,
   packageDirectory: string,
-): Promise<void> {
-  const pluginDirectory = join(marketplaceDirectory, PLUGIN_PATH);
+): Promise<string> {
+  const pluginDirectory = resolveCodexPluginDirectory(marketplaceDirectory);
   const guidanceDirectory = join(pluginDirectory, 'references', 'guidance');
   const packageJson: unknown = JSON.parse(
     await readFile(join(packageDirectory, 'package.json'), 'utf8'),
@@ -249,24 +261,27 @@ export async function generateCodexPlugin(
     throw new Error('npm 包的 package.json 缺少有效的 version。');
   }
   const index = await readFile(join(packageDirectory, 'content', 'guidance', 'README.md'), 'utf8');
-
-  // 生成入口仅接收待创建的来源目录，已发布目录由安装流程另行处理。
-  await mkdir(marketplaceDirectory);
-  await mkdir(guidanceDirectory, { recursive: true });
-  await writeFile(join(guidanceDirectory, 'README.md'), index);
+  const documents = new Map([[join(guidanceDirectory, 'README.md'), index]]);
 
   for (const resource of resources) {
     const markdown = await readFile(join(packageDirectory, resource.source), 'utf8');
     if (resource.kind === 'skill') {
-      const destination = join(pluginDirectory, 'skills', resource.entry, 'SKILL.md');
-      await mkdir(dirname(destination), { recursive: true });
-      await writeFile(
-        destination,
+      documents.set(
+        join(pluginDirectory, 'skills', resource.entry, 'SKILL.md'),
         markdown.replaceAll('](../../guidance/', '](../../references/guidance/'),
       );
     } else {
-      await writeFile(join(guidanceDirectory, `${resource.guidance}.md`), markdown);
+      documents.set(join(guidanceDirectory, `${resource.guidance}.md`), markdown);
     }
+  }
+
+  validatePluginReferences(documents);
+
+  // 生成入口仅接收待创建的来源目录，已发布目录由安装流程另行处理。
+  await mkdir(marketplaceDirectory);
+  for (const [path, markdown] of documents) {
+    await mkdir(dirname(path), { recursive: true });
+    await writeFile(path, markdown);
   }
 
   const manifest = {
@@ -278,7 +293,7 @@ export async function generateCodexPlugin(
   await writeFile(join(pluginDirectory, 'plugin.json'), JSON.stringify(manifest, null, 2) + '\n');
 
   const marketplace = {
-    name: MARKETPLACE_NAME,
+    name: CODEX_MARKETPLACE_NAME,
     plugins: [
       {
         name: PLUGIN_NAME,
@@ -294,4 +309,28 @@ export async function generateCodexPlugin(
     join(marketplaceMetadata, 'marketplace.json'),
     JSON.stringify(marketplace, null, 2) + '\n',
   );
+  return packageJson.version;
+}
+
+function validatePluginReferences(documents: ReadonlyMap<string, string>): void {
+  const outputFiles = new Set(Array.from(documents.keys(), (path) => resolve(path)));
+  for (const [path, markdown] of documents) {
+    const document = pathToFileURL(path);
+    for (const [, bracketed, unbracketed] of markdown.matchAll(/\]\(\s*(?:<([^>]+)>|([^\s)]+))/g)) {
+      const link = bracketed ?? unbracketed;
+      if (/^(?:https?:|mailto:|#)/i.test(link)) {
+        continue;
+      }
+      if (
+        !link.startsWith('/') &&
+        !/[:\\]/.test(link) &&
+        outputFiles.has(fileURLToPath(new URL(link, document)))
+      ) {
+        continue;
+      }
+      throw Object.assign(new Error(`Invalid plugin reference in ${path}: ${link}`), {
+        code: 'INVALID_PLUGIN_REFERENCE',
+      });
+    }
+  }
 }
