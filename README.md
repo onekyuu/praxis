@@ -87,3 +87,5 @@ pnpm test tests/installation/selection.test.js tests/installation/plan.test.js
 ```
 
 规范和 Skills 独立编写，pstack 仅作为已有研究的参考；阅读和执行正文不要求下载或访问它。已完成开发、缺陷修复和只读审查三个隔离样例的单次对照试用，验证了显式读取入口后的代码、报告及检查结果；这不能证明稳定质量提升，真实插件接入、自动匹配及跨平台效果仍未验收。
+
+[实用性对照实验](experiments/README.md)记录启用与关闭 praxis 的比较方法、验收标准和可复核证据的归档要求。
