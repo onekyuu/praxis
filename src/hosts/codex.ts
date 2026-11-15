@@ -20,7 +20,7 @@ async function runCodex(args: readonly string[]): Promise<string> {
   return stdout;
 }
 
-type CodexAction = 'list-sources' | HostAction;
+type CodexAction = 'list-sources' | 'list-plugins' | HostAction;
 type CodexErrorCode =
   | 'SOURCE_CONFLICT'
   | 'INVALID_HOST_RESPONSE'
@@ -28,7 +28,7 @@ type CodexErrorCode =
   | 'POLICY_DENIED'
   | 'CODEX_COMMAND_FAILED';
 
-class CodexHostError extends Error {
+export class CodexHostError extends Error {
   constructor(
     readonly code: CodexErrorCode,
     readonly action: CodexAction,
@@ -190,6 +190,83 @@ export async function isCodexMarketplaceRegistered(
   return hasLocalMarketplace(output, marketplaceDirectory);
 }
 
+export async function isCodexPluginAttached(
+  marketplaceDirectory: string,
+  version: string,
+  run?: RunCodex,
+): Promise<boolean> {
+  const plugin = await getCodexInstalledPlugin(marketplaceDirectory, run);
+  return plugin !== null && plugin.enabled && plugin.version === version;
+}
+
+export async function getCodexInstalledPlugin(
+  marketplaceDirectory: string,
+  run: RunCodex = runCodex,
+): Promise<{ readonly version: string; readonly enabled: boolean } | null> {
+  const action = 'list-plugins';
+  const output = await runHostCommand(run, action, [
+    'plugin',
+    'list',
+    '--marketplace',
+    CODEX_MARKETPLACE_NAME,
+    '--json',
+  ]);
+  const response = parseHostResponse(output, action);
+  if (
+    typeof response !== 'object' ||
+    response === null ||
+    !('installed' in response) ||
+    !Array.isArray(response.installed)
+  ) {
+    throw new CodexHostError(
+      'INVALID_HOST_RESPONSE',
+      action,
+      'Codex plugin list did not return an installed plugin array.',
+    );
+  }
+
+  const installed: readonly unknown[] = response.installed;
+  const path = resolveCodexPluginDirectory(marketplaceDirectory);
+  let plugin: { version: string; enabled: boolean } | null = null;
+  for (const entry of installed) {
+    if (
+      typeof entry !== 'object' ||
+      entry === null ||
+      !('pluginId' in entry) ||
+      typeof entry.pluginId !== 'string'
+    ) {
+      throw new CodexHostError(
+        'INVALID_HOST_RESPONSE',
+        action,
+        'Codex plugin list contains an invalid entry.',
+      );
+    }
+    if (entry.pluginId !== PLUGIN_ID) {
+      continue;
+    }
+    if (
+      plugin !== null ||
+      !('version' in entry) ||
+      typeof entry.version !== 'string' ||
+      entry.version.length === 0 ||
+      !('installed' in entry) ||
+      entry.installed !== true ||
+      !('enabled' in entry) ||
+      typeof entry.enabled !== 'boolean' ||
+      !('source' in entry) ||
+      !isLocalPluginSource(entry.source, path)
+    ) {
+      throw new CodexHostError(
+        'INVALID_HOST_RESPONSE',
+        action,
+        'Codex did not return a unique installed plugin from the expected source.',
+      );
+    }
+    plugin = { version: entry.version, enabled: entry.enabled };
+  }
+  return plugin;
+}
+
 export async function applyCodexHostActions(
   marketplaceDirectory: string,
   actions: readonly HostAction[],
@@ -241,13 +318,7 @@ export function resolveCodexPluginDirectory(marketplaceDirectory: string): strin
   return join(marketplaceDirectory, PLUGIN_PATH);
 }
 
-export async function generateCodexPlugin(
-  resources: readonly Resource[],
-  marketplaceDirectory: string,
-  packageDirectory: string,
-): Promise<string> {
-  const pluginDirectory = resolveCodexPluginDirectory(marketplaceDirectory);
-  const guidanceDirectory = join(pluginDirectory, 'references', 'guidance');
+export async function readCodexPackageVersion(packageDirectory: string): Promise<string> {
   const packageJson: unknown = JSON.parse(
     await readFile(join(packageDirectory, 'package.json'), 'utf8'),
   );
@@ -260,19 +331,89 @@ export async function generateCodexPlugin(
   ) {
     throw new Error('npm 包的 package.json 缺少有效的 version。');
   }
-  const index = await readFile(join(packageDirectory, 'content', 'guidance', 'README.md'), 'utf8');
-  const documents = new Map([[join(guidanceDirectory, 'README.md'), index]]);
+  return packageJson.version;
+}
 
+const GUIDANCE_DIRECTORY = join('references', 'guidance');
+const GUIDANCE_INDEX = join(GUIDANCE_DIRECTORY, 'README.md');
+const PLUGIN_MANIFEST = 'plugin.json';
+const MARKETPLACE_METADATA = join('.agents', 'plugins');
+
+function resolveResourcePath(resource: Resource): string {
+  if (resource.kind === 'skill') {
+    return join('skills', resource.entry, 'SKILL.md');
+  }
+  return join(GUIDANCE_DIRECTORY, `${resource.guidance}.md`);
+}
+
+export function codexPluginFiles(resources: readonly Resource[]): readonly string[] {
+  return [PLUGIN_MANIFEST, GUIDANCE_INDEX, ...resources.map(resolveResourcePath)];
+}
+
+export function resolveCodexMarketplaceManifest(marketplaceDirectory: string): string {
+  return join(marketplaceDirectory, MARKETPLACE_METADATA, 'marketplace.json');
+}
+
+export async function isExclusiveCodexMarketplace(manifestPath: string): Promise<boolean> {
+  const json = await readFile(manifestPath, 'utf8');
+  let manifest: unknown;
+  try {
+    manifest = JSON.parse(json);
+  } catch {
+    return false;
+  }
+  if (
+    typeof manifest !== 'object' ||
+    manifest === null ||
+    !('name' in manifest) ||
+    manifest.name !== CODEX_MARKETPLACE_NAME ||
+    !('plugins' in manifest) ||
+    !Array.isArray(manifest.plugins) ||
+    manifest.plugins.length !== 1
+  ) {
+    return false;
+  }
+  const [plugin]: readonly unknown[] = manifest.plugins;
+  if (
+    typeof plugin !== 'object' ||
+    plugin === null ||
+    !('name' in plugin) ||
+    plugin.name !== PLUGIN_NAME ||
+    !('source' in plugin)
+  ) {
+    return false;
+  }
+  return isLocalPluginSource(plugin.source, `./${PLUGIN_PATH}`);
+}
+
+function isLocalPluginSource(source: unknown, path: string): boolean {
+  return (
+    typeof source === 'object' &&
+    source !== null &&
+    'source' in source &&
+    source.source === 'local' &&
+    'path' in source &&
+    source.path === path
+  );
+}
+
+export async function generateCodexPlugin(
+  resources: readonly Resource[],
+  marketplaceDirectory: string,
+  packageDirectory: string,
+): Promise<string> {
+  const pluginDirectory = resolveCodexPluginDirectory(marketplaceDirectory);
+  const version = await readCodexPackageVersion(packageDirectory);
+  const index = await readFile(join(packageDirectory, 'content', 'guidance', 'README.md'), 'utf8');
+  const documents = new Map([[join(pluginDirectory, GUIDANCE_INDEX), index]]);
   for (const resource of resources) {
     const markdown = await readFile(join(packageDirectory, resource.source), 'utf8');
-    if (resource.kind === 'skill') {
-      documents.set(
-        join(pluginDirectory, 'skills', resource.entry, 'SKILL.md'),
-        markdown.replaceAll('](../../guidance/', '](../../references/guidance/'),
-      );
-    } else {
-      documents.set(join(guidanceDirectory, `${resource.guidance}.md`), markdown);
-    }
+    documents.set(
+      join(pluginDirectory, resolveResourcePath(resource)),
+      resource.kind === 'skill'
+        ? markdown.replaceAll('](../../guidance/', '](../../references/guidance/')
+        : markdown,
+    );
   }
 
   validatePluginReferences(documents);
@@ -287,10 +428,10 @@ export async function generateCodexPlugin(
   const manifest = {
     $schema: 'https://agent-plugins.org/schemas/1.0.0/plugin.schema.json',
     name: PLUGIN_NAME,
-    version: packageJson.version,
+    version,
     description: '用于开发、缺陷修复和代码审查的工程规范。',
   };
-  await writeFile(join(pluginDirectory, 'plugin.json'), JSON.stringify(manifest, null, 2) + '\n');
+  await writeFile(join(pluginDirectory, PLUGIN_MANIFEST), JSON.stringify(manifest, null, 2) + '\n');
 
   const marketplace = {
     name: CODEX_MARKETPLACE_NAME,
@@ -303,13 +444,10 @@ export async function generateCodexPlugin(
       },
     ],
   };
-  const marketplaceMetadata = join(marketplaceDirectory, '.agents', 'plugins');
-  await mkdir(marketplaceMetadata, { recursive: true });
-  await writeFile(
-    join(marketplaceMetadata, 'marketplace.json'),
-    JSON.stringify(marketplace, null, 2) + '\n',
-  );
-  return packageJson.version;
+  const marketplaceManifest = resolveCodexMarketplaceManifest(marketplaceDirectory);
+  await mkdir(dirname(marketplaceManifest), { recursive: true });
+  await writeFile(marketplaceManifest, JSON.stringify(marketplace, null, 2) + '\n');
+  return version;
 }
 
 function validatePluginReferences(documents: ReadonlyMap<string, string>): void {
