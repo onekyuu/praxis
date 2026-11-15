@@ -1,5 +1,15 @@
 import type { Stats } from 'node:fs';
-import { lstat, mkdir, mkdtemp, readFile, realpath, rename, rm, writeFile } from 'node:fs/promises';
+import {
+  lstat,
+  mkdir,
+  mkdtemp,
+  readFile,
+  realpath,
+  rename,
+  rm,
+  rmdir,
+  writeFile,
+} from 'node:fs/promises';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 
 import { GUIDANCE_RESOURCES, SKILL_RESOURCES } from './catalog.js';
@@ -18,9 +28,9 @@ import {
   codexPluginFiles,
   generateCodexPlugin,
   getCodexInstalledPlugin,
+  inspectCodexMarketplace,
   isCodexMarketplaceRegistered,
   isCodexPluginAttached,
-  isExclusiveCodexMarketplace,
   readCodexPackageVersion,
   resolveCodexMarketplaceDirectory,
   resolveCodexMarketplaceManifest,
@@ -79,6 +89,7 @@ export interface InstallPreview {
   readonly limitations: readonly string[];
   readonly conflicts: readonly PreviewConflict[];
   readonly clearsLocalFiles: boolean;
+  readonly removesMarketplace?: boolean;
 }
 
 export async function previewInstall(
@@ -91,7 +102,6 @@ export async function previewInstall(
   if (!resolved.ok) return resolved;
 
   const target = await statIfPresent(paths.targetDirectory);
-
   const { targetOwned, source, limitations } = await inspect(paths);
   const conflicts: PreviewConflict[] = [];
 
@@ -107,34 +117,54 @@ export async function previewInstall(
     conflicts.push('SHARED_SOURCE');
   }
 
+  return {
+    ok: true,
+    value: buildInstallPreview(
+      resolved.value,
+      paths.targetDirectory,
+      target !== undefined,
+      source,
+      conflicts,
+      limitations,
+      operation,
+    ),
+  };
+}
+
+function buildInstallPreview(
+  resolved: ResolvedSelection,
+  targetDirectory: string,
+  hasTarget: boolean,
+  source: PreviewState['source'],
+  conflicts: readonly PreviewConflict[],
+  limitations: readonly string[],
+  operation: 'install' | 'remove',
+): InstallPreview {
   let deployment: InstallPreview['deployment'] = 'none';
   const hostActions: HostAction[] = [];
 
   if (conflicts.length === 0 && limitations.length === 0) {
     if (operation === 'remove') {
-      if (target) deployment = 'remove';
+      if (hasTarget) deployment = 'remove';
       if (source === 'owned' || source === 'shared') hostActions.push('uninstall-plugin');
       if (source === 'owned') hostActions.push('remove-source');
     } else {
-      deployment = target ? 'replace' : 'create';
+      deployment = hasTarget ? 'replace' : 'create';
       if (source === 'absent') hostActions.push('add-source');
-      hostActions.push(target && source === 'owned' ? 'refresh-plugin' : 'install-plugin');
+      hostActions.push(hasTarget && source === 'owned' ? 'refresh-plugin' : 'install-plugin');
     }
   }
 
   return {
-    ok: true,
-    value: {
-      client: selection.client,
-      targetDirectory: paths.targetDirectory,
-      entries: resolved.value.entries,
-      resources: resolved.value.resources,
-      deployment,
-      hostActions,
-      limitations,
-      conflicts,
-      clearsLocalFiles: deployment === 'replace' || deployment === 'remove',
-    },
+    client: resolved.selection.client,
+    targetDirectory,
+    entries: resolved.entries,
+    resources: resolved.resources,
+    deployment,
+    hostActions,
+    limitations,
+    conflicts,
+    clearsLocalFiles: deployment === 'replace' || deployment === 'remove',
   };
 }
 
@@ -198,7 +228,7 @@ export async function getInstallStatus(options: StatusOptions): Promise<InstallS
         ? 'complete'
         : 'incomplete';
       local = { resources, version: existing.record.version, publication: existing.record.status };
-      await checkOwnedMarketplace(root);
+      await checkLocalMarketplace(root, true);
     } else {
       local = { resources: 'absent', version: null, publication: 'absent' };
       await checkNewMarketplace(home, root);
@@ -284,6 +314,259 @@ interface OwnedInstall {
 
 const INSTALL_RECORD_NAME = '.praxis-install.json';
 
+export async function previewUninstall(options: StatusOptions): Promise<Result<InstallPreview>> {
+  const resolved = selectResources({ client: 'codex' });
+  if (!resolved.ok) {
+    return resolved;
+  }
+  const home = await realpath(options.homeDirectory);
+  const root = resolveCodexMarketplaceDirectory(home);
+  const targetDirectory = resolveCodexPluginDirectory(root);
+  try {
+    const { install, registered, ownership } = await inspectUninstall(home, root, options.runCodex);
+    const preview = buildInstallPreview(
+      resolved.value,
+      targetDirectory,
+      install !== undefined,
+      install && registered ? ownership : 'absent',
+      [],
+      [],
+      'remove',
+    );
+    return {
+      ok: true,
+      value: { ...preview, removesMarketplace: install !== undefined && ownership === 'owned' },
+    };
+  } catch (error) {
+    const conflicts: PreviewConflict[] = [];
+    const limitations: string[] = [];
+    if (error instanceof InstallApplyError) {
+      conflicts.push(error.code === 'SOURCE_CONFLICT' ? 'SOURCE_CONFLICT' : 'TARGET_UNOWNED');
+    } else if (error instanceof CodexHostError) {
+      if (error.code === 'SOURCE_CONFLICT') {
+        conflicts.push('SOURCE_CONFLICT');
+      } else {
+        limitations.push(error.code);
+      }
+    } else {
+      throw error;
+    }
+    return {
+      ok: true,
+      value: buildInstallPreview(
+        resolved.value,
+        targetDirectory,
+        false,
+        'absent',
+        conflicts,
+        limitations,
+        'remove',
+      ),
+    };
+  }
+}
+
+interface UninstallState {
+  readonly install: OwnedInstall | undefined;
+  readonly ownership: 'owned' | 'shared';
+  readonly registered: boolean;
+}
+
+async function inspectUninstall(
+  home: string,
+  root: string,
+  runCodex: StatusOptions['runCodex'],
+): Promise<UninstallState> {
+  const targetDirectory = resolveCodexPluginDirectory(root);
+  const install = await findOwnedInstall(home, targetDirectory);
+  const ownership = install ? await checkLocalMarketplace(root) : undefined;
+  const registered = await isCodexMarketplaceRegistered(root, runCodex);
+  if (install && ownership) {
+    await checkSameInstall(home, targetDirectory, install);
+    if (ownership !== (await checkLocalMarketplace(root))) {
+      throw new InstallApplyError('SOURCE_CONFLICT', 'The marketplace changed during inspection.');
+    }
+    return { install, ownership: ownership === 'exclusive' ? 'owned' : 'shared', registered };
+  }
+  if (registered) {
+    if (
+      (await checkLocalMarketplace(root)) !== 'shared' ||
+      (await getCodexInstalledPlugin(root, runCodex)) !== null
+    ) {
+      throw new InstallApplyError(
+        'SOURCE_CONFLICT',
+        'The registered plugin ownership is unverified.',
+      );
+    }
+  }
+  return { install: undefined, ownership: 'shared', registered };
+}
+
+export async function applyUninstall(
+  preview: InstallPreview,
+  options: StatusOptions,
+): Promise<void> {
+  if (
+    (preview.deployment !== 'remove' && preview.deployment !== 'none') ||
+    preview.conflicts.length > 0 ||
+    preview.limitations.length > 0
+  ) {
+    throw new InstallApplyError('INSTALL_BLOCKED', 'The preview does not permit removal.');
+  }
+  const { home, root, targetDirectory } = await resolveApplyPaths(preview, options.homeDirectory);
+  const { install, registered, ownership } = await inspectUninstall(home, root, options.runCodex);
+  const removesMarketplace =
+    preview.removesMarketplace ?? preview.hostActions.includes('remove-source');
+  if (preview.deployment === 'none' && !install && preview.hostActions.length === 0) {
+    return;
+  }
+  if (!install || preview.deployment !== 'remove') {
+    throw new InstallApplyError('TARGET_UNOWNED', 'The plugin changed after removal preview.');
+  }
+  if (
+    (removesMarketplace && ownership !== 'owned') ||
+    (registered && !preview.hostActions.includes('uninstall-plugin')) ||
+    (registered && removesMarketplace && !preview.hostActions.includes('remove-source'))
+  ) {
+    throw new InstallApplyError('SOURCE_CONFLICT', 'The source changed after removal preview.');
+  }
+  let step: InstallStep = 'uninstall-host';
+  const recheck = async () => {
+    await checkSameInstall(home, targetDirectory, install);
+    await checkLocalMarketplace(root, removesMarketplace);
+  };
+  try {
+    if (registered) {
+      const actions: HostAction[] = ['uninstall-plugin'];
+      if (removesMarketplace) {
+        actions.push('remove-source');
+      }
+      await applyCodexHostActions(root, actions, options.runCodex, async (action) => {
+        if (action === 'remove-source') {
+          step = 'unregister-source';
+        }
+        await recheck();
+      });
+    }
+    step = 'remove-files';
+    await recheck();
+    await rm(targetDirectory, { recursive: true });
+    if (removesMarketplace) {
+      await checkDirectoryPath(home, root);
+      await checkLocalMarketplace(root, true);
+      const manifest = resolveCodexMarketplaceManifest(root);
+      await rm(manifest);
+      for (const directory of [
+        dirname(manifest),
+        dirname(dirname(manifest)),
+        dirname(targetDirectory),
+        root,
+      ]) {
+        await removeEmptyDirectory(directory);
+      }
+    }
+  } catch (cause) {
+    throw await describeInstallFailure(step, home, targetDirectory, install, undefined, cause);
+  }
+}
+
+async function checkLocalMarketplace(
+  root: string,
+  exclusive = false,
+): Promise<'exclusive' | 'shared'> {
+  const manifest = resolveCodexMarketplaceManifest(root);
+  if (
+    (await checkDirectoryPath(root, dirname(manifest))) === dirname(manifest) &&
+    (await statIfPresent(manifest))?.isFile()
+  ) {
+    const ownership = await inspectCodexMarketplace(root, manifest);
+    if (ownership === 'exclusive' || (!exclusive && ownership === 'shared')) {
+      return ownership;
+    }
+  }
+  throw new InstallApplyError('SOURCE_CONFLICT', 'The local marketplace could not be verified.');
+}
+
+async function removeEmptyDirectory(directory: string): Promise<void> {
+  try {
+    await rmdir(directory);
+  } catch (error) {
+    if (
+      !(error instanceof Error) ||
+      !('code' in error) ||
+      (error.code !== 'ENOTEMPTY' && error.code !== 'EEXIST' && error.code !== 'ENOENT')
+    ) {
+      throw error;
+    }
+  }
+}
+
+async function resolveApplyPaths(preview: InstallPreview, homeDirectory: string) {
+  const marketplace = resolveCodexMarketplaceDirectory(resolve(homeDirectory));
+  const home = await realpath(homeDirectory);
+  const root = resolveCodexMarketplaceDirectory(home);
+  const targetDirectory = resolveCodexPluginDirectory(root);
+  const previewTarget = resolve(preview.targetDirectory);
+  if (
+    previewTarget !== resolveCodexPluginDirectory(marketplace) &&
+    previewTarget !== targetDirectory
+  ) {
+    throw new InstallApplyError('INVALID_TARGET', 'The target is outside the Praxis install path.');
+  }
+  if (preview.client !== 'codex') {
+    throw new InstallApplyError('UNKNOWN_CLIENT', '当前仅支持 Codex。');
+  }
+  return { home, root, targetDirectory };
+}
+
+type InstallStep =
+  | 'generate'
+  | 'publish'
+  | 'attach'
+  | 'record-attachment'
+  | 'uninstall-host'
+  | 'unregister-source'
+  | 'remove-files';
+type InstallRemaining = {
+  readonly targetDirectory: string;
+  readonly deployment: 'absent' | 'previous' | 'pending' | 'attached' | 'unverified';
+  readonly backupDirectory?: string;
+};
+
+export class InstallationFailure extends Error {
+  readonly code: string;
+  readonly action: CodexHostError['action'] | undefined;
+  readonly nextAction: 'retry-install' | 'retry-uninstall' | 'restore-backup' | 'inspect-target';
+
+  constructor(
+    readonly step: InstallStep,
+    readonly remaining: InstallRemaining,
+    cause: unknown,
+  ) {
+    const reason = cause instanceof Error ? cause.message : String(cause);
+    super(`Installation failed at ${step}: ${reason}`, { cause });
+    this.name = 'InstallationFailure';
+    this.code =
+      cause instanceof Error && 'code' in cause && typeof cause.code === 'string'
+        ? cause.code
+        : 'INSTALL_FAILED';
+    this.action = cause instanceof CodexHostError ? cause.action : undefined;
+    if (remaining.backupDirectory) {
+      this.nextAction = 'restore-backup';
+    } else if (remaining.deployment === 'unverified' || this.code === 'SOURCE_CONFLICT') {
+      this.nextAction = 'inspect-target';
+    } else if (
+      step === 'uninstall-host' ||
+      step === 'unregister-source' ||
+      step === 'remove-files'
+    ) {
+      this.nextAction = 'retry-uninstall';
+    } else {
+      this.nextAction = 'retry-install';
+    }
+  }
+}
+
 export async function applyInstall(
   preview: InstallPreview,
   options: ApplyInstallOptions,
@@ -296,23 +579,16 @@ export async function applyInstall(
     throw new InstallApplyError('INSTALL_BLOCKED', 'The preview does not permit installation.');
   }
 
-  const marketplace = resolveCodexMarketplaceDirectory(resolve(options.homeDirectory));
-  if (resolve(preview.targetDirectory) !== resolveCodexPluginDirectory(marketplace)) {
-    throw new InstallApplyError('INVALID_TARGET', 'The target is outside the Praxis install path.');
-  }
-
-  const home = await realpath(options.homeDirectory);
-  const root = resolveCodexMarketplaceDirectory(home);
+  const { home, root, targetDirectory } = await resolveApplyPaths(preview, options.homeDirectory);
   const selected = selectResources({ client: preview.client });
   if (!selected.ok) {
     throw new InstallApplyError(selected.error.code, selected.error.message);
   }
 
-  const targetDirectory = resolveCodexPluginDirectory(root);
   const existing =
     preview.deployment === 'replace' ? await readOwnedInstall(home, targetDirectory) : undefined;
   if (existing) {
-    await checkOwnedMarketplace(root);
+    await checkLocalMarketplace(root, true);
   } else {
     await checkNewMarketplace(home, root);
   }
@@ -324,7 +600,18 @@ export async function applyInstall(
   await checkInstallSource(root, expectedSource, options.runCodex);
   const stagingParent = await checkPublicationTarget(home, root, existing);
   if (existing) {
-    const version = await readCodexPackageVersion(options.packageDirectory);
+    const version = await readCodexPackageVersion(options.packageDirectory).catch(
+      async (cause: unknown) => {
+        throw await describeInstallFailure(
+          'generate',
+          home,
+          targetDirectory,
+          existing,
+          undefined,
+          cause,
+        );
+      },
+    );
     if (
       existing.record.version === version &&
       (await hasCompletePlugin(targetDirectory, selected.value.resources))
@@ -336,19 +623,36 @@ export async function applyInstall(
       ) {
         return;
       }
-      await checkPublicationTarget(home, root, existing);
-      await applyCodexHostActions(root, hostActions, options.runCodex);
-      if (existing.record.status === 'pending') {
-        await checkSameInstall(home, targetDirectory, existing);
-        await markInstallAttached(targetDirectory, existing.record);
+      let step: InstallStep = 'attach';
+      try {
+        await checkPublicationTarget(home, root, existing);
+        await applyCodexHostActions(root, hostActions, options.runCodex);
+        if (existing.record.status === 'pending') {
+          step = 'record-attachment';
+          await checkSameInstall(home, targetDirectory, existing);
+          await markInstallAttached(targetDirectory, existing.record);
+        }
+      } catch (cause) {
+        throw await describeInstallFailure(
+          step,
+          home,
+          targetDirectory,
+          undefined,
+          undefined,
+          cause,
+        );
       }
       return;
     }
   }
 
-  const stagingDirectory = await mkdtemp(join(stagingParent, '.praxis-stage-'));
-  const backup = join(stagingDirectory, 'previous-plugin');
+  let stagingDirectory: string | undefined;
+  let backup: string | undefined;
+  let step: InstallStep = 'generate';
+  let published = false;
   try {
+    stagingDirectory = await mkdtemp(join(stagingParent, '.praxis-stage-'));
+    backup = join(stagingDirectory, 'previous-plugin');
     const stagedMarketplace = join(stagingDirectory, 'marketplace');
     const version = await generateCodexPlugin(
       selected.value.resources,
@@ -365,6 +669,7 @@ export async function applyInstall(
     const stagedPlugin = resolveCodexPluginDirectory(stagedMarketplace);
     await writeInstallRecord(stagedPlugin, record);
 
+    step = 'publish';
     await checkPublicationTarget(home, root, existing);
     await checkInstallSource(root, expectedSource, options.runCodex);
     const existingParent = await checkPublicationTarget(home, root, existing);
@@ -376,15 +681,73 @@ export async function applyInstall(
       await rename(stagedMarketplace, root);
     }
 
-    const published = await readOwnedInstall(home, targetDirectory);
+    published = true;
+    step = 'attach';
+    const current = await readOwnedInstall(home, targetDirectory);
     await applyCodexHostActions(root, hostActions, options.runCodex);
-    await checkSameInstall(home, targetDirectory, published);
+    step = 'record-attachment';
+    await checkSameInstall(home, targetDirectory, current);
     await markInstallAttached(targetDirectory, record, stagingDirectory);
+  } catch (cause) {
+    throw await describeInstallFailure(
+      step,
+      home,
+      targetDirectory,
+      published ? undefined : existing,
+      backup,
+      cause,
+    );
   } finally {
-    if (!(await statIfPresent(backup))) {
+    if (
+      stagingDirectory &&
+      (await checkDirectoryPath(home, dirname(stagingDirectory)).catch(() => undefined)) ===
+        dirname(stagingDirectory) &&
+      (!backup || !(await statIfPresent(backup)))
+    ) {
       await rm(stagingDirectory, { recursive: true, force: true });
     }
   }
+}
+
+async function describeInstallFailure(
+  step: InstallStep,
+  home: string,
+  targetDirectory: string,
+  previous: OwnedInstall | undefined,
+  backup: string | undefined,
+  cause: unknown,
+): Promise<InstallationFailure> {
+  let deployment: InstallRemaining['deployment'];
+  try {
+    const current = await findOwnedInstall(home, targetDirectory);
+    if (!current) {
+      deployment = 'absent';
+    } else if (
+      previous?.target.dev === current.target.dev &&
+      previous.target.ino === current.target.ino
+    ) {
+      deployment = 'previous';
+    } else {
+      deployment = current.record.status;
+    }
+  } catch {
+    deployment = 'unverified';
+  }
+  let backupDirectory: string | undefined;
+  if (backup) {
+    const backupParent = dirname(backup);
+    if (
+      (await checkDirectoryPath(home, backupParent).catch(() => undefined)) === backupParent &&
+      (await statIfPresent(backup).catch(() => undefined))?.isDirectory()
+    ) {
+      backupDirectory = backup;
+    }
+  }
+  return new InstallationFailure(
+    step,
+    { targetDirectory, deployment, ...(backupDirectory && { backupDirectory }) },
+    cause,
+  );
 }
 
 async function checkInstallSource(
@@ -409,7 +772,7 @@ async function checkPublicationTarget(
     return checkNewMarketplace(home, root);
   }
   await checkSameInstall(home, resolveCodexPluginDirectory(root), existing);
-  await checkOwnedMarketplace(root);
+  await checkLocalMarketplace(root, true);
   return dirname(root);
 }
 
@@ -509,20 +872,6 @@ async function findOwnedInstall(
     status: record.status,
   };
   return { record: ownedRecord, target };
-}
-
-async function checkOwnedMarketplace(root: string): Promise<void> {
-  const manifest = resolveCodexMarketplaceManifest(root);
-  if (
-    (await checkDirectoryPath(root, dirname(manifest))) !== dirname(manifest) ||
-    !(await statIfPresent(manifest))?.isFile() ||
-    !(await isExclusiveCodexMarketplace(manifest))
-  ) {
-    throw new InstallApplyError(
-      'SOURCE_CONFLICT',
-      'The local marketplace is not exclusive to Praxis.',
-    );
-  }
 }
 
 async function hasCompletePlugin(
