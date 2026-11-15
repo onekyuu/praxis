@@ -314,6 +314,61 @@ interface OwnedInstall {
 
 const INSTALL_RECORD_NAME = '.praxis-install.json';
 
+export async function previewLocalInstall(
+  selection: Selection,
+  options: StatusOptions,
+): Promise<Result<InstallPreview>> {
+  const resolved = selectResources(selection);
+  if (!resolved.ok) {
+    return resolved;
+  }
+  const home = await realpath(options.homeDirectory);
+  const root = resolveCodexMarketplaceDirectory(home);
+  const targetDirectory = resolveCodexPluginDirectory(root);
+  try {
+    const existing = await findOwnedInstall(home, targetDirectory);
+    if (existing) {
+      if ((await checkLocalMarketplace(root)) === 'shared') {
+        return {
+          ok: true,
+          value: buildInstallPreview(
+            resolved.value,
+            targetDirectory,
+            true,
+            'shared',
+            ['SHARED_SOURCE'],
+            [],
+            'install',
+          ),
+        };
+      }
+    } else {
+      await checkNewMarketplace(home, root);
+    }
+    const registered = await isCodexMarketplaceRegistered(root, options.runCodex);
+    if (!existing && registered) {
+      throw new InstallApplyError(
+        'SOURCE_CONFLICT',
+        'The registered source ownership is unverified.',
+      );
+    }
+    return {
+      ok: true,
+      value: buildInstallPreview(
+        resolved.value,
+        targetDirectory,
+        existing !== undefined,
+        registered ? 'owned' : 'absent',
+        [],
+        [],
+        'install',
+      ),
+    };
+  } catch (error) {
+    return blockedPreview(resolved.value, targetDirectory, 'install', error);
+  }
+}
+
 export async function previewUninstall(options: StatusOptions): Promise<Result<InstallPreview>> {
   const resolved = selectResources({ client: 'codex' });
   if (!resolved.ok) {
@@ -338,32 +393,41 @@ export async function previewUninstall(options: StatusOptions): Promise<Result<I
       value: { ...preview, removesMarketplace: install !== undefined && ownership === 'owned' },
     };
   } catch (error) {
-    const conflicts: PreviewConflict[] = [];
-    const limitations: string[] = [];
-    if (error instanceof InstallApplyError) {
-      conflicts.push(error.code === 'SOURCE_CONFLICT' ? 'SOURCE_CONFLICT' : 'TARGET_UNOWNED');
-    } else if (error instanceof CodexHostError) {
-      if (error.code === 'SOURCE_CONFLICT') {
-        conflicts.push('SOURCE_CONFLICT');
-      } else {
-        limitations.push(error.code);
-      }
-    } else {
-      throw error;
-    }
-    return {
-      ok: true,
-      value: buildInstallPreview(
-        resolved.value,
-        targetDirectory,
-        false,
-        'absent',
-        conflicts,
-        limitations,
-        'remove',
-      ),
-    };
+    return blockedPreview(resolved.value, targetDirectory, 'remove', error);
   }
+}
+
+function blockedPreview(
+  selection: ResolvedSelection,
+  targetDirectory: string,
+  operation: 'install' | 'remove',
+  error: unknown,
+): Result<InstallPreview> {
+  const conflicts: PreviewConflict[] = [];
+  const limitations: string[] = [];
+  if (error instanceof InstallApplyError) {
+    conflicts.push(error.code === 'SOURCE_CONFLICT' ? 'SOURCE_CONFLICT' : 'TARGET_UNOWNED');
+  } else if (error instanceof CodexHostError) {
+    if (error.code === 'SOURCE_CONFLICT') {
+      conflicts.push('SOURCE_CONFLICT');
+    } else {
+      limitations.push(error.code);
+    }
+  } else {
+    throw error;
+  }
+  return {
+    ok: true,
+    value: buildInstallPreview(
+      selection,
+      targetDirectory,
+      false,
+      'absent',
+      conflicts,
+      limitations,
+      operation,
+    ),
+  };
 }
 
 interface UninstallState {

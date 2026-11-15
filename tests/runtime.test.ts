@@ -22,13 +22,15 @@ test('loads the compiled ESM entry from an isolated directory and cleans up', as
         '--eval',
         'await import(process.argv[1]);',
         new URL('../src/index.js', import.meta.url).href,
+        '--help',
       ],
       { cwd: directory, timeout: 5_000 },
     );
     execution.child.stdin?.end();
 
-    // 当前交互入口将关闭的 stdin 视为取消，退出码为 130。
-    await assert.rejects(execution, { code: 130, killed: false });
+    const { stdout, stderr } = await execution;
+    assert.match(stdout, /Usage: praxis/);
+    assert.equal(stderr, '');
     assert.equal(await readFile(selectionPath, 'utf8'), selection);
   } finally {
     await rm(directory, { recursive: true, force: true });
