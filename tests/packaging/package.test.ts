@@ -1,0 +1,130 @@
+import assert from 'node:assert/strict';
+import { execFile } from 'node:child_process';
+import { cp, mkdir, mkdtemp, readdir, rm, symlink, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { test, type TestContext } from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
+
+const REPOSITORY = fileURLToPath(new URL('../../../', import.meta.url));
+const execFileAsync = promisify(execFile);
+
+async function packFixture(t: TestContext, prepare?: (source: string) => Promise<void>) {
+  const directory = await mkdtemp(join(tmpdir(), 'praxis-package-'));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const source = join(directory, 'source');
+  const output = join(directory, 'output');
+  await mkdir(source);
+  await mkdir(output);
+  for (const path of [
+    'package.json',
+    'tsconfig.json',
+    '.gitignore',
+    'README.md',
+    'LICENSE',
+    'src',
+    'content',
+    'tests',
+  ]) {
+    await cp(join(REPOSITORY, path), join(source, path), { recursive: true });
+  }
+  await symlink(join(REPOSITORY, 'node_modules'), join(source, 'node_modules'), 'dir');
+  await mkdir(join(source, '.test-dist'));
+  await writeFile(join(source, '.test-dist', 'test-output.js'), 'export {};\n');
+  await prepare?.(source);
+
+  await execFileAsync(
+    'npm',
+    ['pack', source, '--pack-destination', output, '--cache', join(directory, 'npm-cache')],
+    { cwd: directory, timeout: 20_000 },
+  );
+  const tarballs = await readdir(output);
+  assert.equal(tarballs.length, 1);
+  assert.match(tarballs[0], /\.tgz$/);
+  const archive = join(output, tarballs[0]);
+  const { stdout } = await execFileAsync('tar', ['-tzf', archive], { timeout: 5_000 });
+  return { archive, entries: stdout.trimEnd().split('\n') };
+}
+
+async function readArchiveFile(archive: string, path: string): Promise<string> {
+  const { stdout } = await execFileAsync('tar', ['-xOzf', archive, path], { timeout: 5_000 });
+  return stdout;
+}
+
+test('excludes test sources and compiled tests from the npm tarball', async (t) => {
+  const { entries } = await packFixture(t);
+  const testFiles = entries.filter((path) => /^package\/(?:tests|\.test-dist)\//.test(path));
+
+  assert.deepEqual(testFiles, []);
+});
+
+test('builds and includes a Node ESM CLI entry when packing from a clean source directory', async (t) => {
+  const { archive, entries } = await packFixture(t);
+  const manifest: unknown = JSON.parse(await readArchiveFile(archive, 'package/package.json'));
+  assert.ok(typeof manifest === 'object' && manifest !== null);
+  assert.ok('type' in manifest);
+  assert.equal(manifest.type, 'module');
+  assert.ok('bin' in manifest && typeof manifest.bin === 'object' && manifest.bin !== null);
+  assert.ok('praxis' in manifest.bin && typeof manifest.bin.praxis === 'string');
+  const entry = manifest.bin.praxis.replace(/^\.\//, '');
+
+  assert.equal(entry, 'dist/index.js');
+  assert.ok(
+    entries.includes(`package/${entry}`),
+    'The configured CLI entry is missing from the tarball.',
+  );
+  assert.ok(entries.includes('package/dist/cli.js'));
+  assert.match(await readArchiveFile(archive, `package/${entry}`), /^#!\/usr\/bin\/env node\r?\n/);
+  assert.ok(
+    'engines' in manifest && typeof manifest.engines === 'object' && manifest.engines !== null,
+  );
+  assert.ok('node' in manifest.engines);
+  assert.equal(manifest.engines.node, '>=24.0.0');
+});
+
+test('includes three Skills, all guidance topics, and the guidance index', async (t) => {
+  const { entries } = await packFixture(t);
+  const expected = [
+    'skills/debug/SKILL.md',
+    'skills/develop/SKILL.md',
+    'skills/review/SKILL.md',
+    'guidance/README.md',
+    'guidance/backend.md',
+    'guidance/boundaries.md',
+    'guidance/database.md',
+    'guidance/design.md',
+    'guidance/frontend.md',
+    'guidance/implementation.md',
+    'guidance/modules.md',
+    'guidance/python.md',
+    'guidance/react.md',
+    'guidance/rust.md',
+    'guidance/tdd.md',
+    'guidance/typescript.md',
+    'guidance/verification.md',
+    'guidance/writing.md',
+  ];
+
+  assert.deepEqual(
+    entries.filter((path) => path.startsWith('package/content/')).sort(),
+    expected.map((path) => `package/content/${path}`).sort(),
+  );
+});
+
+test('leaves out unlisted files and obsolete build output', async (t) => {
+  const { entries } = await packFixture(t, async (source) => {
+    await mkdir(join(source, 'dist'));
+    await writeFile(join(source, 'dist', 'obsolete.js'), 'export {};\n');
+    await writeFile(join(source, 'notes.txt'), 'Not part of the release.\n');
+  });
+
+  const unexpected = entries.filter(
+    (path) =>
+      !/^package\/(README\.md|LICENSE|package\.json)$/.test(path) &&
+      !/^package\/dist\/.+\.js$/.test(path) &&
+      !path.startsWith('package/content/'),
+  );
+  assert.deepEqual(unexpected, []);
+  assert.ok(!entries.includes('package/dist/obsolete.js'));
+});
