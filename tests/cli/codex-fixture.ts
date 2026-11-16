@@ -9,6 +9,12 @@ import { promisify } from 'node:util';
 const ENTRY = fileURLToPath(new URL('../../src/index.js', import.meta.url));
 const execFileAsync = promisify(execFile);
 
+export interface CliLocale {
+  readonly LC_ALL?: string;
+  readonly LC_MESSAGES?: string;
+  readonly LANG?: string;
+}
+
 export async function setupCli(t: TestContext) {
   const directory = await mkdtemp(join(tmpdir(), 'praxis-cli-'));
   t.after(() => rm(directory, { recursive: true, force: true }));
@@ -76,7 +82,7 @@ if (args[1] === 'marketplace' && args[2] === 'list') {
 export function startCli(
   fixture: Awaited<ReturnType<typeof setupCli>>,
   args: readonly string[],
-  locale: string,
+  locale: CliLocale,
   nodeArgs: readonly string[] = [],
 ) {
   const { home, bin } = fixture;
@@ -88,7 +94,9 @@ export function startCli(
       USERPROFILE: home,
       CODEX_HOME: join(home, '.codex'),
       PATH: [bin, process.env.PATH].join(delimiter),
-      LC_ALL: locale,
+      LC_ALL: locale.LC_ALL,
+      LC_MESSAGES: locale.LC_MESSAGES,
+      LANG: locale.LANG,
     },
     timeout: 6_000,
   });

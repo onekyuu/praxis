@@ -10,7 +10,7 @@ const TERMINAL_INPUT =
   'data:text/javascript,Object.defineProperty(process.stdin,"isTTY",{value:true});Object.defineProperty(process.stdout,"isTTY",{value:true})';
 
 function launch(fixture: Awaited<ReturnType<typeof setupCli>>, command: string, locale: string) {
-  const execution = startCli(fixture, [command], locale, ['--import', TERMINAL_INPUT]);
+  const execution = startCli(fixture, [command], { LC_ALL: locale }, ['--import', TERMINAL_INPUT]);
   let output = '';
   let readOffset = 0;
   let finished = false;
