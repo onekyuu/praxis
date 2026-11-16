@@ -19,7 +19,7 @@
     "@luma.gl/gltf": "9.3.3",
     "assert": "1.5.1",
     "events": "3.3.0",
-    "maplibre-gl": "4.7.1",
+    "maplibre-gl": "6.4.1",
     "react": "19.2.7",
     "react-dom": "19.2.7",
     "react-redux": "9.3.0",
