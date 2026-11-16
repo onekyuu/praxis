@@ -2,7 +2,53 @@
 
 praxis 为当前 Coding Agent 模型提供可按任务读取的工程与代码规范，帮助功能开发、缺陷修复和代码审查遵循业务项目约定，并交付实际验证证据。
 
-规范正文与统一索引位于 `content/guidance/`，三个任务入口位于 `content/skills/`。CLI 仍为初始化示例，安装、状态查询、移除及私人 `.tgz` 分发尚未实现；此处不提供可运行的安装命令。
+规范正文与统一索引位于 `content/guidance/`，三个任务入口位于 `content/skills/`。第一阶段支持通过私人 npm 包将完整插件接入 Codex。
+
+## 安装与使用
+
+使用 Node.js 24 或更高版本、npm，以及已加入 `PATH` 且支持 `codex plugin` 命令的 Codex CLI。将示例路径换成收到的私人 `.tgz` 文件路径。
+
+```sh
+npm install --global /absolute/path/to/praxis-0.1.0.tgz
+praxis --help
+praxis install
+```
+
+`npm install` 安装命令及其运行依赖。运行 `praxis install` 并确认摘要后，才会将插件接入 Codex。使用分发包无需作者的源码目录、pnpm 或 pstack。
+
+### 命令与语言
+
+| 用途         | 交互或只读命令     | 非交互示例                                      |
+| ------------ | ------------------ | ----------------------------------------------- |
+| 安装插件     | `praxis install`   | `praxis install --client codex --yes --lang ja` |
+| 查看安装状态 | `praxis status`    | `praxis status --lang en`                       |
+| 卸载插件     | `praxis uninstall` | `praxis uninstall --yes --lang zh`              |
+| 查看用法     | `praxis --help`    | `praxis --help --lang zh`                       |
+
+交互式安装和卸载先提供「中文」「日本語」「English」，按系统语言默认高亮，无法匹配时高亮英语。改选后，本次提示、摘要、结果和错误都使用所选语言。语言菜单和操作确认处均可取消，退出码为 `0`。按 Ctrl-C 中断返回 `130`。
+
+非交互安装需要 `--client codex --yes`，卸载需要 `--yes`。两者都会展示摘要和归属检查结果。`--lang zh|ja|en` 优先于系统语言，省略时按系统语言选择，无法匹配时回退到英语。缺少必要参数或传入无效值会在写入前返回非零。若 `--lang` 缺值或无效，错误使用系统默认语言。
+
+### Codex App、CLI 与重载
+
+使用同一 Codex 用户配置的桌面 App 和 CLI 共用一次接入。Praxis 在 `~/.local/share/praxis/codex/marketplace/` 生成本地来源 `praxis-local`，其清单位于 `.agents/plugins/marketplace.json`。插件 `praxis@praxis-local` 位于该来源的 `plugins/praxis/`，其中有 `plugin.json`、三个 `skills/*/SKILL.md`、`references/guidance/` 和 `.praxis-install.json` 归属记录。
+
+安装或升级后，Codex App 可退出并重新打开，再新建会话。Codex CLI 可结束旧会话，再运行 `codex` 启动新会话。插件缓存由 Codex 管理，更新时由 Praxis 调用宿主刷新。需要确认启用状态时，可运行以下命令。
+
+```sh
+praxis status
+codex plugin list --marketplace praxis-local --json
+```
+
+`praxis status` 只读报告已部署版本、文件完整性、发布状态、Codex 启用状态、冲突和下一步。显示「插件已启用」表示宿主已确认启用，当前会话的 Skill 加载和实际任务执行仍需在新会话验证。
+
+### 升级、失败恢复与卸载
+
+升级时用 npm 安装新的 `.tgz`，然后再运行 `praxis install` 应用到 Codex。版本变化或预期文件缺失时，会先生成并验证整套内容，再替换已核实归属的插件目录并刷新 Codex。相同版本已完成接入、文件齐全且宿主确认启用时，重复安装会跳过写入和注册。
+
+- 生成或引用校验失败时，旧产物会保留。若失败结果给出备份路径，先保留并核对该备份，再恢复旧产物。
+- 文件已发布但宿主注册或刷新失败时，`praxis status` 会显示当前发布待接入。解决提示中的 Codex 环境或策略问题后，重新运行 `praxis install`，复用已发布的完整文件并继续接入。归属冲突需先核对目标目录和 marketplace 来源。
+- `praxis uninstall` 确认后先由 Codex 卸载插件，再清理已核实归属的生成目录。仅注销独占来源，共享来源、其他插件和目录外的文件会保留。生成目录内的手工修改和额外文件会随目录删除。若还需卸载 npm 命令，可随后运行 `npm uninstall --global praxis`。
 
 ## 三个任务入口
 
@@ -12,7 +58,7 @@ praxis 为当前 Coding Agent 模型提供可按任务读取的工程与代码�
 | [debug](content/skills/debug/SKILL.md)     | 报错、功能异常、回归、性能问题或缺陷修复 | 复现与根因证据、修复及回归结果                                   |
 | [review](content/skills/review/SKILL.md)   | 审查提交、分支、PR 或工作区改动          | 按影响排序、附位置和触发条件的问题报告；默认只读，已获授权才修复 |
 
-入口描述面向宿主对普通请求的匹配，同时保留用户显式调用的用途。内容文件存在不代表宿主已发现或加载入口；真实匹配、安装后调用和任务效果仍需后续验收，不能承诺每次自动触发。
+入口描述面向宿主对普通请求的匹配，同时保留用户显式调用的用途。自动匹配、显式调用和任务效果留待新会话中的实际案例验收。
 
 三个入口均由当前会话模型执行，自检属于同一模型检查；不依赖子 Agent、多模型、独立上下文审查或自动修复 hooks。
 
@@ -62,7 +108,19 @@ pnpm test:build
 node --test .test-dist/tests/runtime.test.js
 ```
 
-当前基础测试在真实临时目录中读写文件，通过独立进程导入编译后的 ESM 入口，验证交互取消的退出码及目录清理，不修改真实个人配置。此测试用于确认运行基线，不作为新增产品行为的 TDD 红灯证据；后续行为实现按任务中的 RED／GREEN 要求推进。
+CLI、安装生命周期和打包测试使用隔离目录。以下命令可复查交互和非交互入口、升级与恢复、归属检查、安全卸载及真实 npm 包清单。
+
+```sh
+pnpm test tests/cli/interactive.test.js tests/cli/noninteractive.test.js
+pnpm test tests/installation/reapply.test.js tests/installation/recovery.test.js tests/installation/uninstall.test.js
+pnpm test tests/packaging/package.test.js
+```
+
+打包机安装开发依赖后，可以从源码目录之外执行以下命令。打包时会清理并重新生成 `dist/`，归档包含 CLI、三个 Skills、14 份规范及统一索引。
+
+```sh
+npm pack /absolute/path/to/praxis --pack-destination /absolute/path/to/output
+```
 
 ## 安装预览
 
@@ -80,12 +138,12 @@ node --test .test-dist/tests/runtime.test.js
 
 预览只读检查目标路径和宿主状态。首次安装的摘要生成后，目标目录仍不存在，已有宿主配置保持原样。替换、移除和冲突场景也保留已有文件。请将需要保留的个性化配置放在生成目录之外。
 
-目前可运行[资源解析测试](tests/installation/selection.test.ts)和[只读预览测试](tests/installation/plan.test.ts)。预览测试使用真实临时目录和注入的宿主状态；正式安装命令、Codex 接入和 `.tgz` 分发仍在开发中。
+可运行[资源解析测试](tests/installation/selection.test.ts)和[只读预览测试](tests/installation/plan.test.ts)。预览测试使用真实临时目录和注入的宿主状态。
 
 ```sh
 pnpm test tests/installation/selection.test.js tests/installation/plan.test.js
 ```
 
-规范和 Skills 独立编写，pstack 仅作为已有研究的参考；阅读和执行正文不要求下载或访问它。已完成开发、缺陷修复和只读审查三个隔离样例的单次对照试用，验证了显式读取入口后的代码、报告及检查结果；这不能证明稳定质量提升，真实插件接入、自动匹配及跨平台效果仍未验收。
+规范和 Skills 独立编写，pstack 仅作为已有研究的参考。开发、缺陷修复和只读审查已完成隔离样例的单次对照试用。当前接入证据来自 macOS 上的隔离 Codex CLI 验证和 npm 归档检查。App 新会话、自动匹配、从归档独立安装和其他平台仍待实际验收。
 
 [实用性对照实验](experiments/README.md)记录启用与关闭 praxis 的比较方法、验收标准和可复核证据的归档要求。

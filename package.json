@@ -2,11 +2,16 @@
   "name": "praxis",
   "version": "0.1.0",
   "description": "",
-  "main": "index.js",
+  "files": [
+    "dist/**/*.js",
+    "content/skills/*/SKILL.md",
+    "content/guidance/*.md"
+  ],
   "scripts": {
     "test": "pnpm run test:build && cd .test-dist && node --test",
     "test:build": "rm -rf .test-dist && tsc -p tsconfig.test.json",
     "build": "tsc",
+    "prepack": "rm -rf dist && tsc --sourceMap false",
     "start": "node dist/index.js",
     "typecheck": "tsc --noEmit",
     "format": "prettier --write",
@@ -36,6 +41,6 @@
     "typescript": "^7.0.2"
   },
   "bin": {
-    "praxis": "./dist/index.js"
+    "praxis": "dist/index.js"
   }
 }
