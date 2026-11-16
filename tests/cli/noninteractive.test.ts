@@ -3,12 +3,12 @@ import { access, mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
 
-import { setupCli, startCli } from './codex-fixture.js';
+import { type CliLocale, setupCli, startCli } from './codex-fixture.js';
 
 function runWithoutTerminal(
   fixture: Awaited<ReturnType<typeof setupCli>>,
   args: readonly string[],
-  locale = 'en_US.UTF-8',
+  locale: CliLocale = { LC_ALL: 'en_US.UTF-8' },
 ) {
   const execution = startCli(fixture, args, locale);
   execution.child.stdin?.end();
@@ -68,11 +68,9 @@ test('reports current files, version, host state, and reload in English without 
   assert.equal(typeof manifest.version, 'string');
   await rm(fixture.hostLog);
 
-  const { stdout, stderr } = await runWithoutTerminal(
-    fixture,
-    ['status', '--lang', 'en'],
-    'zh_CN.UTF-8',
-  );
+  const { stdout, stderr } = await runWithoutTerminal(fixture, ['status', '--lang', 'en'], {
+    LC_ALL: 'zh_CN.UTF-8',
+  });
 
   assert.match(stdout, /Installation status[\s\S]*Client: Codex[\s\S]*Plugin enabled/);
   assert.ok(stdout.includes(`Installed version: ${manifest.version}`));
@@ -107,6 +105,22 @@ test('reports unconfirmed host status and a next step when Codex returns invalid
   await assert.rejects(access(fixture.marketplace), { code: 'ENOENT' });
 });
 
+test('reports an ownership conflict in status without changing files', async (t) => {
+  const fixture = await setupCli(t);
+  await mkdir(fixture.target, { recursive: true });
+  const note = join(fixture.target, 'user.txt');
+  await writeFile(note, 'Keep this file\n');
+
+  const { stdout, stderr } = await runWithoutTerminal(fixture, ['status', '--lang', 'en']);
+
+  assert.match(stdout, /^Conflicts: .*TARGET_UNOWNED/m);
+  assert.match(stdout, /^Next step: Resolve the ownership conflict/m);
+  assert.equal(stderr, '');
+  assert.equal(await readFile(note, 'utf8'), 'Keep this file\n');
+  assert.equal(await readFile(fixture.config, 'utf8'), fixture.originalConfig);
+  await assert.rejects(access(fixture.hostLog), { code: 'ENOENT' });
+});
+
 test('requires --yes for non-interactive removal and prints the Japanese warning before removing', async (t) => {
   const fixture = await setupCli(t);
   await runWithoutTerminal(fixture, ['install', '--client', 'codex', '--yes']);
@@ -128,7 +142,7 @@ test('requires --yes for non-interactive removal and prints the Japanese warning
   const { stdout, stderr } = await runWithoutTerminal(
     fixture,
     ['uninstall', '--lang=ja', '--yes'],
-    'zh_CN.UTF-8',
+    { LC_ALL: 'zh_CN.UTF-8' },
   );
   assert.match(
     stdout,
@@ -140,6 +154,22 @@ test('requires --yes for non-interactive removal and prints the Japanese warning
   assert.match(await readFile(fixture.config, 'utf8'), /"unrelated":"keep me"/);
 });
 
+test('reports nothing to remove when uninstall is repeated', async (t) => {
+  const fixture = await setupCli(t);
+  await runWithoutTerminal(fixture, ['install', '--client', 'codex', '--yes']);
+  await runWithoutTerminal(fixture, ['uninstall', '--yes']);
+  const config = await readFile(fixture.config, 'utf8');
+  await rm(fixture.hostLog);
+
+  const { stdout, stderr } = await runWithoutTerminal(fixture, ['uninstall', '--yes']);
+
+  assert.match(stdout, /^There is no Praxis installation to remove\.$/m);
+  assert.equal(stderr, '');
+  assert.equal(await readFile(fixture.config, 'utf8'), config);
+  await assert.rejects(access(fixture.target), { code: 'ENOENT' });
+  assert.match(await readFile(fixture.hostLog, 'utf8'), /^(?:plugin marketplace list --json\n)+$/);
+});
+
 test('prints a Chinese ownership conflict and writes nothing despite --yes', async (t) => {
   const fixture = await setupCli(t);
   await mkdir(fixture.target, { recursive: true });
@@ -147,11 +177,9 @@ test('prints a Chinese ownership conflict and writes nothing despite --yes', asy
   await writeFile(note, 'Unowned file\n');
 
   await assert.rejects(
-    runWithoutTerminal(
-      fixture,
-      ['install', '--client=codex', '--yes', '--lang', 'zh'],
-      'ja_JP.UTF-8',
-    ),
+    runWithoutTerminal(fixture, ['install', '--client=codex', '--yes', '--lang', 'zh'], {
+      LC_ALL: 'ja_JP.UTF-8',
+    }),
     {
       code: 1,
       killed: false,
@@ -167,11 +195,9 @@ test('prints a Chinese ownership conflict and writes nothing despite --yes', asy
 
 test('localizes help using the explicit language before consulting Codex', async (t) => {
   const fixture = await setupCli(t);
-  const { stdout, stderr } = await runWithoutTerminal(
-    fixture,
-    ['--help', '--lang=zh'],
-    'ja_JP.UTF-8',
-  );
+  const { stdout, stderr } = await runWithoutTerminal(fixture, ['--help', '--lang=zh'], {
+    LC_ALL: 'ja_JP.UTF-8',
+  });
 
   assert.match(stdout, /^用法: praxis/m);
   assert.match(stdout, /--client codex/);
@@ -184,17 +210,39 @@ test('localizes help using the explicit language before consulting Codex', async
 test('uses the system language by default and falls back to English for an unsupported locale', async (t) => {
   const fixture = await setupCli(t);
 
-  const japanese = await runWithoutTerminal(fixture, ['status'], 'ja_JP.UTF-8');
+  const japanese = await runWithoutTerminal(fixture, ['status'], { LC_ALL: 'ja_JP.UTF-8' });
   assert.match(japanese.stdout, /^インストール状況\n[\s\S]*未インストール/);
   assert.equal(japanese.stderr, '');
 
-  const english = await runWithoutTerminal(fixture, ['--help'], 'fr_FR.UTF-8');
+  const english = await runWithoutTerminal(fixture, ['--help'], { LC_ALL: 'fr_FR.UTF-8' });
   assert.match(english.stdout, /^Usage: praxis/);
   assert.equal(english.stderr, '');
   assert.equal(await readFile(fixture.hostLog, 'utf8'), 'plugin marketplace list --json\n');
   assert.equal(await readFile(fixture.config, 'utf8'), fixture.originalConfig);
   await assert.rejects(access(fixture.marketplace), { code: 'ENOENT' });
 });
+
+for (const { description, locale, heading } of [
+  {
+    description: 'uses LC_MESSAGES before LANG when LC_ALL is unset',
+    locale: { LC_MESSAGES: 'ja_JP.UTF-8', LANG: 'zh_CN.UTF-8' },
+    heading: /^使い方: praxis/,
+  },
+  {
+    description: 'uses LANG when LC_ALL and LC_MESSAGES are unset',
+    locale: { LANG: 'zh_CN.UTF-8' },
+    heading: /^用法: praxis/,
+  },
+]) {
+  test(description, async (t) => {
+    const fixture = await setupCli(t);
+    const { stdout, stderr } = await runWithoutTerminal(fixture, ['--help'], locale);
+
+    assert.match(stdout, heading);
+    assert.equal(stderr, '');
+    await assert.rejects(access(fixture.hostLog), { code: 'ENOENT' });
+  });
+}
 
 for (const { args, locale, error } of [
   {
@@ -221,7 +269,7 @@ for (const { args, locale, error } of [
   test(`localizes the error for ${args.join(' ')} and does not consult Codex`, async (t) => {
     const fixture = await setupCli(t);
 
-    await assert.rejects(runWithoutTerminal(fixture, args, locale), {
+    await assert.rejects(runWithoutTerminal(fixture, args, { LC_ALL: locale }), {
       code: 1,
       killed: false,
       stdout: '',
