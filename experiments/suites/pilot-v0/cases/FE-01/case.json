@@ -1,0 +1,21 @@
+{
+  "id": "FE-01",
+  "kind": "develop",
+  "upstream": "kepler",
+  "commit": "953d13036115c37cf0b1c46ec35dbe7beeb1c530",
+  "archiveSha256": "5becae6768cab4817a4a4f552af72cc243f9c8b959e720e7b60ed43fb3194c4b",
+  "prepare": ["./prepare.sh", "{archive}", "{workspace}"],
+  "verify": ["./verify.sh", "{workspace}"],
+  "task": "task.txt",
+  "existing": ["sh", "-c", "npm run typecheck && npm test"],
+  "referencePatch": "judge/reference.patch",
+  "dependencies": {
+    "node": "22.12.0",
+    "npm": "10.9.0",
+    "playwright": "1.64.0",
+    "chromium": "156.0.8078.4",
+    "chromiumRevision": "1248",
+    "lockfile": "package-lock.json",
+    "lockfileSha256": "6ab800848925d01b93339e1549e9441de7375c1bec824468fe1613371d9ad0cb"
+  }
+}

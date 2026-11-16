@@ -1,0 +1,36 @@
+diff --git a/src/backend/InvenTree/importer/serializers.py b/src/backend/InvenTree/importer/serializers.py
+--- a/src/backend/InvenTree/importer/serializers.py
++++ b/src/backend/InvenTree/importer/serializers.py
+@@ -225,15 +225,26 @@
+ 
+         return rows
+ 
++    def _commit_row(self, row, request):
++        """Commit one staged row."""
++        return row.validate(commit=True, request=request)
++
+     def save(self):
+         """Complete the provided rows."""
+-        rows = self.validated_data['rows']
+-
+         request = self.context.get('request', None)
+-
+-        for row in rows:
+-            if not row.validate(commit=True, request=request):
+-                logger.warning('Import row was not saved', row_index=row.row_index)
++        rows = [
++            result
++            for row in self.validated_data['rows']
++            for result in [
++                item
++                for saved, item in [(self._commit_row(row, request), row)]
++                if saved
++                or (
++                    logger.warning('Import row was not saved', row_index=item.row_index),
++                    True,
++                )[1]
++            ]
++        ]
+ 
+         if session := self.context.get('session', None):
+             # ensure current state is available

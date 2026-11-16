@@ -1,0 +1,33 @@
+--- a/src/frontend/src/tables/InvenTreeTable.tsx
++++ b/src/frontend/src/tables/InvenTreeTable.tsx
+@@ -2,6 +2,7 @@
+ import { CopyableCell } from '@lib/components/CopyableCell';
+ import { RowActions } from '@lib/components/RowActions';
+ import { ModelInformationDict } from '@lib/enums/ModelInformation';
++import { ModelType } from '@lib/enums/ModelType';
+ import { resolveItem } from '@lib/functions/Conversion';
+ import { cancelEvent } from '@lib/functions/Events';
+ import { mapFields } from '@lib/functions/Forms';
+@@ -19,7 +20,7 @@
+ import { t } from '@lingui/core/macro';
+ import { ActionIcon, Box, Stack } from '@mantine/core';
+ import { IconArrowRight, IconClick } from '@tabler/icons-react';
+-import { useQuery } from '@tanstack/react-query';
++import { type QueryFunctionContext, useQuery } from '@tanstack/react-query';
+ import {
+   type ContextMenuItemOptions,
+   useContextMenu
+@@ -595,8 +596,12 @@
+   );
+ 
+   // Function to perform API query to fetch required data
+-  const fetchTableData = async () => {
++  const fetchTableData = async ({ client, queryKey }: QueryFunctionContext) => {
+     const queryParams = getTableFilters(true);
++
++    if (props.modelType === ModelType.salesorder && client.getQueryData(queryKey)) {
++      delete queryParams.status;
++    }
+ 
+     if (!url) {
+       // No URL supplied - do not load!

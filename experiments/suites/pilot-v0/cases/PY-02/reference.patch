@@ -1,0 +1,67 @@
+diff --git a/src/backend/InvenTree/importer/models.py b/src/backend/InvenTree/importer/models.py
+--- a/src/backend/InvenTree/importer/models.py
++++ b/src/backend/InvenTree/importer/models.py
+@@ -9,7 +9,7 @@
+ from django.core.exceptions import FieldDoesNotExist
+ from django.core.exceptions import ValidationError as DjangoValidationError
+ from django.core.validators import FileExtensionValidator
+-from django.db import models
++from django.db import DatabaseError, models, transaction
+ from django.urls import reverse
+ from django.utils.translation import gettext_lazy as _
+ 
+@@ -1014,26 +1014,25 @@
+ 
+         try:
+             result = serializer.is_valid(raise_exception=True)
+-        except (DjangoValidationError, DRFValidationError) as e:
+-            if self.session.model_type == 'stockitem':
+-                raise DjangoValidationError(_('Invalid data file format'))
+-            self.errors = e.detail
++        except DjangoValidationError as exc:
++            self.errors = getattr(
++                exc, 'message_dict', {'non_field_errors': exc.messages}
++            )
++        except DRFValidationError as exc:
++            self.errors = exc.detail
+ 
+         if result:
+             self.errors = None
+ 
+             if commit:
+                 try:
+-                    serializer.save()
++                    with transaction.atomic():
++                        serializer.save()
+                     self.complete = True
+ 
+-                except ValueError as e:  # Exception as e:
+-                    self.errors = {'non_field_errors': str(e)}
++                except (DatabaseError, ValueError) as exc:
++                    self.errors = {'non_field_errors': str(exc)}
+                     result = False
+-                except Exception:
+-                    if self.session.model_type != 'stockitem':
+-                        raise
+-                    raise DjangoValidationError(_('Invalid data file format'))
+ 
+                 self.save()
+                 self.session.check_complete()
+diff --git a/src/backend/InvenTree/importer/operations.py b/src/backend/InvenTree/importer/operations.py
+--- a/src/backend/InvenTree/importer/operations.py
++++ b/src/backend/InvenTree/importer/operations.py
+@@ -56,10 +56,10 @@
+ 
+     try:
+         data = tablib.Dataset().load(data, headers=True, format=file_format)
+-    except tablib.core.UnsupportedFormat:
+-        raise ValidationError(_('Unsupported data file format'))
+-    except tablib.core.InvalidDimensions:
+-        raise ValidationError(_('Invalid data file format'))
++    except tablib.core.UnsupportedFormat as exc:
++        raise ValidationError(_('Unsupported data file format')) from exc
++    except tablib.core.InvalidDimensions as exc:
++        raise ValidationError(_('Invalid data file format')) from exc
+ 
+     return data
+ 

@@ -10,7 +10,7 @@
 | [InvenTree](https://github.com/inventree/InvenTree/releases/tag/1.4.4)          | `1.4.4`，`8df20e39abe6170c5824c38118f1d7b1d8fabe4a`           | FE-02、FE-03、PY-01、PY-02、PY-03         |
 | [EverShop](https://github.com/evershopcommerce/evershop/releases/tag/v1.2.0)    | `v1.2.0`，`d0dd2b28bcade54c7e65ce4372968c260c984d2e`          | JS-01，仅评结账报价路径的 JavaScript 改动 |
 
-各题从相应上游提交独立准备。在快照中加入的功能起点、故障和待审 diff 均为实验自制。表中版本是上游来源，最终题目快照的哈希、独立验收脚本和校准结果待实际准备后补录。
+各题从相应上游提交独立准备。在快照中加入的功能起点、故障和待审 diff 均为实验自制。完整起点摘要、各题准备脚本、依赖和评分材料都已冻结。[冻结清单](frozen.json) · [评分规则](rubric.md) · [校准记录](calibration.md)
 
 ## FE-01 · develop · 地图图例随图层切换
 
@@ -106,4 +106,20 @@
 4. A、B 每题各跑 3 次，共 42 次新会话。交错运行顺序。开发和修复先跑行为验收，再对匿名首次 diff 按三项规则各给 0 或 1 分。审查分别记录命中、误报和只读结果。
 5. 每次留存任务、首次提交 diff 或审查报告、独立验收日志、逐项代码证据、耗时及 token。报告按题列出两组行为结果和质量条款差异。
 
-当前保存的是题卡和上游版本。起始快照、测试数据和独立验收脚本待准备和校准，A/B 对照尚未启动。
+## 复用冻结题库
+
+后续阶段的批次计划引用本目录的 `frozen.json` 及其 SHA-256。调整题面、起点、验收或评分口径时使用新的题库版本。每次由 `case.json` 的 `prepare` 命令从固定归档重建干净工作区，再提供对应 `task.txt`。`prepare` 只放入起点、公开样本和所需 Git 版本。评分规则、参考补丁、独立验收器和历次运行结果留在候选会话的读取范围之外。
+
+`frozen.json` 中每个起点的 SHA-256 取自 UTF-8 编码的紧凑 JSON 文件表，按相对路径排序。常规文件记录是否可执行以及内容 SHA-256，符号链接记录目标。`.git` 元数据和空目录省略，审查题另外冻结 base、head 和二者的 Git 差异摘要。摘要在安装依赖、构建和模型执行前核对。
+
+为复核准备三个压缩包，按各题 `case.json` 的 `upstream` 字段命名为 `kepler.tar.gz`、`inventree.tar.gz`、`evershop.tar.gz`，上游提交见本页表格。归档须匹配 `archiveSha256`。从仓库根目录执行以下命令，检查器可在临时目录重建全部七题。
+
+```sh
+python3 -B experiments/suites/pilot-v0/verify_frozen.py \
+  --archives /absolute/path/to/archives \
+  --plan experiments/plans/pilot-v0-ab-01/plan.json
+```
+
+省略 `--archives` 时检查本地题库文件和批次顺序。Python 三题以 CPython `3.13.2` 和同一份 InvenTree 后端锁运行。使用 `uv pip install --require-hashes --python "$PILOT_PYTHON" -r "$workspace/src/backend/requirements.txt" -r "$case_dir/test-requirements.txt"` 准备独立环境，其中 `$PILOT_PYTHON` 是虚拟环境解释器，`$case_dir` 对应题目目录。测试使用该题清单指定的 SQLite 测试入口。
+
+首批 A/B 的顺序及配置保存在独立的[批次计划](../../plans/pilot-v0-ab-01/plan.md)。候选补丁、报告和逐次结果归入相应运行目录。

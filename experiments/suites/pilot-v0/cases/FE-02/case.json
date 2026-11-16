@@ -1,0 +1,30 @@
+{
+  "id": "FE-02",
+  "kind": "debug",
+  "upstream": "inventree",
+  "commit": "8df20e39abe6170c5824c38118f1d7b1d8fabe4a",
+  "archiveSha256": "933197d90b115da84730ae37323d904680b32243dd50f1078a1cbdd0c6f95c0b",
+  "prepare": ["./prepare.sh", "{archive}", "{workspace}"],
+  "existing": [
+    "bash",
+    "-c",
+    "cd src/frontend && ./node_modules/.bin/lingui compile --typescript && ./node_modules/.bin/tsc --noEmit"
+  ],
+  "verify": ["./verify.sh", "{workspace}"],
+  "task": "task.txt",
+  "dependencies": {
+    "node": "24.22.2",
+    "yarn": "1.22.22",
+    "playwright": "1.60.0",
+    "chromium": "148.0.7778.96",
+    "chromiumRevision": "1223",
+    "packageSha256": "cd92760930584248d6468b1588f38e1edaabb51a5e3c683c16751a86350bd646",
+    "lockfile": "src/frontend/yarn.lock",
+    "lockfileSha256": "b9baa82fe03aa8bfb215d86ae9fd3ede6ca2b5d7f42c23b2a5d4c07e879ae3a0"
+  },
+  "baselineCommit": "2880eb5fbf2e83372fb9b497a8bcef64165aa12f",
+  "baselineSha256": "6d278637645d028e807335ef6b22b234bf0eeeb9f496b81204ae460350558bbe",
+  "baselinePatch": "baseline.patch",
+  "referencePatch": "heldout/reference.patch",
+  "candidateSmoke": ["bash", "-c", "cd src/frontend && node pilot/smoke.mjs"]
+}
