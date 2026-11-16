@@ -1,0 +1,234 @@
+import assert from 'node:assert/strict';
+import { access, mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { test } from 'node:test';
+
+import { setupCli, startCli } from './codex-fixture.js';
+
+function runWithoutTerminal(
+  fixture: Awaited<ReturnType<typeof setupCli>>,
+  args: readonly string[],
+  locale = 'en_US.UTF-8',
+) {
+  const execution = startCli(fixture, args, locale);
+  execution.child.stdin?.end();
+  return execution;
+}
+
+for (const args of [
+  ['install', '--yes'],
+  ['install', '--client', 'codex'],
+]) {
+  test(`rejects ${args.join(' ')} without a terminal before checking or writing to Codex`, async (t) => {
+    const fixture = await setupCli(t);
+    await assert.rejects(runWithoutTerminal(fixture, args), {
+      code: 1,
+      killed: false,
+      stdout: '',
+      stderr: /Non-interactive installation requires --client codex and --yes/,
+    });
+    assert.equal(await readFile(fixture.config, 'utf8'), fixture.originalConfig);
+    await assert.rejects(access(fixture.marketplace), { code: 'ENOENT' });
+    await assert.rejects(access(fixture.hostLog), { code: 'ENOENT' });
+  });
+}
+
+test('prints the installation summary and installs Codex with explicit non-interactive confirmation', async (t) => {
+  const fixture = await setupCli(t);
+  const { stdout, stderr } = await runWithoutTerminal(fixture, [
+    'install',
+    '--client',
+    'codex',
+    '--yes',
+  ]);
+
+  assert.match(
+    stdout,
+    /Installation preview[\s\S]*Skills: debug, develop, review[\s\S]*Installation complete/,
+  );
+  assert.ok(stdout.includes(fixture.target));
+  assert.doesNotMatch(stdout, /Language|Select a client|Apply this installation\?/);
+  assert.equal(stderr, '');
+  assert.match(
+    await readFile(join(fixture.target, '.praxis-install.json'), 'utf8'),
+    /"status": "attached"/,
+  );
+  assert.match(await readFile(fixture.config, 'utf8'), /"enabled":true/);
+});
+
+test('reports current files, version, host state, and reload in English without writing', async (t) => {
+  const fixture = await setupCli(t);
+  await runWithoutTerminal(fixture, ['install', '--client', 'codex', '--yes']);
+  const config = await readFile(fixture.config, 'utf8');
+  const recordPath = join(fixture.target, '.praxis-install.json');
+  const record = await readFile(recordPath, 'utf8');
+  const before = await stat(recordPath);
+  const manifest: unknown = JSON.parse(await readFile(join(fixture.target, 'plugin.json'), 'utf8'));
+  assert.ok(typeof manifest === 'object' && manifest !== null && 'version' in manifest);
+  assert.equal(typeof manifest.version, 'string');
+  await rm(fixture.hostLog);
+
+  const { stdout, stderr } = await runWithoutTerminal(
+    fixture,
+    ['status', '--lang', 'en'],
+    'zh_CN.UTF-8',
+  );
+
+  assert.match(stdout, /Installation status[\s\S]*Client: Codex[\s\S]*Plugin enabled/);
+  assert.ok(stdout.includes(`Installed version: ${manifest.version}`));
+  assert.match(stdout, /Next step: Reload Codex or start a new session/);
+  assert.match(stdout, /Task execution: Unverified/);
+  assert.doesNotMatch(stdout, /Language|Select a client|当前安装状态/);
+  assert.equal(stderr, '');
+  assert.equal(await readFile(fixture.config, 'utf8'), config);
+  assert.equal(await readFile(recordPath, 'utf8'), record);
+  const after = await stat(recordPath);
+  assert.deepEqual([after.ino, after.mtimeMs], [before.ino, before.mtimeMs]);
+  assert.equal(
+    await readFile(fixture.hostLog, 'utf8'),
+    'plugin marketplace list --json\nplugin list --marketplace praxis-local --json\n',
+  );
+});
+
+test('reports unconfirmed host status and a next step when Codex returns invalid JSON', async (t) => {
+  const fixture = await setupCli(t);
+  const config = '{"unrelated":"keep me","invalidMarketplaceList":true}\n';
+  await writeFile(fixture.config, config);
+
+  const { stdout, stderr } = await runWithoutTerminal(fixture, ['status', '--lang', 'zh']);
+
+  assert.match(stdout, /Codex 状态: 宿主状态未确认/);
+  assert.match(stdout, /兼容限制: .*INVALID_HOST_RESPONSE/);
+  assert.match(stdout, /下一步: 请检查 Codex CLI 和配置/);
+  assert.match(stdout, /任务执行: 未验证/);
+  assert.equal(stderr, '');
+  assert.equal(await readFile(fixture.config, 'utf8'), config);
+  assert.equal(await readFile(fixture.hostLog, 'utf8'), 'plugin marketplace list --json\n');
+  await assert.rejects(access(fixture.marketplace), { code: 'ENOENT' });
+});
+
+test('requires --yes for non-interactive removal and prints the Japanese warning before removing', async (t) => {
+  const fixture = await setupCli(t);
+  await runWithoutTerminal(fixture, ['install', '--client', 'codex', '--yes']);
+  const config = await readFile(fixture.config, 'utf8');
+  const note = join(fixture.target, 'local-note.txt');
+  await writeFile(note, 'Only remove on confirmation\n');
+  await rm(fixture.hostLog);
+
+  await assert.rejects(runWithoutTerminal(fixture, ['uninstall']), {
+    code: 1,
+    killed: false,
+    stdout: '',
+    stderr: /Non-interactive removal requires --yes/,
+  });
+  assert.equal(await readFile(note, 'utf8'), 'Only remove on confirmation\n');
+  assert.equal(await readFile(fixture.config, 'utf8'), config);
+  await assert.rejects(access(fixture.hostLog), { code: 'ENOENT' });
+
+  const { stdout, stderr } = await runWithoutTerminal(
+    fixture,
+    ['uninstall', '--lang=ja', '--yes'],
+    'zh_CN.UTF-8',
+  );
+  assert.match(
+    stdout,
+    /アンインストールの概要[\s\S]*手動編集と追加ファイルは削除されます[\s\S]*アンインストールが完了しました/,
+  );
+  assert.doesNotMatch(stdout, /Language|アンインストールを実行しますか？/);
+  assert.equal(stderr, '');
+  await assert.rejects(access(fixture.target), { code: 'ENOENT' });
+  assert.match(await readFile(fixture.config, 'utf8'), /"unrelated":"keep me"/);
+});
+
+test('prints a Chinese ownership conflict and writes nothing despite --yes', async (t) => {
+  const fixture = await setupCli(t);
+  await mkdir(fixture.target, { recursive: true });
+  const note = join(fixture.target, 'user.txt');
+  await writeFile(note, 'Unowned file\n');
+
+  await assert.rejects(
+    runWithoutTerminal(
+      fixture,
+      ['install', '--client=codex', '--yes', '--lang', 'zh'],
+      'ja_JP.UTF-8',
+    ),
+    {
+      code: 1,
+      killed: false,
+      stdout: /安装摘要[\s\S]*冲突: 无法核实目标目录属于 Praxis/,
+      stderr: '安装失败。\n',
+    },
+  );
+  assert.equal(await readFile(note, 'utf8'), 'Unowned file\n');
+  assert.equal(await readFile(fixture.config, 'utf8'), fixture.originalConfig);
+  await assert.rejects(access(join(fixture.target, '.praxis-install.json')), { code: 'ENOENT' });
+  await assert.rejects(access(fixture.hostLog), { code: 'ENOENT' });
+});
+
+test('localizes help using the explicit language before consulting Codex', async (t) => {
+  const fixture = await setupCli(t);
+  const { stdout, stderr } = await runWithoutTerminal(
+    fixture,
+    ['--help', '--lang=zh'],
+    'ja_JP.UTF-8',
+  );
+
+  assert.match(stdout, /^用法: praxis/m);
+  assert.match(stdout, /--client codex/);
+  assert.doesNotMatch(stdout, /Language|Usage: praxis/);
+  assert.equal(stderr, '');
+  await assert.rejects(access(fixture.hostLog), { code: 'ENOENT' });
+  await assert.rejects(access(fixture.marketplace), { code: 'ENOENT' });
+});
+
+test('uses the system language by default and falls back to English for an unsupported locale', async (t) => {
+  const fixture = await setupCli(t);
+
+  const japanese = await runWithoutTerminal(fixture, ['status'], 'ja_JP.UTF-8');
+  assert.match(japanese.stdout, /^インストール状況\n[\s\S]*未インストール/);
+  assert.equal(japanese.stderr, '');
+
+  const english = await runWithoutTerminal(fixture, ['--help'], 'fr_FR.UTF-8');
+  assert.match(english.stdout, /^Usage: praxis/);
+  assert.equal(english.stderr, '');
+  assert.equal(await readFile(fixture.hostLog, 'utf8'), 'plugin marketplace list --json\n');
+  assert.equal(await readFile(fixture.config, 'utf8'), fixture.originalConfig);
+  await assert.rejects(access(fixture.marketplace), { code: 'ENOENT' });
+});
+
+for (const { args, locale, error } of [
+  {
+    args: ['install', '--client', 'codex', '--yes', '--lang=fr'],
+    locale: 'zh_CN.UTF-8',
+    error: /不支持的语言: fr/,
+  },
+  {
+    args: ['uninstall', '--yes', '--lang', '--help'],
+    locale: 'ja_JP.UTF-8',
+    error: /オプション --lang には値が必要です/,
+  },
+  {
+    args: ['install', '--yes', '--force', '--lang=ja'],
+    locale: 'en_US.UTF-8',
+    error: /不明なオプション: --force/,
+  },
+  {
+    args: ['install', '--client', 'codex', '--lang', 'zh'],
+    locale: 'en_US.UTF-8',
+    error: /非交互安装需要 --client codex 和 --yes/,
+  },
+]) {
+  test(`localizes the error for ${args.join(' ')} and does not consult Codex`, async (t) => {
+    const fixture = await setupCli(t);
+
+    await assert.rejects(runWithoutTerminal(fixture, args, locale), {
+      code: 1,
+      killed: false,
+      stdout: '',
+      stderr: error,
+    });
+    assert.equal(await readFile(fixture.config, 'utf8'), fixture.originalConfig);
+    await assert.rejects(access(fixture.marketplace), { code: 'ENOENT' });
+    await assert.rejects(access(fixture.hostLog), { code: 'ENOENT' });
+  });
+}

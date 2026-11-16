@@ -1,0 +1,96 @@
+import { execFile } from 'node:child_process';
+import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { delimiter, dirname, join } from 'node:path';
+import type { TestContext } from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
+
+const ENTRY = fileURLToPath(new URL('../../src/index.js', import.meta.url));
+const execFileAsync = promisify(execFile);
+
+export async function setupCli(t: TestContext) {
+  const directory = await mkdtemp(join(tmpdir(), 'praxis-cli-'));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const home = await realpath(directory);
+  const bin = join(home, 'bin');
+  const config = join(home, '.codex', 'config.toml');
+  const originalConfig = '{"unrelated":"keep me"}\n';
+  const marketplace = join(home, '.local', 'share', 'praxis', 'codex', 'marketplace');
+  const target = join(marketplace, 'plugins', 'praxis');
+  const hostLog = join(home, 'host-calls.log');
+  await mkdir(bin);
+  await mkdir(dirname(config));
+  await writeFile(config, originalConfig);
+  await writeFile(
+    join(bin, 'codex'),
+    `#!${process.execPath}
+const fs = require('node:fs');
+const path = require('node:path');
+const args = process.argv.slice(2);
+fs.appendFileSync(${JSON.stringify(hostLog)}, args.join(' ') + '\\n');
+const config = ${JSON.stringify(config)};
+const state = JSON.parse(fs.readFileSync(config, 'utf8'));
+if (args[1] === 'marketplace' && args[2] === 'list') {
+  if (state.invalidMarketplaceList) {
+    console.log('Not JSON');
+    process.exit(0);
+  }
+  console.log(JSON.stringify({ marketplaces: state.root ? [{
+    name: 'praxis-local', root: state.root, marketplaceSource: { sourceType: 'local', source: state.root },
+  }] : [] }));
+} else if (args[1] === 'list') {
+  const installed = [];
+  if (state.root && state.enabled) {
+    const target = path.join(state.root, 'plugins', 'praxis');
+    const { version } = JSON.parse(fs.readFileSync(path.join(target, 'plugin.json'), 'utf8'));
+    installed.push({
+      pluginId: 'praxis@praxis-local', installed: true, enabled: true, version,
+      source: { source: 'local', path: target },
+    });
+  }
+  console.log(JSON.stringify({ installed }));
+} else if (args[1] === 'marketplace' && args[2] === 'add') {
+  if (state.rejectRegistration) {
+    console.error('Denied by policy');
+    process.exit(1);
+  }
+  state.root = args[3];
+  fs.writeFileSync(config, JSON.stringify(state) + '\\n');
+  console.log(JSON.stringify({ marketplaceName: 'praxis-local', installedRoot: state.root }));
+} else if (args[1] === 'marketplace' && args[2] === 'remove') {
+  delete state.root;
+  fs.writeFileSync(config, JSON.stringify(state) + '\\n');
+} else if (args[1] === 'add' || args[1] === 'remove') {
+  state.enabled = args[1] === 'add';
+  fs.writeFileSync(config, JSON.stringify(state) + '\\n');
+} else {
+  throw new Error('Unexpected command ' + args.join(' '));
+}
+`,
+    { mode: 0o700 },
+  );
+  return { home, bin, config, originalConfig, marketplace, target, hostLog };
+}
+
+export function startCli(
+  fixture: Awaited<ReturnType<typeof setupCli>>,
+  args: readonly string[],
+  locale: string,
+  nodeArgs: readonly string[] = [],
+) {
+  const { home, bin } = fixture;
+  return execFileAsync(process.execPath, [...nodeArgs, ENTRY, ...args], {
+    cwd: home,
+    env: {
+      ...process.env,
+      HOME: home,
+      USERPROFILE: home,
+      CODEX_HOME: join(home, '.codex'),
+      PATH: [bin, process.env.PATH].join(delimiter),
+      LC_ALL: locale,
+      NO_COLOR: '1',
+    },
+    timeout: 6_000,
+  });
+}

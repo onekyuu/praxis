@@ -1,91 +1,16 @@
 import assert from 'node:assert/strict';
-import { execFile } from 'node:child_process';
-import {
-  access,
-  mkdir,
-  mkdtemp,
-  readFile,
-  readdir,
-  realpath,
-  rm,
-  stat,
-  writeFile,
-} from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { delimiter, dirname, join } from 'node:path';
+import { access, mkdir, readFile, readdir, stat, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
-import { test, type TestContext } from 'node:test';
-import { fileURLToPath } from 'node:url';
-import { promisify } from 'node:util';
+import { test } from 'node:test';
 
-const ENTRY = fileURLToPath(new URL('../../src/index.js', import.meta.url));
-const execFileAsync = promisify(execFile);
+import { setupCli, startCli } from './codex-fixture.js';
+
 const TERMINAL_INPUT =
   'data:text/javascript,Object.defineProperty(process.stdin,"isTTY",{value:true});Object.defineProperty(process.stdout,"isTTY",{value:true})';
 
-async function setupCli(t: TestContext) {
-  const directory = await mkdtemp(join(tmpdir(), 'praxis-interactive-'));
-  t.after(() => rm(directory, { recursive: true, force: true }));
-  const home = await realpath(directory);
-  const bin = join(home, 'bin');
-  const config = join(home, '.codex', 'config.toml');
-  const originalConfig = '{"unrelated":"keep me"}\n';
-  const marketplace = join(home, '.local', 'share', 'praxis', 'codex', 'marketplace');
-  const target = join(marketplace, 'plugins', 'praxis');
-  const hostLog = join(home, 'host-calls.log');
-  await mkdir(bin);
-  await mkdir(dirname(config));
-  await writeFile(config, originalConfig);
-  await writeFile(
-    join(bin, 'codex'),
-    `#!${process.execPath}
-const fs = require('node:fs');
-const args = process.argv.slice(2);
-fs.appendFileSync(${JSON.stringify(hostLog)}, args.join(' ') + '\\n');
-const config = ${JSON.stringify(config)};
-const state = JSON.parse(fs.readFileSync(config, 'utf8'));
-if (args[1] === 'marketplace' && args[2] === 'list') {
-  console.log(JSON.stringify({ marketplaces: state.root ? [{
-    name: 'praxis-local', root: state.root, marketplaceSource: { sourceType: 'local', source: state.root },
-  }] : [] }));
-} else if (args[1] === 'marketplace' && args[2] === 'add') {
-  if (state.rejectRegistration) {
-    console.error('Denied by policy');
-    process.exit(1);
-  }
-  state.root = args[3];
-  fs.writeFileSync(config, JSON.stringify(state) + '\\n');
-  console.log(JSON.stringify({ marketplaceName: 'praxis-local', installedRoot: state.root }));
-} else if (args[1] === 'marketplace' && args[2] === 'remove') {
-  delete state.root;
-  fs.writeFileSync(config, JSON.stringify(state) + '\\n');
-} else if (args[1] === 'add' || args[1] === 'remove') {
-  state.enabled = args[1] === 'add';
-  fs.writeFileSync(config, JSON.stringify(state) + '\\n');
-} else {
-  throw new Error('Unexpected command ' + args.join(' '));
-}
-`,
-    { mode: 0o700 },
-  );
-  return { home, bin, config, originalConfig, marketplace, target, hostLog };
-}
-
 function launch(fixture: Awaited<ReturnType<typeof setupCli>>, command: string, locale: string) {
-  const { home, bin } = fixture;
-  const execution = execFileAsync(process.execPath, ['--import', TERMINAL_INPUT, ENTRY, command], {
-    cwd: home,
-    env: {
-      ...process.env,
-      HOME: home,
-      USERPROFILE: home,
-      CODEX_HOME: join(home, '.codex'),
-      PATH: [bin, process.env.PATH].join(delimiter),
-      LC_ALL: locale,
-      NO_COLOR: '1',
-    },
-    timeout: 6_000,
-  });
+  const execution = startCli(fixture, [command], locale, ['--import', TERMINAL_INPUT]);
   let output = '';
   let readOffset = 0;
   let finished = false;
