@@ -16,7 +16,13 @@ async function runNode(t: TestContext, args: readonly string[], keepStdinOpen = 
   t.after(() => rm(directory, { recursive: true, force: true }));
   const execution = execFileAsync(process.execPath, [...args], {
     cwd: directory,
-    env: { ...process.env, HOME: directory, USERPROFILE: directory, CODEX_HOME: directory },
+    env: {
+      ...process.env,
+      HOME: directory,
+      USERPROFILE: directory,
+      CODEX_HOME: directory,
+      LC_ALL: 'en_US.UTF-8',
+    },
     timeout: 5_000,
   });
   if (!keepStdinOpen) {
@@ -134,18 +140,6 @@ test('shows usage for a subcommand help flag without requiring confirmation', as
 
   assert.match(stdout, /Usage: praxis/);
   assert.equal(stderr, '');
-});
-
-test('does not claim a completed installation before the confirmation flow is connected', async (t) => {
-  const { directory, execution } = await runPraxis(t, ['install', '--client', 'codex', '--yes']);
-
-  await assert.rejects(execution, {
-    code: 1,
-    killed: false,
-    stdout: '',
-    stderr: /install.*not available/,
-  });
-  assert.deepEqual(await readdir(directory), []);
 });
 
 test('reports a command failure on stderr and returns exit code 1', async (t) => {

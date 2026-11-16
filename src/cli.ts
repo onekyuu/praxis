@@ -1,19 +1,8 @@
 import { parseArgs } from 'node:util';
 
-import type { Language } from './cli-messages.js';
+import { runInstallation, runStatus } from './cli-installation.js';
+import { CLI_MESSAGES, defaultLanguage, type CliMessages, type Language } from './cli-messages.js';
 import type { ClientId } from './contracts.js';
-import { runInteractive } from './interactive.js';
-
-const USAGE = [
-  'Usage: praxis <command> [options]',
-  '',
-  'Commands:',
-  '  install [--client codex] [--yes] [--lang zh|ja|en]',
-  '  status [--lang zh|ja|en]',
-  '  uninstall [--yes] [--lang zh|ja|en]',
-  '',
-  '  -h, --help  Show command usage',
-].join('\n');
 
 type Command = (
   | { readonly name: 'install'; readonly client?: ClientId; readonly yes: boolean }
@@ -29,8 +18,8 @@ export async function runCli(
 ): Promise<number> {
   try {
     const command = parseCommand(args);
-    if (!command) {
-      console.log(USAGE);
+    if (command.name === 'help') {
+      printUsage(CLI_MESSAGES[command.lang]);
       return 0;
     }
     await execute(command);
@@ -44,10 +33,30 @@ export async function runCli(
   }
 }
 
-function parseCommand(args: readonly string[]): Command | undefined {
-  const { values, positionals } = parseArgs({
+function printUsage(messages: CliMessages): void {
+  console.log(
+    [
+      messages.help.usage,
+      '',
+      `${messages.help.commands}:`,
+      '  install [--client codex] [--yes] [--lang zh|ja|en]',
+      '  status [--lang zh|ja|en]',
+      '  uninstall [--yes] [--lang zh|ja|en]',
+      '',
+      `  -h, --help  ${messages.help.showUsage}`,
+      '',
+      messages.input.installRequires,
+      messages.input.uninstallRequires,
+    ].join('\n'),
+  );
+}
+
+function parseCommand(args: readonly string[]): Command | { name: 'help'; lang: Language } {
+  const { values, positionals, tokens } = parseArgs({
     args: [...args],
     allowPositionals: true,
+    strict: false,
+    tokens: true,
     options: {
       help: { type: 'boolean', short: 'h' },
       client: { type: 'string' },
@@ -55,33 +64,72 @@ function parseCommand(args: readonly string[]): Command | undefined {
       lang: { type: 'string' },
     },
   });
+  const systemLanguage = defaultLanguage();
+  const fallback = CLI_MESSAGES[systemLanguage].input;
+  // Validate the language first so argument errors use the requested language when it is valid.
+  let lang: Language | undefined;
+  for (const token of tokens) {
+    if (token.kind === 'option' && token.name === 'lang') {
+      const value = readOptionValue(token, fallback);
+      if (value !== 'zh' && value !== 'ja' && value !== 'en') {
+        throw new Error(fallback.unsupportedLanguage(value));
+      }
+      lang = value;
+    }
+  }
+
+  const input = CLI_MESSAGES[lang ?? systemLanguage].input;
+  let client: ClientId | undefined;
+  for (const token of tokens) {
+    if (token.kind !== 'option') {
+      continue;
+    }
+    switch (token.name) {
+      case 'lang':
+        break;
+      case 'client': {
+        const value = readOptionValue(token, input);
+        if (value !== 'codex') {
+          throw new Error(input.unsupportedClient(value));
+        }
+        client = value;
+        break;
+      }
+      case 'help':
+      case 'yes':
+        if (token.value !== undefined) {
+          throw new Error(input.extraValue(token.rawName));
+        }
+        break;
+      default:
+        throw new Error(input.unknownOption(token.rawName));
+    }
+  }
   const [name, extra] = positionals;
   if (extra !== undefined) {
-    throw new Error(`Unexpected argument: ${extra}`);
+    throw new Error(input.unexpectedArgument(extra));
   }
-  const { client, lang } = values;
-  if (lang !== undefined && lang !== 'zh' && lang !== 'ja' && lang !== 'en') {
-    throw new Error(`Unsupported language: ${lang}`);
-  }
-  if (name === undefined && (values.help || args.length === 0)) {
-    return undefined;
+  if (
+    name === undefined &&
+    client === undefined &&
+    !values.yes &&
+    (values.help || args.length === 0)
+  ) {
+    return { name: 'help', lang: lang ?? systemLanguage };
   }
   if (name !== 'install' && name !== 'status' && name !== 'uninstall') {
-    throw new Error(name === undefined ? 'Missing command.' : `Unknown command: ${name}`);
+    throw new Error(name === undefined ? input.missingCommand : input.unknownCommand(name));
   }
-  if (values.yes !== undefined && name === 'status') {
-    throw new Error('Option --yes is not allowed for status.');
+  const yes = values.yes === true;
+  if (yes && name === 'status') {
+    throw new Error(input.commandOption('--yes', name));
   }
   if (client !== undefined && name !== 'install') {
-    throw new Error(`Option --client is not allowed for ${name}.`);
-  }
-  if (client !== undefined && client !== 'codex') {
-    throw new Error(`Unsupported client: ${client}`);
+    throw new Error(input.commandOption('--client', name));
   }
   if (values.help) {
-    return undefined;
+    return { name: 'help', lang: lang ?? systemLanguage };
   }
-  const yes = values.yes ?? false;
   switch (name) {
     case 'install':
       return { name, client, yes, lang };
@@ -92,10 +140,39 @@ function parseCommand(args: readonly string[]): Command | undefined {
   }
 }
 
+function readOptionValue(
+  token: { readonly rawName: string; readonly value?: string; readonly inlineValue?: boolean },
+  input: CliMessages['input'],
+): string {
+  if (token.value === undefined || (!token.inlineValue && token.value.startsWith('-'))) {
+    throw new Error(input.missingValue(token.rawName));
+  }
+  return token.value;
+}
+
 async function executeCommand(command: Command): Promise<void> {
-  if (command.name !== 'status' && !command.yes && process.stdin.isTTY && process.stdout.isTTY) {
-    await runInteractive(command);
+  const language = command.lang ?? defaultLanguage();
+  const { input } = CLI_MESSAGES[language];
+  if (command.name === 'status') {
+    await runStatus(language);
     return;
   }
-  throw new Error(`The ${command.name} command is not available yet.`);
+  if (!command.yes && process.stdin.isTTY && process.stdout.isTTY) {
+    await runInstallation({ ...command, confirmation: 'prompt' }, language);
+    return;
+  }
+  if (command.name === 'install') {
+    if (!command.client || !command.yes) {
+      throw new Error(input.installRequires);
+    }
+    await runInstallation(
+      { name: 'install', client: command.client, confirmation: 'confirmed' },
+      language,
+    );
+    return;
+  }
+  if (!command.yes) {
+    throw new Error(input.uninstallRequires);
+  }
+  await runInstallation({ name: 'uninstall', confirmation: 'confirmed' }, language);
 }

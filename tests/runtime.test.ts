@@ -24,7 +24,7 @@ test('loads the compiled ESM entry from an isolated directory and cleans up', as
         new URL('../src/index.js', import.meta.url).href,
         '--help',
       ],
-      { cwd: directory, timeout: 5_000 },
+      { cwd: directory, timeout: 5_000, env: { ...process.env, LC_ALL: 'en_US.UTF-8' } },
     );
     execution.child.stdin?.end();
 

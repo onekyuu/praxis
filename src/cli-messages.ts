@@ -1,6 +1,45 @@
 export type Language = 'zh' | 'ja' | 'en';
 
 const ENGLISH = {
+  help: {
+    usage: 'Usage: praxis <command> [options]',
+    commands: 'Commands',
+    showUsage: 'Show command usage',
+  },
+  input: {
+    missingCommand: 'Missing command.',
+    unknownCommand: (command: string) => `Unknown command: ${command}`,
+    unknownOption: (option: string) => `Unknown option: ${option}`,
+    missingValue: (option: string) => `Option ${option} requires an argument.`,
+    extraValue: (option: string) => `Option ${option} does not take a value.`,
+    unexpectedArgument: (value: string) => `Unexpected argument: ${value}`,
+    unsupportedLanguage: (value: string) => `Unsupported language: ${value}`,
+    unsupportedClient: (value: string) => `Unsupported client: ${value}`,
+    commandOption: (option: string, command: string) =>
+      `Option ${option} is not allowed for ${command}.`,
+    installRequires: 'Non-interactive installation requires --client codex and --yes.',
+    uninstallRequires: 'Non-interactive removal requires --yes.',
+  },
+  status: {
+    heading: 'Installation status',
+    failed: 'Could not check installation status.',
+    version: 'Installed version',
+    hostVersion: 'Codex plugin version',
+    files: 'Files',
+    publication: 'Publication',
+    host: 'Codex status',
+    next: 'Next step',
+    tasks: 'Task execution',
+    taskVerification: { unverified: 'Unverified' },
+    nextActions: {
+      install: 'Run praxis install.',
+      reapply: 'Run the installation again.',
+      'check-host': 'Check the Codex CLI and its configuration.',
+      'resolve-conflict': 'Resolve the ownership conflict before retrying.',
+      'enable-plugin': 'Enable Praxis in Codex.',
+      'reload-or-start-new-session': 'Reload Codex or start a new session.',
+    },
+  },
   selectClient: 'Select a client',
   current: 'Current installation',
   resources: {
@@ -81,6 +120,44 @@ const ENGLISH = {
 export type CliMessages = typeof ENGLISH;
 
 const CHINESE: CliMessages = {
+  help: {
+    usage: '用法: praxis <命令> [选项]',
+    commands: '命令',
+    showUsage: '显示命令用法',
+  },
+  input: {
+    missingCommand: '请指定命令。',
+    unknownCommand: (command) => `未知命令: ${command}`,
+    unknownOption: (option) => `未知选项: ${option}`,
+    missingValue: (option) => `选项 ${option} 需要参数值。`,
+    extraValue: (option) => `选项 ${option} 无需参数值。`,
+    unexpectedArgument: (value) => `多余的参数: ${value}`,
+    unsupportedLanguage: (value) => `不支持的语言: ${value}`,
+    unsupportedClient: (value) => `不支持的客户端: ${value}`,
+    commandOption: (option, command) => `命令 ${command} 不接受选项 ${option}。`,
+    installRequires: '非交互安装需要 --client codex 和 --yes。',
+    uninstallRequires: '非交互卸载需要 --yes。',
+  },
+  status: {
+    heading: '当前安装状态',
+    failed: '无法查询安装状态。',
+    version: '已安装版本',
+    hostVersion: 'Codex 插件版本',
+    files: '文件',
+    publication: '发布状态',
+    host: 'Codex 状态',
+    next: '下一步',
+    tasks: '任务执行',
+    taskVerification: { unverified: '未验证' },
+    nextActions: {
+      install: '运行 praxis install 安装。',
+      reapply: '请重新运行安装。',
+      'check-host': '请检查 Codex CLI 和配置。',
+      'resolve-conflict': '请处理归属冲突后重试。',
+      'enable-plugin': '请在 Codex 中启用 Praxis。',
+      'reload-or-start-new-session': '请重载 Codex 或新建会话。',
+    },
+  },
   selectClient: '选择客户端',
   current: '当前安装状态',
   resources: {
@@ -158,6 +235,45 @@ const CHINESE: CliMessages = {
 };
 
 const JAPANESE: CliMessages = {
+  help: {
+    usage: '使い方: praxis <コマンド> [オプション]',
+    commands: 'コマンド',
+    showUsage: 'コマンドの使い方を表示',
+  },
+  input: {
+    missingCommand: 'コマンドを指定してください。',
+    unknownCommand: (command) => `不明なコマンド: ${command}`,
+    unknownOption: (option) => `不明なオプション: ${option}`,
+    missingValue: (option) => `オプション ${option} には値が必要です。`,
+    extraValue: (option) => `オプション ${option} に値は指定できません。`,
+    unexpectedArgument: (value) => `余分な引数: ${value}`,
+    unsupportedLanguage: (value) => `対応していない言語: ${value}`,
+    unsupportedClient: (value) => `対応していないクライアント: ${value}`,
+    commandOption: (option, command) => `${command} コマンドでは ${option} を指定できません。`,
+    installRequires: '非対話でインストールするには、--client codex と --yes を指定してください。',
+    uninstallRequires: '非対話でアンインストールするには、--yes を指定してください。',
+  },
+  status: {
+    heading: 'インストール状況',
+    failed: 'インストール状況を確認できませんでした。',
+    version: 'インストール済みのバージョン',
+    hostVersion: 'Codex プラグインのバージョン',
+    files: 'ファイル',
+    publication: '配置状況',
+    host: 'Codex の状態',
+    next: '次の手順',
+    tasks: 'タスクの実行',
+    taskVerification: { unverified: '未検証' },
+    nextActions: {
+      install: 'praxis install を実行してください。',
+      reapply: 'インストールをもう一度実行してください。',
+      'check-host': 'Codex CLI とその設定を確認してください。',
+      'resolve-conflict': '所有権の競合を解消してから再試行してください。',
+      'enable-plugin': 'Codex で Praxis を有効にしてください。',
+      'reload-or-start-new-session':
+        'Codex を再読み込みするか、新しいセッションを開始してください。',
+    },
+  },
   selectClient: 'クライアントを選択',
   current: '現在のインストール状況',
   resources: {

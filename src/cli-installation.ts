@@ -4,7 +4,7 @@ import { dirname } from 'node:path';
 
 import { confirm, select } from '@inquirer/prompts';
 
-import { CLI_MESSAGES, defaultLanguage, type CliMessages, type Language } from './cli-messages.js';
+import { CLI_MESSAGES, type CliMessages, type Language } from './cli-messages.js';
 import type { ClientId } from './contracts.js';
 import {
   applyInstall,
@@ -16,22 +16,30 @@ import {
   previewUninstall,
 } from './installation.js';
 
-type InteractiveCommand = (
-  { readonly name: 'install'; readonly client?: ClientId } | { readonly name: 'uninstall' }
-) & { readonly lang?: Language };
+type InstallCommand =
+  | { readonly name: 'install'; readonly confirmation: 'prompt'; readonly client?: ClientId }
+  | { readonly name: 'install'; readonly confirmation: 'confirmed'; readonly client: ClientId };
 
-export async function runInteractive(command: InteractiveCommand): Promise<void> {
-  const initialLanguage = command.lang ?? defaultLanguage();
-  const language = await select<Language | 'cancel'>({
-    message: '语言 / 言語 / Language',
-    choices: [
-      { name: '中文', value: 'zh' },
-      { name: '日本語', value: 'ja' },
-      { name: 'English', value: 'en' },
-      { name: '取消 / キャンセル / Cancel', value: 'cancel' },
-    ],
-    default: initialLanguage,
-  });
+type InstallationCommand =
+  InstallCommand | { readonly name: 'uninstall'; readonly confirmation: 'prompt' | 'confirmed' };
+
+export async function runInstallation(
+  command: InstallationCommand,
+  initialLanguage: Language,
+): Promise<void> {
+  const language =
+    command.confirmation === 'prompt'
+      ? await select<Language | 'cancel'>({
+          message: '语言 / 言語 / Language',
+          choices: [
+            { name: '中文', value: 'zh' },
+            { name: '日本語', value: 'ja' },
+            { name: 'English', value: 'en' },
+            { name: '取消 / キャンセル / Cancel', value: 'cancel' },
+          ],
+          default: initialLanguage,
+        })
+      : initialLanguage;
   if (language === 'cancel') {
     const messages = CLI_MESSAGES[initialLanguage];
     console.log(
@@ -41,7 +49,7 @@ export async function runInteractive(command: InteractiveCommand): Promise<void>
   }
   const messages = CLI_MESSAGES[language];
   try {
-    await applyInteractiveCommand(command, messages);
+    await applyCommand(command, messages);
   } catch (error) {
     if (error instanceof Error && error.name === 'ExitPromptError') {
       throw error;
@@ -52,14 +60,43 @@ export async function runInteractive(command: InteractiveCommand): Promise<void>
   }
 }
 
-async function applyInteractiveCommand(
-  command: InteractiveCommand,
-  messages: CliMessages,
-): Promise<void> {
+export async function runStatus(language: Language): Promise<void> {
+  const messages = CLI_MESSAGES[language];
+  const labels = messages.status;
+  const status = await getInstallStatus({ homeDirectory: homedir() }).catch((error: unknown) => {
+    throw new Error([labels.failed, ...formatFailure(error, messages)].join('\n'), {
+      cause: error,
+    });
+  });
+  const { host } = status;
+  const lines = [
+    labels.heading,
+    `${messages.client}: Codex`,
+    `${messages.target}: ${status.targetDirectory}`,
+    `${labels.version}: ${status.version ?? messages.none}`,
+    `${labels.files}: ${messages.resources[status.resources]}`,
+    `${labels.publication}: ${messages.remaining[status.publication]}`,
+    `${labels.host}: ${messages.hostStates[host.state]}`,
+  ];
+  if ('version' in host) {
+    lines.push(`${labels.hostVersion}: ${host.version}`);
+  }
+  if (host.state === 'unconfirmed') {
+    lines.push(`${messages.limitations}: ${formatIssue(host.code, messages)}`);
+  }
+  lines.push(
+    `${messages.conflicts}: ${status.conflict ? formatIssue(status.conflict, messages) : messages.none}`,
+    `${labels.next}: ${labels.nextActions[status.nextAction]}`,
+    `${labels.tasks}: ${labels.taskVerification[status.taskVerification]}`,
+  );
+  console.log(lines.join('\n'));
+}
+
+async function applyCommand(command: InstallationCommand, messages: CliMessages): Promise<void> {
   const options = { homeDirectory: homedir() };
   const installing = command.name === 'install';
   const preview = installing
-    ? await previewInteractiveInstall(command.client, messages, options)
+    ? await previewForInstall(command, messages, options)
     : await previewUninstall(options);
   if (!preview.ok) {
     throw new Error(preview.error.message);
@@ -68,14 +105,16 @@ async function applyInteractiveCommand(
   if (preview.value.conflicts.length || preview.value.limitations.length) {
     throw new Error(installing ? messages.installFailed : messages.uninstallFailed);
   }
-  const apply = await confirm({
-    message: installing ? messages.installConfirm : messages.uninstallConfirm,
-    default: false,
-    theme: {
-      keywords: { yes: messages.yes, no: messages.no, error: () => messages.confirmAnswer },
-    },
-  });
-  if (!apply) {
+  if (
+    command.confirmation === 'prompt' &&
+    !(await confirm({
+      message: installing ? messages.installConfirm : messages.uninstallConfirm,
+      default: false,
+      theme: {
+        keywords: { yes: messages.yes, no: messages.no, error: () => messages.confirmAnswer },
+      },
+    }))
+  ) {
     console.log(installing ? messages.installCancelled : messages.uninstallCancelled);
     return;
   }
@@ -94,17 +133,20 @@ async function applyInteractiveCommand(
   );
 }
 
-async function previewInteractiveInstall(
-  client: ClientId | undefined,
+async function previewForInstall(
+  command: InstallCommand,
   messages: CliMessages,
   options: { readonly homeDirectory: string },
 ) {
+  if (command.confirmation === 'confirmed') {
+    return previewLocalInstall({ client: command.client }, options);
+  }
   const status = await getInstallStatus(options);
   console.log(
     `${messages.current}: ${messages.resources[status.resources]}. ${messages.hostStates[status.host.state]}`,
   );
   const selectedClient =
-    client ??
+    command.client ??
     (await select<ClientId>({
       message: messages.selectClient,
       choices: [{ name: 'Codex', value: 'codex' }],
