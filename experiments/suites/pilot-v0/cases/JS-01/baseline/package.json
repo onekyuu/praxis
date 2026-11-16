@@ -1,0 +1,12 @@
+{
+  "name": "praxis-pilot-evershop-checkout",
+  "version": "1.0.0",
+  "private": true,
+  "type": "commonjs",
+  "engines": {
+    "node": "24.22.2"
+  },
+  "scripts": {
+    "test": "node --test --test-isolation=none test/checkout.test.cjs"
+  }
+}

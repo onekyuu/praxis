@@ -1,0 +1,11 @@
+--- a/packages/evershop/src/modules/checkout/api/getShippingMethods/readCarrierQuote.js
++++ b/packages/evershop/src/modules/checkout/api/getShippingMethods/readCarrierQuote.js
+@@ -16,7 +16,7 @@
+   }
+ 
+   const { priceCents } = quote ?? {};
+-  if (!priceCents) {
++  if (!Number.isInteger(priceCents) || priceCents < 0) {
+     throw new Error('Invalid carrier quote');
+   }
+   return priceCents;

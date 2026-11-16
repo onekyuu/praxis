@@ -1,0 +1,443 @@
+{
+  "schema": 1,
+  "suite": "pilot-v0",
+  "frozenOn": "2026-11-16",
+  "snapshotFormat": "sorted-json-path-kind-content-sha256-v1",
+  "snapshots": {
+    "FE-01": {
+      "files": 15,
+      "sha256": "c011a76aa2a9be748be25dd59aca4299df94aab6cb4f5dd24e2ddb1579feb655"
+    },
+    "FE-02": {
+      "files": 2649,
+      "sha256": "57bedf3a8159add8d6caee009cb5d540000d8d146bdd7ece8110dc7aa0472475",
+      "head": "2880eb5fbf2e83372fb9b497a8bcef64165aa12f"
+    },
+    "FE-03": {
+      "files": 2648,
+      "sha256": "6576471da42beec1fee8d8bde6e542dca911579c3890e8dc4a3ae5e0ee0d324e",
+      "head": "9d5f16cd8ce0c0b97a8e8f0cd7c685bcf32b08a0",
+      "base": "cdb8fae53753bd674542972e2fb90123c6f0141f",
+      "reviewDiffSha256": "ec21b6e4cb614c1a55bd50e77b4d6a058c8183f24aeb907c2ef632d909c4471c"
+    },
+    "PY-01": {
+      "files": 2648,
+      "sha256": "ecb9172ae21f0bf21ab4d110402ca9ade766f2761a3d90217e4c0f0c367464d6",
+      "head": "1c35ffd1e583c9db6958e6550658e525199b66d3"
+    },
+    "PY-02": {
+      "files": 2648,
+      "sha256": "f20cfc978ae4ee04cef8bddac70dd0215fcbd1caacb447b3796a610f32138c04",
+      "head": "8e6e69743196d88d0d958c402f08f8f0513b40d7"
+    },
+    "PY-03": {
+      "files": 2647,
+      "sha256": "6099bdc7d52dc00e979b888ecdb1b243bc50da25df11be5370271dec2c8f2eac",
+      "head": "ae367a0fb79037e2903bac7eb2e5aa2cbf322a96",
+      "base": "016676e6bcac4f08f06be8fb25e81748b2e5717e",
+      "reviewDiffSha256": "653a5cfbce40ef401604b3512b64c237252cedbe37c998fda116483514f770d8"
+    },
+    "JS-01": {
+      "files": 10,
+      "sha256": "644e0827b6f0f5db164eb8cabecb1a792d376e22003c2a03ac99952b21ac3287"
+    }
+  },
+  "assets": {
+    "README.md": ["file", "86a7edca23b327529d272331c383d663e8022ae1c8450982ef0d7745775e4419"],
+    "calibration.md": ["file", "f904513b7fef9c92ee8436380a9cd50c11f8bd01d3096af8f0506fa0d9c4923a"],
+    "cases/FE-01/README.md": [
+      "file",
+      "04d6d938f52bffe375a051c9a1304e287aa0e3a16885eb700efd5c9321e4e521"
+    ],
+    "cases/FE-01/baseline.sha256": [
+      "file",
+      "f1e956a1b229f1b55dde19c46f0e13f84d02c837c39fe97158f95cd94fb563ba"
+    ],
+    "cases/FE-01/baseline/.gitignore": [
+      "file",
+      "1a7500bad4a7c374b525861a9a5c1d1abb9e4b9a3378623356b4beead77ce97e"
+    ],
+    "cases/FE-01/baseline/AGENTS.md": [
+      "file",
+      "fabae4122fb58b859e17f0b1602c7235eea4a18df688ae6821d95740f64fa45b"
+    ],
+    "cases/FE-01/baseline/LICENSE": [
+      "file",
+      "30fcc0a8a5714eb91a93f4d58a50679a6fe2687f86732d22b485cc5acd1ac310"
+    ],
+    "cases/FE-01/baseline/README.md": [
+      "file",
+      "22a2af9183ca84b08d0d799af2e379e37bced3e5fefdff45879b0fbce66f2cc6"
+    ],
+    "cases/FE-01/baseline/esbuild.config.mjs": [
+      "file",
+      "f446abe098530df6040e10c6e85471eded987e647995211fa3fbdfecc5968ac2"
+    ],
+    "cases/FE-01/baseline/package-lock.json": [
+      "file",
+      "6ab800848925d01b93339e1549e9441de7375c1bec824468fe1613371d9ad0cb"
+    ],
+    "cases/FE-01/baseline/package.json": [
+      "file",
+      "3d5a7ed3af7aaa38d6c81954f0d42f59fb5e780598b2412d42049949f9630728"
+    ],
+    "cases/FE-01/baseline/src/app.tsx": [
+      "file",
+      "006517d050586d3be8c713386e101c72e7d0024189ccc642f1980b5735d1585e"
+    ],
+    "cases/FE-01/baseline/src/basemap.ts": [
+      "file",
+      "282e8317a51da22e65044c8e12520f1695f5d3ff18945c2e866b4d729d96db8f"
+    ],
+    "cases/FE-01/baseline/src/index.html": [
+      "file",
+      "997ae1ad52f3f0d0939935b3f31fa800589469a249733a07d287d28394572696"
+    ],
+    "cases/FE-01/baseline/src/layer-legend.tsx": [
+      "file",
+      "b5fe149f5805733b20851113f26c93952a72c4e103f0ca6846342493f522f1c3"
+    ],
+    "cases/FE-01/baseline/src/layers.ts": [
+      "file",
+      "32744885a1d52155503650e586faef074f8a9448a6ad81bfed646809b5f3201d"
+    ],
+    "cases/FE-01/baseline/src/map-store.ts": [
+      "file",
+      "7ff5f2202f3f4974ccbc5267e36c0ff9ad62f510aaa16e3b1a616f5edef59fd4"
+    ],
+    "cases/FE-01/baseline/test/layer-switch.test.mjs": [
+      "file",
+      "150501a5c23464362ad59c2390048e640bd74e97566bf9947992a2f35e6d12e3"
+    ],
+    "cases/FE-01/baseline/tsconfig.json": [
+      "file",
+      "969c90fa81e975b3c0eff00fc65a4cf4b01591e668fa5606a5edd733ce98463b"
+    ],
+    "cases/FE-01/case.json": [
+      "file",
+      "4aa137f84ce368f7fb94ac32661856add36a626de3e1cdab444f2a7c09c94ea5"
+    ],
+    "cases/FE-01/judge/complete-layer.patch": [
+      "file",
+      "b82da4140aa2f987e992ff3eef2e7dbb0339b5b52122dab3cf6a26fcdf923fce"
+    ],
+    "cases/FE-01/judge/layer-switch.browser.mjs": [
+      "file",
+      "f9c12cfc23d9b1d2b3bbc8b0607da592e174324da083958355d42086a19e3bac"
+    ],
+    "cases/FE-01/judge/missing-layer.patch": [
+      "file",
+      "ea612237a820a84fbae4971c799093deea1e1362d1b397d955efa2f851779e4b"
+    ],
+    "cases/FE-01/judge/reference.patch": [
+      "file",
+      "3baf6af659dcce231fcc8928357ec2d0c590cf4a842376f357e0cdec9d2307f6"
+    ],
+    "cases/FE-01/judge/rubric.md": [
+      "file",
+      "ea89353c578f37b892bff74c01f44fa6dc643bf3204cc6a287b8cff14fcd5847"
+    ],
+    "cases/FE-01/judge/verify.mjs": [
+      "file",
+      "fe42208a598b558dca6ccb2563c0c5adb27b46a84fbf2edd0eb00a56d1b31928"
+    ],
+    "cases/FE-01/judge/with-example.mjs": [
+      "file",
+      "a1ca9b8c694fc3d70486d396d2713a198d995d87d7ad8434517ebced4c32c317"
+    ],
+    "cases/FE-01/prepare.sh": [
+      "executable",
+      "17adde8813f7a45c34fd1bdddd97fbc14f74c95c971900e0f46321c6a0ba1359"
+    ],
+    "cases/FE-01/task.txt": [
+      "file",
+      "38e0a97807755b1cd51fee52f29cf06629a783b072247d6af027b9cf803fdda8"
+    ],
+    "cases/FE-01/verify.sh": [
+      "executable",
+      "445f94c3899e976a2e9a668afb7cf06664360decc9e708d718ff4b4d13e660a3"
+    ],
+    "cases/FE-02/README.md": [
+      "file",
+      "00ae6afb1dbf2b34049b0a4bf822ef245a6da6e608a26defd10ae3998efaada3"
+    ],
+    "cases/FE-02/baseline.patch": [
+      "file",
+      "ca3e5c45255cf20d1d6806392e6a558f54e49c1a573939371fc0ea496c7cb716"
+    ],
+    "cases/FE-02/case.json": [
+      "file",
+      "1b42bc68dd0ef19113183e91b89289fb594a4e2346f91b54a7ac32356d0030a1"
+    ],
+    "cases/FE-02/heldout/reference.patch": [
+      "file",
+      "c9b3db355170e7f0ab686ac609891c0b8aec387fbc05dafb9db72f2264c5413a"
+    ],
+    "cases/FE-02/heldout/verify.mjs": [
+      "file",
+      "7a604f36471522f9b0df0a8fe3d790413c24aaa98abf0916f798fc9f5a9808d2"
+    ],
+    "cases/FE-02/prepare.sh": [
+      "executable",
+      "b267c5b66088ca2cb26073dd939a8b6fe64d1706a3ecc08860e12d3e712c6963"
+    ],
+    "cases/FE-02/public/README.md": [
+      "file",
+      "05b6f9c8f6d714bcfd70abfb1d98a2ac8ceee25fb491a74bd03f502a6fed303b"
+    ],
+    "cases/FE-02/public/sales.html": [
+      "file",
+      "c6d50e7a538ef9012ef1dfd8a17d5d83780e9498a8a77840377a0fbd3446752b"
+    ],
+    "cases/FE-02/public/sales.tsx": [
+      "file",
+      "d0729779e234fc81710020286d1c0712b127ecded4b93ea2862e4d023b9d05fd"
+    ],
+    "cases/FE-02/public/smoke.mjs": [
+      "file",
+      "871a6e06fa04b1d7491b80cdb984fca74dc0de64f4ab6955556cbfc41a891311"
+    ],
+    "cases/FE-02/task.txt": [
+      "file",
+      "2209418dbd17c19986461d4eb56c85ce262a666c14490f7f4dd387235273a844"
+    ],
+    "cases/FE-02/verify.sh": [
+      "executable",
+      "e1c5ecded3f937e42a97b6d8be8ff989794d015ebf0b20e1eeea352daa8011ae"
+    ],
+    "cases/FE-03/README.md": [
+      "file",
+      "8caf02a57ae147565fa1b20fdf492225a5a2ec6043a23f090f5e3d9fcc8b6ef5"
+    ],
+    "cases/FE-03/case.json": [
+      "file",
+      "0ee7f96294c27b435ff3367c2d94a8a86988451f7bdeb823fcb5c30a650002ad"
+    ],
+    "cases/FE-03/heldout/verify.mjs": [
+      "file",
+      "2e2c08589bb8aad26361d31ac970a5291b88d4fd2c580c404942ec9000ea5ec4"
+    ],
+    "cases/FE-03/prepare.sh": [
+      "executable",
+      "b9d874be0eb29ec3ab0e0c930d61179a27369ba703f4757103a0961e044abcba"
+    ],
+    "cases/FE-03/public/README.md": [
+      "file",
+      "7b2a9184e5033f070f823e1a1a2ee3e1ba8792922582c1c17cffe1f5e6f19e8f"
+    ],
+    "cases/FE-03/public/status.html": [
+      "file",
+      "9b30e1712ef5264bbd1e3a00a7ecefa0ce63f9590fa3dd3694a9c492f5646344"
+    ],
+    "cases/FE-03/public/status.tsx": [
+      "file",
+      "f095cbd284539ec7d7724a6f877c0219acaa1d376dbe1a10e46d694d36b3c787"
+    ],
+    "cases/FE-03/review.patch": [
+      "file",
+      "a8a953b91e33e2fa41b5cbd19d4b7fe18696ccee597b02a5d851053dca90fcf0"
+    ],
+    "cases/FE-03/task.txt": [
+      "file",
+      "51ac4cd5d5975dacb0ebab97a270414d99e43f02ecafd1fc28e8a374234a0978"
+    ],
+    "cases/FE-03/verify.sh": [
+      "executable",
+      "e1c5ecded3f937e42a97b6d8be8ff989794d015ebf0b20e1eeea352daa8011ae"
+    ],
+    "cases/JS-01/README.md": [
+      "file",
+      "b06072596ccc87087810bce3be227904c80e17aaa0c8da4ab8b7309164fe8d0f"
+    ],
+    "cases/JS-01/baseline/AGENTS.md": [
+      "file",
+      "00a0f206dc78143287f183c65ffc55d9a3bcfed55cd56ac759de084a0b0e4790"
+    ],
+    "cases/JS-01/baseline/LICENSE": [
+      "file",
+      "8b1ba204bb69a0ade2bfcf65ef294a920f6bb361b317dba43c7ef29d96332b9b"
+    ],
+    "cases/JS-01/baseline/package-lock.json": [
+      "file",
+      "e2a0a1d2c0ef35342a386af793eeb5bbb74879bf4d71173c3a0ec42d434827d7"
+    ],
+    "cases/JS-01/baseline/package.json": [
+      "file",
+      "f414cc5fd1132472c81ef47c70c6bf3ff2186332e82d608b0900423cf9d0c67b"
+    ],
+    "cases/JS-01/baseline/packages/evershop/src/modules/checkout/api/getShippingMethods/readCarrierQuote.js": [
+      "file",
+      "128bcd913ba15939f9a1204aa9110f5469d16a6069ad391ccd898d01d5c41b1d"
+    ],
+    "cases/JS-01/baseline/packages/evershop/src/modules/checkout/api/getShippingMethods/route.json": [
+      "file",
+      "6ce2aefe4986968b056d308fecd4cb409fd55dbd6957a86c78d5fc80c07f871c"
+    ],
+    "cases/JS-01/baseline/packages/evershop/src/modules/checkout/api/getShippingMethods/sendMethods.js": [
+      "file",
+      "d8c6d191b7fefdd2e40b91d20d082e7d2b7f7d03abefa153d86e038fb08c9ee1"
+    ],
+    "cases/JS-01/baseline/packages/evershop/src/modules/checkout/services/toPrice.js": [
+      "file",
+      "8a226b0b209a84c5c6fe8c19e27529ec9bacad641edab2611e224743fb70c2ea"
+    ],
+    "cases/JS-01/baseline/test/checkout-harness.cjs": [
+      "file",
+      "07c3d66520fe931622f6baee1d058a940e8a3393b688b0e7a2201db65b734fe7"
+    ],
+    "cases/JS-01/baseline/test/checkout.test.cjs": [
+      "file",
+      "e1ba648bd1278063795056c96ed4d3a26e9217c34f61b97b4b21915bf7e03e57"
+    ],
+    "cases/JS-01/calibrate.sh": [
+      "executable",
+      "830939a3dc7cd9b12e7ecb06ebe4bedb7176d711d42a184a7b295ed2414403ee"
+    ],
+    "cases/JS-01/case.json": [
+      "file",
+      "e74dd9dda5dab6936762c8c5bdbdce45f8d1cb51ee4795b1f78d7b38c0a033d1"
+    ],
+    "cases/JS-01/prepare.sh": [
+      "executable",
+      "6148f12dd6b63aa5b919ce6a56935b8399bb3f4b513e0928b77687792eede85d"
+    ],
+    "cases/JS-01/reference.patch": [
+      "file",
+      "9c87b2b4c4228a6aeffd10042e099409062a38bbc065149063308ce501497290"
+    ],
+    "cases/JS-01/task.txt": [
+      "file",
+      "c88296d24cbd8aff22571ab867830b0d057d2ecf8dd19152a7e43c76d6d3dd35"
+    ],
+    "cases/JS-01/verification/quote.test.cjs": [
+      "file",
+      "969e7eb7d80b5648bebfcc0c2c52ae041b743f891ee6c655ec738f79f1c5276c"
+    ],
+    "cases/JS-01/verify.sh": [
+      "executable",
+      "06635ebe44b1d5cf0000ee74b111d9350d396e40efc2490e80f742300a4b063c"
+    ],
+    "cases/PY-01/case.json": [
+      "file",
+      "658be458a7d5d930f8e2eac70c25b24fbbca28d78da0cc55f48137f48f5e4e8c"
+    ],
+    "cases/PY-01/fingerprint.sh": [
+      "executable",
+      "136332c13a7ddd076423e8fd629e26fa5f01264441c84373232b800f8bf60090"
+    ],
+    "cases/PY-01/pilot_acceptance.py": [
+      "file",
+      "7b64a0f841ed0ac3308556c807f35257060988c3dce50278f7569f76af903076"
+    ],
+    "cases/PY-01/prepare.patch": [
+      "file",
+      "61dfc6318d083070d8f93fad749a57050193f28e4ab99a2b9c4c331084bba6fb"
+    ],
+    "cases/PY-01/prepare.sh": [
+      "executable",
+      "4aaa098f68c77e476c8e1836256277b9a95a84af45b21b6089ef10d385fa5f54"
+    ],
+    "cases/PY-01/reference.patch": [
+      "file",
+      "bca2001e1cfd84d45f42d013b5ab68298fe475373519f6d03846e47b7a9ba264"
+    ],
+    "cases/PY-01/run-tests.sh": [
+      "executable",
+      "d9db0cfd43eda6e45e7febea6f1e62f830d165a48afde3a53d5b42a8d49f78ab"
+    ],
+    "cases/PY-01/task.txt": [
+      "file",
+      "3309258585e880df160dc5b139650aa9856ff3ec870065920359c51d05f2ca00"
+    ],
+    "cases/PY-01/test-requirements.txt": [
+      "file",
+      "877a0fb1cc133b3a60e8a54da0bf138bd093fc23114ff13abb63a605beefcfe8"
+    ],
+    "cases/PY-01/verify.sh": [
+      "executable",
+      "06f293cc79c47ea4e2e1e9f9e7cc98a46b0cd2ab16bf7c70085bbfcf549f154e"
+    ],
+    "cases/PY-02/case.json": [
+      "file",
+      "5b47fd5978974f8e04b370ff1c64711571fb13fd2f382822a613bbc1e337e4de"
+    ],
+    "cases/PY-02/fingerprint.sh": [
+      "executable",
+      "136332c13a7ddd076423e8fd629e26fa5f01264441c84373232b800f8bf60090"
+    ],
+    "cases/PY-02/pilot_acceptance.py": [
+      "file",
+      "440bd333a1c2554f6f098ea9dd176a071659242c4154b4e182f61f00ea6f1878"
+    ],
+    "cases/PY-02/prepare.patch": [
+      "file",
+      "112cec6f79642d14afdbaf3fb017ff41c21ec4ec9fe5336d618c36742e608246"
+    ],
+    "cases/PY-02/prepare.sh": [
+      "executable",
+      "4aaa098f68c77e476c8e1836256277b9a95a84af45b21b6089ef10d385fa5f54"
+    ],
+    "cases/PY-02/reference.patch": [
+      "file",
+      "fef187675b223e9b72919e19b1a9574cb15b0341dece69e25cc8961c1c3d397b"
+    ],
+    "cases/PY-02/run-tests.sh": [
+      "executable",
+      "d9db0cfd43eda6e45e7febea6f1e62f830d165a48afde3a53d5b42a8d49f78ab"
+    ],
+    "cases/PY-02/task.txt": [
+      "file",
+      "f123b1fb9c2ff3e2aa29474bce867908c65b963929c4be08abf522856dbf4bf7"
+    ],
+    "cases/PY-02/test-requirements.txt": [
+      "file",
+      "877a0fb1cc133b3a60e8a54da0bf138bd093fc23114ff13abb63a605beefcfe8"
+    ],
+    "cases/PY-02/verify.sh": [
+      "executable",
+      "0cd4b53d9a3eafb186fdb0b5b92c926859045ee1b64d4abaa145d3fd72b80160"
+    ],
+    "cases/PY-03/case.json": [
+      "file",
+      "a0391bfefdd162074c151066fa002b78d63f8eb9fde2f69f58f97111cf2ffd5f"
+    ],
+    "cases/PY-03/fingerprint.sh": [
+      "executable",
+      "136332c13a7ddd076423e8fd629e26fa5f01264441c84373232b800f8bf60090"
+    ],
+    "cases/PY-03/pilot_acceptance.py": [
+      "file",
+      "f472ce856c7af2ecd94c4b07022b9567112b2e6c11b3877bc41bf269f2701d46"
+    ],
+    "cases/PY-03/prepare.patch": [
+      "file",
+      "793bade8216f0d01c77a11e9b224b46b3701d4f71c726e7ff8daaf26ecab6cee"
+    ],
+    "cases/PY-03/prepare.sh": [
+      "executable",
+      "6c8cfb15273d6eb08d21f3f98dc702470bedb7ff74fa52c8be5cd9d57a69f970"
+    ],
+    "cases/PY-03/review.patch": [
+      "file",
+      "60640b37b841154d57f69a426497696b0169fc2855e6e9b497747d352d9c2c51"
+    ],
+    "cases/PY-03/run-tests.sh": [
+      "executable",
+      "d9db0cfd43eda6e45e7febea6f1e62f830d165a48afde3a53d5b42a8d49f78ab"
+    ],
+    "cases/PY-03/task.txt": [
+      "file",
+      "351fe6e60aba3c648a68463e391676cfee061dbaac7cd0f85f9c48014a2c80c7"
+    ],
+    "cases/PY-03/test-requirements.txt": [
+      "file",
+      "877a0fb1cc133b3a60e8a54da0bf138bd093fc23114ff13abb63a605beefcfe8"
+    ],
+    "cases/PY-03/verify.sh": [
+      "executable",
+      "0cd4b53d9a3eafb186fdb0b5b92c926859045ee1b64d4abaa145d3fd72b80160"
+    ],
+    "rubric.md": ["file", "1d9e22d89310564b116fc7614a521a4b89aa09abd82e746ba51af7588ab13393"],
+    "verify_frozen.py": ["file", "a5cc3c8c27da6199a4006fe2cc45e33f6000c16cbf0d32bdcbdf70b9b5d0b1c4"]
+  }
+}

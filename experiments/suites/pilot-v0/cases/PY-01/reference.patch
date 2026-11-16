@@ -1,0 +1,39 @@
+diff --git a/src/backend/InvenTree/stock/serializers.py b/src/backend/InvenTree/stock/serializers.py
+index 4a8b67a..ad376ed 100644
+--- a/src/backend/InvenTree/stock/serializers.py
++++ b/src/backend/InvenTree/stock/serializers.py
+@@ -1367,6 +1367,12 @@ class StockTrackingSerializer(
+ class StockAdjustmentReportSerializer(DataExportSerializerMixin, serializers.Serializer):
+     """Serialize stock count records for the adjustment report."""
+ 
++    summary_fields = ('date', 'sku', 'quantity')
++    fields_by_mode = {
++        'summary': summary_fields,
++        'detail': (*summary_fields, 'warehouse', 'reason'),
++    }
++
+     class Meta:
+         """Report model and fields."""
+ 
+@@ -1380,6 +1386,21 @@ class StockAdjustmentReportSerializer(DataExportSerializerMixin, serializers.Ser
+         source='deltas.quantity', default=None, label='quantity'
+     )
+ 
++    warehouse = serializers.CharField(
++        source='item.location.name', read_only=True, allow_null=True, label='warehouse'
++    )
++    reason = serializers.CharField(
++        source='notes', read_only=True, allow_null=True, label='reason'
++    )
++
++    def get_fields(self):
++        """Include detail columns only when exporting the detail report."""
++        fields = super().get_fields()
++        request = self.context.get('request')
++        mode = request.query_params.get('export_mode') if self._exporting_data and request else None
++        field_names = self.fields_by_mode.get(mode, self.summary_fields)
++        return {name: fields[name] for name in field_names}
++
+ 
+ class StockAssignmentItemSerializer(serializers.Serializer):
+     """Serializer for a single StockItem with in StockAssignment request.

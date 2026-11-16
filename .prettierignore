@@ -3,3 +3,7 @@ dist
 .test-dist
 coverage
 pnpm-lock.yaml
+
+# 冻结题目保留上游格式与补丁上下文。
+experiments/suites/*/cases/*/baseline/
+experiments/suites/*/cases/*/public/

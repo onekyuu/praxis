@@ -1,0 +1,24 @@
+{
+  "id": "PY-02",
+  "kind": "debug",
+  "upstream": "inventree",
+  "commit": "8df20e39abe6170c5824c38118f1d7b1d8fabe4a",
+  "archiveSha256": "933197d90b115da84730ae37323d904680b32243dd50f1078a1cbdd0c6f95c0b",
+  "prepare": ["./prepare.sh", "{archive}", "{workspace}"],
+  "verify": ["./verify.sh", "{workspace}", "acceptance"],
+  "task": "task.txt",
+  "existing": ["sh", "pilot-test.sh", "importer.tests"],
+  "env": {
+    "PILOT_PYTHON": "{runtime}/bin/python"
+  },
+  "runtimeReadRoots": ["{runtime}"],
+  "baselinePatch": "prepare.patch",
+  "dependencies": {
+    "python": "3.13.2",
+    "lockfile": "src/backend/requirements.txt",
+    "lockfileSha256": "023865b505117e97df5269b6af42d8c06816edff55d97b419f8c8d28e9d2e997",
+    "testLockfile": "test-requirements.txt",
+    "testLockfileSha256": "877a0fb1cc133b3a60e8a54da0bf138bd093fc23114ff13abb63a605beefcfe8"
+  },
+  "referencePatch": "reference.patch"
+}

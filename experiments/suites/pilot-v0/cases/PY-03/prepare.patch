@@ -1,0 +1,71 @@
+diff --git a/pilot-test.sh b/pilot-test.sh
+new file mode 100644
+--- /dev/null
++++ b/pilot-test.sh
+@@ -0,0 +1,26 @@
++#!/bin/sh
++set -eu
++
++repo=${PILOT_SOURCE:-$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)}
++runtime=$(mktemp -d "${TMPDIR:-/tmp}/inventree-pilot.XXXXXX")
++trap 'rm -rf "$runtime"' EXIT
++printf '{}\n' > "$runtime/config.yaml"
++printf '# Empty plugin list\n' > "$runtime/plugins.txt"
++
++export PYTHONDONTWRITEBYTECODE=1
++export XDG_CACHE_HOME="$runtime/cache"
++export INVENTREE_CONFIG_FILE="$runtime/config.yaml"
++export INVENTREE_PLUGIN_FILE="$runtime/plugins.txt"
++export INVENTREE_DB_ENGINE=sqlite3
++export INVENTREE_DB_NAME="$runtime/inventree.sqlite"
++export INVENTREE_MEDIA_ROOT="$runtime/media"
++export INVENTREE_STATIC_ROOT="$runtime/static"
++export INVENTREE_BACKUP_DIR="$runtime/backup"
++export INVENTREE_SECRET_KEY=inventree-pilot-tests-local-key
++export INVENTREE_DEBUG=true
++export INVENTREE_SITE_URL=http://localhost:8000
++export INVENTREE_AUTO_UPDATE=false
++export INVENTREE_LOG_LEVEL=ERROR
++
++cd "$repo"
++"${PILOT_PYTHON:-python3.13}" src/backend/InvenTree/manage.py test --keepdb --noinput --debug-mode "$@"
+diff --git a/PILOT.md b/PILOT.md
+new file mode 100644
+--- /dev/null
++++ b/PILOT.md
+@@ -0,0 +1,4 @@
++# 库存单据批量确认
++
++待审变更使用 `git diff HEAD^ HEAD` 查看。已有导入测试使用 `sh pilot-test.sh importer.tests`。
++测试运行需要 Python 3.13.2 和已安装的上游锁定依赖。
+diff --git a/src/backend/InvenTree/importer/serializers.py b/src/backend/InvenTree/importer/serializers.py
+--- a/src/backend/InvenTree/importer/serializers.py
++++ b/src/backend/InvenTree/importer/serializers.py
+@@ -5,6 +5,7 @@
+ from django.core.exceptions import ValidationError
+ from django.utils.translation import gettext_lazy as _
+ 
++import structlog
+ from rest_framework import serializers
+ 
+ import importer.models
+@@ -14,6 +15,9 @@
+     InvenTreeModelSerializer,
+ )
+ from users.serializers import UserSerializer
++
++
++logger = structlog.get_logger('inventree')
+ 
+ 
+ class DataImportColumnMapSerializer(InvenTreeModelSerializer):
+@@ -228,7 +232,8 @@
+         request = self.context.get('request', None)
+ 
+         for row in rows:
+-            row.validate(commit=True, request=request)
++            if not row.validate(commit=True, request=request):
++                logger.warning('Import row was not saved', row_index=row.row_index)
+ 
+         if session := self.context.get('session', None):
+             # ensure current state is available
