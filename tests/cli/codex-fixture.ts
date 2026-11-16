@@ -89,7 +89,6 @@ export function startCli(
       CODEX_HOME: join(home, '.codex'),
       PATH: [bin, process.env.PATH].join(delimiter),
       LC_ALL: locale,
-      NO_COLOR: '1',
     },
     timeout: 6_000,
   });
