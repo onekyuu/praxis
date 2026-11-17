@@ -1,0 +1,21 @@
+version: 2
+updates:
+  # 冻结夹具通过新的题库版本更新依赖。
+  - package-ecosystem: npm
+    directories:
+      - '/experiments'
+      - '/experiments/**/*'
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 0
+    ignore:
+      - dependency-name: '*'
+  - package-ecosystem: pip
+    directories:
+      - '/experiments'
+      - '/experiments/**/*'
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 0
+    ignore:
+      - dependency-name: '*'
