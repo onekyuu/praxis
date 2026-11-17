@@ -1,4 +1,6 @@
-<h1 align="center">Praxis（/ˈpræk.sɪs/）</h1>
+<h1 align="center">Praxis</h1>
+
+<p align="center"><em>/ˈpræk.sɪs/</em></p>
 
 <div align="center">
 
