@@ -1,6 +1,13 @@
-# praxis
+<h1 align="center">Praxis（/ˈpræk.sɪs/）</h1>
 
+<div align="center">
+
+[![CI](https://github.com/onekyuu/praxis/actions/workflows/ci.yml/badge.svg?branch=main&event=push)](https://github.com/onekyuu/praxis/actions/workflows/ci.yml)
 [![codecov](https://codecov.io/github/onekyuu/praxis/graph/badge.svg?token=YG383ZZQT4)](https://codecov.io/github/onekyuu/praxis)
+[![Node.js 24+](https://img.shields.io/badge/Node.js-24%2B-339933?logo=nodedotjs&logoColor=white)](#安装与使用)
+[![License MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+
+</div>
 
 praxis 为当前 Coding Agent 模型提供可按任务读取的工程与代码规范，帮助功能开发、缺陷修复和代码审查遵循业务项目约定，并交付实际验证证据。
 
