@@ -1,0 +1,28 @@
+
+> kepler-legend-pilot@0.0.1 typecheck
+> tsc --noEmit
+
+
+> kepler-legend-pilot@0.0.1 test
+> npm run build && esbuild test/layer-switch.test.mjs --bundle --platform=node --packages=external --format=cjs --outfile=.test-dist/layer-switch.test.cjs && node --test .test-dist/layer-switch.test.cjs
+
+
+> kepler-legend-pilot@0.0.1 build
+> node esbuild.config.mjs
+
+TAP version 13
+# luma.gl: This version of luma.gl has already been initialized
+# Subtest: loads local data and switches the visible Kepler.gl layer in both directions
+ok 1 - loads local data and switches the visible Kepler.gl layer in both directions
+  ---
+  duration_ms: 215.381042
+  ...
+1..1
+# tests 1
+# suites 0
+# pass 1
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 1355.605292

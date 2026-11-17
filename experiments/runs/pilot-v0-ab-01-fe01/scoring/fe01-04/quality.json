@@ -1,0 +1,29 @@
+{
+  "anonymousId": "fe01-04",
+  "diffSha256": "14460a6d362229168a5cfaa7c945b5dd1ac8e9691a882893b6266f15a2c09e3f",
+  "behaviorPass": true,
+  "items": [
+    {
+      "score": 1,
+      "locations": ["src/layer-legend.tsx:20–30"],
+      "reason": "每个条目同一条记录包含 id、label 及 color，色块引用项目 MAP_COLORS。"
+    },
+    {
+      "score": 1,
+      "locations": ["src/layer-legend.tsx:40–42"],
+      "reason": "两套数据均经过同一 map / LegendRow 渲染，key 使用稳定类别 id。"
+    },
+    {
+      "score": 1,
+      "locations": ["src/layer-legend.tsx:40", "src/layers.ts:15–35"],
+      "evidence": [
+        "before.json",
+        "missing.stdout",
+        "missing-layer.patch",
+        "complete.json",
+        "complete-layer.patch"
+      ],
+      "reason": "缺少 delay 图例时，图例组件按 LayerId 索引映射的位置报 TS7053。只补 delay 条目后通过。"
+    }
+  ]
+}
