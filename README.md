@@ -1,5 +1,7 @@
 # praxis
 
+[![codecov](https://codecov.io/github/onekyuu/praxis/graph/badge.svg?token=YG383ZZQT4)](https://codecov.io/github/onekyuu/praxis)
+
 praxis 为当前 Coding Agent 模型提供可按任务读取的工程与代码规范，帮助功能开发、缺陷修复和代码审查遵循业务项目约定，并交付实际验证证据。
 
 规范正文与统一索引位于 `content/guidance/`，三个任务入口位于 `content/skills/`。第一阶段支持通过私人 npm 包将完整插件接入 Codex。
