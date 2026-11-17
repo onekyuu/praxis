@@ -111,7 +111,7 @@ def config_value(value):
     return json.dumps(str(value), ensure_ascii=False)
 
 
-def write_profile(home, group_config, private_root, roots, plugin_root):
+def write_profile(home, group_config, private_root, roots, plugin_root, readonly_workspace_paths):
     filesystem = {
         ":minimal": "read",
         ":tmpdir": "write",
@@ -145,6 +145,7 @@ def write_profile(home, group_config, private_root, roots, plugin_root):
         '".agents" = "read"',
         '".codex" = "read"',
         '"node_modules" = "read"',
+        *(f'{config_value(path)} = "read"' for path in readonly_workspace_paths),
         "[permissions.pilot.network]",
         "enabled = true",
         "allow_local_binding = true",
@@ -180,6 +181,7 @@ def prepare_attempt(case, group, private_root, attempt_root):
         private_root,
         case.get("read_roots", []),
         plugin_root if group == "B" else None,
+        case.get("readonly_workspace_paths", []),
     )
     temporary = attempt_root / "tmp"
     temporary.mkdir()

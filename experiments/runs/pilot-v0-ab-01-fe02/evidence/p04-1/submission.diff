@@ -1,0 +1,150 @@
+diff --git a/src/frontend/pilot/smoke.mjs b/src/frontend/pilot/smoke.mjs
+index c9b6b8b..0b4cdff 100644
+--- a/src/frontend/pilot/smoke.mjs
++++ b/src/frontend/pilot/smoke.mjs
+@@ -8,21 +8,26 @@ try {
+   await vite.listen();
+   const browser = await chromium.launch();
+   try {
+-    const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
++    const page = await browser.newPage({
++      viewport: { width: 1440, height: 900 }
++    });
+     page.on('pageerror', (error) => console.error(error));
++    const orders = [
++      { pk: 101, reference: 'SMOKE-PENDING', status: 10 },
++      { pk: 102, reference: 'SMOKE-COMPLETE', status: 30 }
++    ];
++    const requests = [];
+     await page.route('**/api/order/so/**', async (route) => {
+       if (route.request().method() === 'OPTIONS') {
+         await route.fulfill({ json: { actions: { GET: {} } } });
+         return;
+       }
+       const params = new URL(route.request().url()).searchParams;
+-      const orders = [
+-        { pk: 101, reference: 'SMOKE-PENDING', status: 10 },
+-        { pk: 102, reference: 'SMOKE-COMPLETE', status: 30 }
+-      ];
+-      const results = orders.filter(({ status }) =>
+-        (!params.has('status') || params.get('status') === String(status)) &&
+-        (params.get('outstanding') !== 'true' || status === 10)
++      requests.push(params);
++      const results = orders.filter(
++        ({ status }) =>
++          (!params.has('status') || params.get('status') === String(status)) &&
++          (params.get('outstanding') !== 'true' || status === 10)
+       );
+       await route.fulfill({ json: { count: results.length, results } });
+     });
+@@ -37,6 +42,7 @@ try {
+     await page.getByRole('button', { name: 'Clear Filters' }).click();
+     await page.getByLabel('filter-drawer-close').click();
+     await expect(complete).toBeVisible();
++    await expect(page.getByText('1 - 2 / 2', { exact: true })).toBeVisible();
+ 
+     await page.getByLabel('table-select-filters').click();
+     await page.getByRole('button', { name: 'Add Filter' }).click();
+@@ -47,7 +53,53 @@ try {
+     await page.getByLabel('filter-drawer-close').click();
+     await expect(pending).toBeVisible();
+     await expect(complete).toHaveCount(0);
+-    console.log('PASS existing sales-order table behavior: default, clear, and explicit status filters');
++    await expect(page.getByText('1 - 1 / 1', { exact: true })).toBeVisible();
++
++    // Background invalidation must use the selected status for rows and count.
++    orders.push(
++      { pk: 103, reference: 'SMOKE-NEW-PENDING', status: 10 },
++      { pk: 104, reference: 'SMOKE-NEW-COMPLETE', status: 30 }
++    );
++    const refresh = async () => {
++      const response = page.waitForResponse(
++        (response) =>
++          response.url().includes('/api/order/so/') &&
++          response.request().method() === 'GET'
++      );
++      await page.evaluate(() => {
++        window.dispatchEvent(new Event('pilot:orders-changed'));
++      });
++      await response;
++    };
++    const newPending = page.getByRole('cell', { name: 'SMOKE-NEW-PENDING' });
++    const newComplete = page.getByRole('cell', { name: 'SMOKE-NEW-COMPLETE' });
++    for (let attempt = 0; attempt < 2; attempt++) {
++      await refresh();
++      expect(requests.at(-1).get('status')).toBe('10');
++      await expect(pending).toBeVisible();
++      await expect(newPending).toBeVisible();
++      await expect(complete).toHaveCount(0);
++      await expect(newComplete).toHaveCount(0);
++      await expect(page.getByText('1 - 2 / 2', { exact: true })).toBeVisible();
++    }
++
++    await page.getByLabel('table-select-filters').click();
++    await page.getByRole('button', { name: 'Clear Filters' }).click();
++    await page.getByLabel('filter-drawer-close').click();
++    await expect(complete).toBeVisible();
++    await expect(newComplete).toBeVisible();
++    await expect(page.getByText('1 - 4 / 4', { exact: true })).toBeVisible();
++    await refresh();
++    expect(requests.at(-1).has('status')).toBe(false);
++    expect(requests.at(-1).has('outstanding')).toBe(false);
++    await expect(pending).toBeVisible();
++    await expect(newPending).toBeVisible();
++    await expect(complete).toBeVisible();
++    await expect(newComplete).toBeVisible();
++    await expect(page.getByText('1 - 4 / 4', { exact: true })).toBeVisible();
++    console.log(
++      'PASS sales-order filters and counts survive background refresh and clearing'
++    );
+   } finally {
+     await browser.close();
+   }
+diff --git a/src/frontend/src/tables/InvenTreeTable.tsx b/src/frontend/src/tables/InvenTreeTable.tsx
+index d8fa69e..101bdba 100644
+--- a/src/frontend/src/tables/InvenTreeTable.tsx
++++ b/src/frontend/src/tables/InvenTreeTable.tsx
+@@ -2,25 +2,23 @@ import { Boundary } from '@lib/components/Boundary';
+ import { CopyableCell } from '@lib/components/CopyableCell';
+ import { RowActions } from '@lib/components/RowActions';
+ import { ModelInformationDict } from '@lib/enums/ModelInformation';
+-import { ModelType } from '@lib/enums/ModelType';
+ import { resolveItem } from '@lib/functions/Conversion';
+ import { cancelEvent } from '@lib/functions/Events';
+ import { mapFields } from '@lib/functions/Forms';
+-import { getDetailUrl } from '@lib/functions/Navigation';
+-import { navigateToLink } from '@lib/functions/Navigation';
++import { getDetailUrl, navigateToLink } from '@lib/functions/Navigation';
+ import { useStoredTableState } from '@lib/states/StoredTableState';
+ import type { TableFilter } from '@lib/types/Filters';
+ import type { ApiFormFieldSet } from '@lib/types/Forms';
+ import type {
+   InvenTreeTableProps,
+   InvenTreeTableRenderProps,
++  TableColumn,
+   TableState
+ } from '@lib/types/Tables';
+-import type { TableColumn } from '@lib/types/Tables';
+ import { t } from '@lingui/core/macro';
+ import { ActionIcon, Box, Stack } from '@mantine/core';
+ import { IconArrowRight, IconClick } from '@tabler/icons-react';
+-import { type QueryFunctionContext, useQuery } from '@tanstack/react-query';
++import { useQuery } from '@tanstack/react-query';
+ import {
+   type ContextMenuItemOptions,
+   useContextMenu
+@@ -596,13 +594,9 @@ export function InvenTreeTableInternal<T extends Record<string, any>>({
+   );
+ 
+   // Function to perform API query to fetch required data
+-  const fetchTableData = async ({ client, queryKey }: QueryFunctionContext) => {
++  const fetchTableData = async () => {
+     const queryParams = getTableFilters(true);
+ 
+-    if (props.modelType === ModelType.salesorder && client.getQueryData(queryKey)) {
+-      delete queryParams.status;
+-    }
+-
+     if (!url) {
+       // No URL supplied - do not load!
+       return [];
