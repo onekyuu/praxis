@@ -146,4 +146,4 @@ pnpm test tests/installation/selection.test.js tests/installation/plan.test.js
 
 规范和 Skills 独立编写，pstack 仅作为已有研究的参考。开发、缺陷修复和只读审查已完成隔离样例的单次对照试用。当前接入证据来自 macOS 上的隔离 Codex CLI 验证和 npm 归档检查。App 新会话、自动匹配、从归档独立安装和其他平台仍待实际验收。
 
-[实用性对照实验](experiments/README.md)记录启用与关闭 praxis 的比较方法、验收标准和可复核证据的归档要求。
+[实用性对照实验](experiments/README.md)记录启用与关闭 praxis 的比较方法及验收标准。[第一阶段结果](experiments/reports/phase-1/README.md)汇总 FE-01、FE-02 的对照和用量。

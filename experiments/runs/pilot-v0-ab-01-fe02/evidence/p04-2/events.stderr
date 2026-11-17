@@ -1,1 +1,0 @@
-2026-11-17T03:07:22.170438Z ERROR codex_core::tools::router: error=exec_command failed: ProcessFailed { message: "Network access to \"cdn.playwright.dev\" was blocked: domain is not on the allowlist for the current sandbox mode." }

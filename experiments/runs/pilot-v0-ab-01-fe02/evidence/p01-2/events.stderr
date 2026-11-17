@@ -1,1 +1,0 @@
-2026-11-17T03:00:36.011305Z ERROR codex_core::tools::router: error=exec_command failed: ProcessFailed { message: "Network access to \"registry.npmjs.org\" was blocked: domain is not on the allowlist for the current sandbox mode." }
