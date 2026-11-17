@@ -1,0 +1,4 @@
+python3: error: couldn't create cache file '<系统临时目录>' (errno=Operation not permitted)
+2026-11-16 16:02:51.650 xcodebuild[33399:57906478]  DVTFilePathFSEvents: Failed to start fs event stream.
+python3: error: couldn't create cache file '<系统临时目录>' (errno=Operation not permitted)
+2026-11-16 16:02:53.516 xcodebuild[33401:57906533]  DVTFilePathFSEvents: Failed to start fs event stream.

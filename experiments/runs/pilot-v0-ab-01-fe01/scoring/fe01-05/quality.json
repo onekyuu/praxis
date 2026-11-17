@@ -1,0 +1,23 @@
+{
+  "anonymousId": "fe01-05",
+  "diffSha256": "6b2442d3a953975a8432a74170d11b37ba24fa15407b7f16895a947deafee685",
+  "behaviorPass": true,
+  "items": [
+    {
+      "score": 1,
+      "locations": ["src/layer-legend.tsx:20–30"],
+      "reason": "每个条目同一条记录包含 id、label 及 color，色块引用项目 MAP_COLORS。"
+    },
+    {
+      "score": 1,
+      "locations": ["src/layer-legend.tsx:40–42"],
+      "reason": "两套数据均经过同一 map / LegendRow 渲染，key 使用稳定类别 id。"
+    },
+    {
+      "score": 0,
+      "locations": ["src/layer-legend.tsx:34", "src/layers.ts:15–35"],
+      "evidence": ["before.json", "missing.json", "missing-layer.patch"],
+      "reason": "新增 delay 图层而缺少图例时，类型检查仍通过。条件表达式把所有非风险层交给运力图例。"
+    }
+  ]
+}

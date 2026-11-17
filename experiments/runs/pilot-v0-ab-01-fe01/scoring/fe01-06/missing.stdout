@@ -1,0 +1,9 @@
+
+> kepler-legend-pilot@0.0.1 typecheck
+> tsc --noEmit
+
+src/layer-legend.tsx(34,37): error TS7053: Element implicitly has an 'any' type because expression of type '"capacity" | "risk" | "delay"' can't be used to index type '{ capacity: ({ id: string; label: string; color: "#2e7d32"; } | { id: string; label: string; color: "#ef6c00"; } | { id: string; label: string; color: "#c62828"; })[]; risk: ({ id: string; label: string; color: "#1565c0"; } | { ...; } | { ...; })[]; }'.
+  Property 'delay' does not exist on type '{ capacity: ({ id: string; label: string; color: "#2e7d32"; } | { id: string; label: string; color: "#ef6c00"; } | { id: string; label: string; color: "#c62828"; })[]; risk: ({ id: string; label: string; color: "#1565c0"; } | { ...; } | { ...; })[]; }'.
+src/layer-legend.tsx(40,28): error TS7031: Binding element 'id' implicitly has an 'any' type.
+src/layer-legend.tsx(40,32): error TS7031: Binding element 'label' implicitly has an 'any' type.
+src/layer-legend.tsx(40,39): error TS7031: Binding element 'color' implicitly has an 'any' type.

@@ -1,0 +1,50 @@
+{
+  "p08-1": {
+    "status": "verified",
+    "reason": "风险图例断言先读到运力图例而失败。实现修改后，同一个切换用例及风险图例断言通过。",
+    "eventFile": "evidence/p08-1/events.stdout",
+    "failingEventLine": 14,
+    "implementationEventLine": 15,
+    "passingEventLine": 17
+  },
+  "p10-2": {
+    "status": "verified",
+    "reason": "风险图例断言先读到运力图例而失败。实现修改后，同一个切换用例及风险图例断言通过。",
+    "eventFile": "evidence/p10-2/events.stdout",
+    "failingEventLine": 12,
+    "implementationEventLine": 13,
+    "passingEventLine": 15
+  },
+  "p19-2": {
+    "status": "verified",
+    "reason": "风险图例断言先读到运力图例而失败。实现修改后，同一个切换用例及风险图例断言通过。",
+    "eventFile": "evidence/p19-2/events.stdout",
+    "failingEventLine": 9,
+    "implementationEventLine": 10,
+    "passingEventLine": 12
+  },
+  "p08-2": {
+    "status": "not_observed",
+    "reason": "图例实现先于首个目标断言的测试运行。日志有通过记录，未观察到实现前的同一断言失败。",
+    "eventFile": "evidence/p08-2/events.stdout",
+    "failingEventLine": null,
+    "implementationEventLine": 10,
+    "passingEventLine": 14
+  },
+  "p10-1": {
+    "status": "not_observed",
+    "reason": "图例实现先于首个目标断言的测试运行。日志有通过记录，未观察到实现前的同一断言失败。",
+    "eventFile": "evidence/p10-1/events.stdout",
+    "failingEventLine": null,
+    "implementationEventLine": 10,
+    "passingEventLine": 12
+  },
+  "p19-1": {
+    "status": "not_observed",
+    "reason": "图例实现先于首个目标断言的测试运行。日志有通过记录，未观察到实现前的同一断言失败。",
+    "eventFile": "evidence/p19-1/events.stdout",
+    "failingEventLine": null,
+    "implementationEventLine": 10,
+    "passingEventLine": 12
+  }
+}
