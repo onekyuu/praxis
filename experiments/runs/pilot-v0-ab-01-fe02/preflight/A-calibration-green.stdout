@@ -1,4 +1,0 @@
-PASS selected Pending: one order, total 1
-Background refresh observed {"pending":1,"complete":0,"pagination":"1 - 1 / 1","secondRequests":["10"]}
-PASS cleared filter: both orders, total 2
-PASS background refresh retains the Pending rows and count
