@@ -10,3 +10,6 @@ node_modules/
 /docs/
 /openspec/
 /experiments/runs/
+
+# Test coverage report
+coverage/

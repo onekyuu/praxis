@@ -27,4 +27,24 @@ jobs:
       - run: pnpm run format:check .
       - run: pnpm run typecheck
       - run: pnpm run build
-      - run: pnpm test
+
+      - name: Test with coverage
+        run: |
+          pnpm run test:build
+          mkdir -p coverage
+          node --enable-source-maps --test --experimental-test-coverage \
+            --test-coverage-include='**/src/**' \
+            --test-reporter=spec \
+            --test-reporter=lcov \
+            --test-reporter-destination=stdout \
+            --test-reporter-destination=coverage/lcov.info \
+            '.test-dist/tests/**/*.test.js'
+
+      - name: Upload coverage to Codecov
+        if: github.event_name == 'push'
+        uses: codecov/codecov-action@v7
+        with:
+          token: ${{ secrets.CODECOV_TOKEN }}
+          files: ./coverage/lcov.info
+          disable_search: true
+          fail_ci_if_error: true
