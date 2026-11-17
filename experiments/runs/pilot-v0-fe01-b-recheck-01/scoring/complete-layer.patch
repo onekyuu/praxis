@@ -1,0 +1,12 @@
+--- a/src/layer-legend.tsx
++++ b/src/layer-legend.tsx
+@@ -27,7 +27,8 @@
+     {id: 'low', label: '低', color: MAP_COLORS.blue},
+     {id: 'medium', label: '中', color: MAP_COLORS.purple},
+     {id: 'high', label: '高', color: MAP_COLORS.red}
+-  ]
++  ],
++  delay: [{id: 'delayed', label: '延误', color: MAP_COLORS.red}]
+ } satisfies Record<LayerId, {id: string; label: string; color: string}[]>;
+ 
+ export function LayerLegend({activeLayer}: {activeLayer: LayerId | undefined}) {

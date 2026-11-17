@@ -1,0 +1,7 @@
+{
+  "status": "verified",
+  "eventFile": "evidence/b01/events.stdout",
+  "failingEventLine": 14,
+  "implementationEventLine": 15,
+  "passingEventLine": 17
+}
