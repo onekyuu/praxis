@@ -1,0 +1,11 @@
+
+> kepler-legend-pilot@0.0.1 typecheck
+> tsc --noEmit
+
+src/layer-legend.tsx(31,3): error TS1360: Type '{ capacity: ({ id: string; label: string; color: "#2e7d32"; } | { id: string; label: string; color: "#ef6c00"; } | { id: string; label: string; color: "#c62828"; })[]; risk: ({ id: string; label: string; color: "#1565c0"; } | { ...; } | { ...; })[]; }' does not satisfy the expected type 'Record<"capacity" | "risk" | "delay", { id: string; label: string; color: string; }[]>'.
+  Property 'delay' is missing in type '{ capacity: ({ id: string; label: string; color: "#2e7d32"; } | { id: string; label: string; color: "#ef6c00"; } | { id: string; label: string; color: "#c62828"; })[]; risk: ({ id: string; label: string; color: "#1565c0"; } | { ...; } | { ...; })[]; }' but required in type 'Record<"capacity" | "risk" | "delay", { id: string; label: string; color: string; }[]>'.
+src/layer-legend.tsx(36,23): error TS7053: Element implicitly has an 'any' type because expression of type '"capacity" | "risk" | "delay"' can't be used to index type '{ capacity: ({ id: string; label: string; color: "#2e7d32"; } | { id: string; label: string; color: "#ef6c00"; } | { id: string; label: string; color: "#c62828"; })[]; risk: ({ id: string; label: string; color: "#1565c0"; } | { ...; } | { ...; })[]; }'.
+  Property 'delay' does not exist on type '{ capacity: ({ id: string; label: string; color: "#2e7d32"; } | { id: string; label: string; color: "#ef6c00"; } | { id: string; label: string; color: "#c62828"; })[]; risk: ({ id: string; label: string; color: "#1565c0"; } | { ...; } | { ...; })[]; }'.
+src/layer-legend.tsx(42,28): error TS7031: Binding element 'id' implicitly has an 'any' type.
+src/layer-legend.tsx(42,32): error TS7031: Binding element 'label' implicitly has an 'any' type.
+src/layer-legend.tsx(42,39): error TS7031: Binding element 'color' implicitly has an 'any' type.

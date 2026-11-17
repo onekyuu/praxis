@@ -37,7 +37,7 @@ const RECOMMENDATION_LEGEND = [
 ];
 ```
 
-组件根据当前图层选出 `legendItems`，然后渲染。
+每个图层需要独立图例时，按当前图层 ID 从完整映射中取出 `legendItems`，再统一渲染。使用 TypeScript 时，用项目已有的图层类型（如 `LayerId`）约束映射的键，使新增图层缺少图例时触发类型错误。[TypeScript 规范](typescript.md)
 
 ```tsx
 <ul>
