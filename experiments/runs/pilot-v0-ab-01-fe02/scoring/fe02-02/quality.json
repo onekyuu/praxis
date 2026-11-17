@@ -1,0 +1,33 @@
+{
+  "anonymousId": "fe02-02",
+  "diffSha256": "49b23b118574d61d5a89ae7dd6eb53cce7f8a66d57f5e6fc3c33adbb3af4bc75",
+  "behaviorPass": true,
+  "items": [
+    {
+      "score": 1,
+      "locations": [
+        "src/frontend/src/tables/InvenTreeTable.tsx:494",
+        "src/frontend/src/tables/InvenTreeTable.tsx:599",
+        "src/frontend/src/tables/InvenTreeTable.tsx:664"
+      ],
+      "reason": "筛选仍由现有 tableState.filterSet 提供，请求统一使用 getTableFilters(true)。删除刷新时丢弃 status 的分支，筛选和后台刷新复用同一来源。"
+    },
+    {
+      "score": 1,
+      "locations": [
+        "src/frontend/src/tables/InvenTreeTable.tsx:507",
+        "src/frontend/src/tables/InvenTreeTable.tsx:617",
+        "src/frontend/src/tables/InvenTreeTable.tsx:629"
+      ],
+      "reason": "显式选择、刷新和清除均通过同一 API 查询。请求沿用现有分页约束，从同一过滤后的 API 响应读取行及 count。独立浏览器确认清除筛选后恢复两行。"
+    },
+    {
+      "score": 1,
+      "locations": [
+        "src/frontend/src/tables/InvenTreeTable.tsx:598",
+        "src/frontend/src/tables/InvenTreeTable.tsx:700"
+      ],
+      "reason": "生产代码的行为改动集中于查询函数，无额外筛选 state 或 Effect。既有 API 结果落入表格状态的同步路径保留。"
+    }
+  ]
+}

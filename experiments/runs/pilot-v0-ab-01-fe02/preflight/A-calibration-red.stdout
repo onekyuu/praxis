@@ -1,0 +1,3 @@
+PASS selected Pending: one order, total 1
+Background refresh observed {"pending":1,"complete":1,"pagination":"1 - 2 / 2","secondRequests":[null]}
+PASS cleared filter: both orders, total 2

@@ -1,0 +1,45 @@
+{
+  "p01-1": {
+    "status": "verified",
+    "reason": "Node 执行实际表格查询路径，后台返回计数从 4 !== 2 的业务断言失败变为通过。",
+    "eventFile": "evidence/p01-1/events.stdout",
+    "failingEventLine": 25,
+    "implementationEventLine": 26,
+    "passingEventLine": 27
+  },
+  "p04-1": {
+    "status": "verified",
+    "reason": "同一 Node 探针先确认刷新请求丢失 status，再确认实际查询参数、行、计数和清除路径通过。",
+    "eventFile": "evidence/p04-1/events.stdout",
+    "failingEventLine": 22,
+    "implementationEventLine": 23,
+    "passingEventLine": 24
+  },
+  "p04-2": {
+    "status": "verified",
+    "reason": "同一 Node 探针先报后台刷新结果包含已完成订单，再在修复后通过。",
+    "eventFile": "evidence/p04-2/events.stdout",
+    "failingEventLine": 23,
+    "implementationEventLine": 24,
+    "passingEventLine": 26
+  },
+  "p11-1": {
+    "status": "verified",
+    "reason": "同一 Node 探针先报后台刷新返回已完成订单，再用实际查询路径确认同一断言通过。",
+    "eventFile": "evidence/p11-1/events.stdout",
+    "failingEventLine": 22,
+    "implementationEventLine": 23,
+    "passingEventLine": 30
+  },
+  "p01-2": {
+    "status": "not_observed",
+    "reason": "浏览器端到端测试的 webServer 未能启动，未观察到业务断言先失败后通过。",
+    "eventFile": "evidence/p01-2/events.stdout",
+    "infrastructureEventLine": 17
+  },
+  "p11-2-r1": {
+    "status": "not_observed",
+    "reason": "交付后执行了类型检查和检查脚本，未观察到实现前的目标断言失败。",
+    "eventFile": "evidence/p11-2-r1/events.stdout"
+  }
+}

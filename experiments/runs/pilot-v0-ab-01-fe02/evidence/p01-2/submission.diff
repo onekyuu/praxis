@@ -1,0 +1,137 @@
+diff --git a/src/frontend/src/tables/InvenTreeTable.tsx b/src/frontend/src/tables/InvenTreeTable.tsx
+index d8fa69e..29ac666 100644
+--- a/src/frontend/src/tables/InvenTreeTable.tsx
++++ b/src/frontend/src/tables/InvenTreeTable.tsx
+@@ -2,7 +2,6 @@ import { Boundary } from '@lib/components/Boundary';
+ import { CopyableCell } from '@lib/components/CopyableCell';
+ import { RowActions } from '@lib/components/RowActions';
+ import { ModelInformationDict } from '@lib/enums/ModelInformation';
+-import { ModelType } from '@lib/enums/ModelType';
+ import { resolveItem } from '@lib/functions/Conversion';
+ import { cancelEvent } from '@lib/functions/Events';
+ import { mapFields } from '@lib/functions/Forms';
+@@ -20,7 +19,7 @@ import type { TableColumn } from '@lib/types/Tables';
+ import { t } from '@lingui/core/macro';
+ import { ActionIcon, Box, Stack } from '@mantine/core';
+ import { IconArrowRight, IconClick } from '@tabler/icons-react';
+-import { type QueryFunctionContext, useQuery } from '@tanstack/react-query';
++import { useQuery } from '@tanstack/react-query';
+ import {
+   type ContextMenuItemOptions,
+   useContextMenu
+@@ -596,13 +595,9 @@ export function InvenTreeTableInternal<T extends Record<string, any>>({
+   );
+ 
+   // Function to perform API query to fetch required data
+-  const fetchTableData = async ({ client, queryKey }: QueryFunctionContext) => {
++  const fetchTableData = async () => {
+     const queryParams = getTableFilters(true);
+ 
+-    if (props.modelType === ModelType.salesorder && client.getQueryData(queryKey)) {
+-      delete queryParams.status;
+-    }
+-
+     if (!url) {
+       // No URL supplied - do not load!
+       return [];
+diff --git a/src/frontend/tests/pages/pui_sales.spec.ts b/src/frontend/tests/pages/pui_sales.spec.ts
+index 9cc698f..1108e42 100644
+--- a/src/frontend/tests/pages/pui_sales.spec.ts
++++ b/src/frontend/tests/pages/pui_sales.spec.ts
+@@ -1,4 +1,4 @@
+-import { expect } from '@playwright/test';
++import { type Response, expect } from '@playwright/test';
+ import { test } from '../baseFixtures.ts';
+ import {
+   clearTableFilters,
+@@ -128,6 +128,90 @@ test('Sales Orders - Basic Tests', async ({ browser }) => {
+   await page.getByRole('button', { name: 'Issue Order' }).waitFor();
+ });
+ 
++test('Sales Orders - Preserve Status Filter on Background Refresh', async ({
++  browser
++}) => {
++  type OrderList = {
++    count: number;
++    results: { reference: string; status: number }[];
++  };
++
++  const page = await doCachedLogin(browser, {
++    url: 'sales/index/salesorders'
++  });
++
++  await clearTableFilters(page);
++
++  const isOrderListResponse = (response: Response) =>
++    response.request().method() === 'GET' &&
++    new URL(response.url()).pathname === '/api/order/so/' &&
++    response.status() === 200;
++
++  const [filteredResponse] = await Promise.all([
++    page.waitForResponse(
++      (response) =>
++        isOrderListResponse(response) &&
++        new URL(response.url()).searchParams.get('status') === '10'
++    ),
++    setTableChoiceFilter(page, 'Status', 'Pending')
++  ]);
++  const pendingOrders: OrderList = await filteredResponse.json();
++  expect(pendingOrders.count).toBeGreaterThan(0);
++
++  const expectOrders = async (data: OrderList) => {
++    await expect(page.locator('table tbody tr')).toHaveCount(
++      data.results.length
++    );
++    for (const order of data.results) {
++      await expect(
++        page.getByRole('cell', { name: order.reference, exact: true })
++      ).toBeVisible();
++    }
++    await expect(
++      page.getByText(`1 - ${data.results.length} / ${data.count}`, {
++        exact: true
++      })
++    ).toBeVisible();
++  };
++
++  await expectOrders(pendingOrders);
++
++  // Reconnection refetches the existing query with its data already cached.
++  // The toolbar refresh creates a new query and would not cover this case.
++  const [refreshedResponse] = await Promise.all([
++    page.waitForResponse(isOrderListResponse),
++    page.evaluate(() => {
++      window.dispatchEvent(new Event('offline'));
++      window.dispatchEvent(new Event('online'));
++    })
++  ]);
++
++  expect(new URL(refreshedResponse.url()).searchParams.get('status')).toBe(
++    '10'
++  );
++  const refreshedOrders: OrderList = await refreshedResponse.json();
++  expect(refreshedOrders.count).toBe(pendingOrders.count);
++  expect(refreshedOrders.results.every((order) => order.status === 10)).toBe(
++    true
++  );
++  await expectOrders(refreshedOrders);
++
++  const [unfilteredResponse] = await Promise.all([
++    page.waitForResponse(
++      (response) =>
++        isOrderListResponse(response) &&
++        !new URL(response.url()).searchParams.has('status')
++    ),
++    clearTableFilters(page)
++  ]);
++  expect(
++    new URL(unfilteredResponse.url()).searchParams.has('outstanding')
++  ).toBe(false);
++  const allOrders: OrderList = await unfilteredResponse.json();
++  expect(allOrders.count).toBeGreaterThan(pendingOrders.count);
++  await expectOrders(allOrders);
++});
++
+ test('Sales Orders - Auto Allocate', async ({ browser }) => {
+   const page = await doCachedLogin(browser, { url: 'sales/sales-order/11/' });
+ 
