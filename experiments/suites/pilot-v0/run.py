@@ -15,6 +15,7 @@ import time
 from pathlib import Path
 
 from verify_frozen import SUITE, suite_assets, verify_order
+from evidence import Capture, read_evidence, redact, run_observed
 
 
 def digest(path):
@@ -59,7 +60,7 @@ def keep_output(directory, label, result, workspace, private_root):
     for suffix, text in (("stdout", stdout), ("stderr", stderr)):
         for source, masked in replacements:
             text = text.replace(source, masked)
-        text = re.sub(r'\b(?:sk-[a-zA-Z0-9_-]+|eyJ[a-zA-Z0-9_.-]{35,})', "<脱敏>", text)
+        text = redact(text)
         (directory / f"{label}.{suffix}").write_text(text, encoding="utf-8")
     (directory / f"{label}.json").write_text(
         json.dumps({"exit_code": code, "seconds": seconds, "status": status}, ensure_ascii=False) + "\n",
@@ -98,12 +99,8 @@ def response_metrics(events, plugin_root):
         if event.get("type") == "turn.completed":
             usage = event.get("usage") or {}
         item = event.get("item", {})
-        if event.get("type") == "item.completed" and item.get("type") == "command_execution" and item.get("exit_code") == 0:
-            command = item.get("command", "")
-            if str(plugin_root) in command:
-                read_paths.update(re.findall(r"skills/[\w-]+/SKILL\.md|references/guidance/[\w.-]+\.md", command))
-                for match in re.findall(r"references/guidance/\{([^}]+)\}\.md", command):
-                    read_paths.update(f"references/guidance/{name}.md" for name in match.split(","))
+    read_paths.update(record["path"] for record in read_evidence(events, plugin_root)
+                      if record["content_status"] != "unconfirmed")
     return usage, sorted(read_paths)
 
 
@@ -215,20 +212,39 @@ def attempt(plan, entry, private_root, output):
     if digest(case_directory / "task.txt") != case["prompt_sha256"]:
         raise RuntimeError(f"{entry['case']} 题面与冻结校验值不符")
     (evidence / "prompt.txt").write_text(prompt, encoding="utf-8")
+    command = [plan["codex"], "exec", "--ephemeral", "--ignore-rules", "--json", "-C", str(workspace),
+               "-m", plan["model"], "-c", f'model_reasoning_effort="{plan["effort"]}"', "-"]
+    capture = Capture(evidence, workspace, private_root)
+    documents = {}
+    for path in sorted(workspace.glob("*.md")):
+        if path.is_file() and not path.is_symlink():
+            documents[str(path.relative_to(workspace))] = capture.store(path.read_bytes())
+    plugin_documents = {}
+    if entry["group"] == "B":
+        plugin_documents = {str(path.relative_to(plugin_root)): capture.store(path.read_bytes()) for path in sorted(plugin_root.rglob("*.md"))}
+    capture.save_json("inputs.json", {"entry": entry, "command": command, "candidate_seconds": plan["timeout_seconds"],
+                      "acceptance_seconds": plan["acceptance_seconds"], "profile": (config_home / "config.toml").read_text(),
+                      "project_documents": documents, "plugin_documents": plugin_documents,
+                      "environment": env, "case": case, "runner_sha256": digest(Path(__file__)),
+                      "collector_sha256": digest(Path(__file__).with_name("evidence.py")),
+                      "instruction_coverage": "exported prompt-input and supplied files; unexported host instructions remain unknown"})
+    evaluation_files = [SUITE / "rubric.md", SUITE / "frozen.json", case_directory / "case.json"]
+    evaluation_files.extend(path for path in case_directory.iterdir() if path.is_file() and path.suffix in (".py", ".sh"))
+    capture.save_json("evaluation-inputs.json", {"files": {str(path.relative_to(SUITE)): capture.store(path.read_bytes()) for path in evaluation_files},
+                      "successful_assertion_values": "not individually printed by frozen graders; preserve test source and per-test outcomes; do not infer unprinted values"})
+    catalog = run([plan["codex"], "debug", "prompt-input", prompt], workspace, env, 30)
+    keep_output(evidence, "prompt-input", catalog, workspace, private_root)
 
     auth = config_home / "auth.json"
     try:
         auth.touch(mode=0o600)
         auth.write_bytes((Path.home() / ".codex/auth.json").read_bytes())
-        result = run(
-            [plan["codex"], "exec", "--ephemeral", "--ignore-rules", "--json", "-C", str(workspace),
-             "-m", plan["model"], "-c", f'model_reasoning_effort="{plan["effort"]}"', "-"],
-            workspace, env, plan["timeout_seconds"], prompt,
-        )
+        result = run_observed(command, workspace, env, plan["timeout_seconds"], prompt, capture)
     finally:
         auth.unlink(missing_ok=True)
 
     keep_output(evidence, "events", result, workspace, private_root)
+    capture.save_json("reads.json", read_evidence(result[1], plugin_root if entry["group"] == "B" else None))
     after = manifest(workspace)
     changed = sorted(name for name in before.keys() | after.keys() if before.get(name) != after.get(name))
     (evidence / "files.json").write_text(json.dumps(changed, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
@@ -252,6 +268,9 @@ def attempt(plan, entry, private_root, output):
                 command = sandbox_command(plan["codex"], workspace, command)
             verified = run(command, workspace if label != "verify" else case_directory, run_env, plan["acceptance_seconds"])
             keep_output(evidence, label, verified, workspace, private_root)
+            capture.save_json(f"{label}-invocation.json", {"command": command, "cwd": str(workspace if label != "verify" else case_directory),
+                              "environment_overrides": case.get("verify_env", {}) if label == "verify" else {},
+                              "submission_sha256": digest(evidence / "submission.diff"), "state_id": capture.state_id})
             checks[label] = verified[0] == 0 and verified[4] == "completed"
     row = {
         **entry,
