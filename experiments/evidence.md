@@ -39,11 +39,13 @@ Git 发布冻结输入、采集工具、最终效果报告和相应统计数据�
 
 阶段统计从 `reports/phase-1/results.csv` 取数。A 组均取 `batch=pilot-v0-ab-01`、`group=A`、`included_in_ab=True`。下表固定每题 B 组的交付集合和内容摘要，按题生成最终指标。
 
-| 题目                | B 组筛选                                                 | 包 SHA-256                                                         | 样本数 |
-| ------------------- | -------------------------------------------------------- | ------------------------------------------------------------------ | ------ |
-| FE-01               | `batch=pilot-v0-fe01-b-recheck-01`、`group=B`            | `40d6aeb83bd088c15ada3cc7d8fdfcb0f6a2ee364a38abe99da98bd3d3688cf2` | 1      |
-| FE-02、FE-03、PY-03 | `batch=pilot-v0-ab-01`、`group=B`、`included_in_ab=True` | `2ffecf059760bc070ff74c9d9b7f5a22adc813b24216bd7e00029e747f87f0aa` | 每题 3 |
-| PY-01               | `batch=pilot-v0-contract-discovery-01`、`group=B-new`    | `2fe6d65ec2ce50b0dd595a517ad61b861ee2c0dce8f096607730bb84e12d5bc6` | 3      |
-| PY-02               | `batch=pilot-v0-py02-b-check-02`、`group=B`              | `49eae68465ee6d73801fff13ae48e091619c30b41fb8597563b34cd7a5db6e6e` | 3      |
+| 题目                       | B 组筛选                                                 | 包 SHA-256                                                         | 样本数 |
+| -------------------------- | -------------------------------------------------------- | ------------------------------------------------------------------ | ------ |
+| FE-01                      | `batch=pilot-v0-fe01-b-recheck-01`、`group=B`            | `40d6aeb83bd088c15ada3cc7d8fdfcb0f6a2ee364a38abe99da98bd3d3688cf2` | 1      |
+| FE-02、FE-03、PY-03、JS-01 | `batch=pilot-v0-ab-01`、`group=B`、`included_in_ab=True` | `2ffecf059760bc070ff74c9d9b7f5a22adc813b24216bd7e00029e747f87f0aa` | 每题 3 |
+| PY-01                      | `batch=pilot-v0-contract-discovery-01`、`group=B-new`    | `2fe6d65ec2ce50b0dd595a517ad61b861ee2c0dce8f096607730bb84e12d5bc6` | 3      |
+| PY-02                      | `batch=pilot-v0-py02-b-check-02`、`group=B`              | `49eae68465ee6d73801fff13ae48e091619c30b41fb8597563b34cd7a5db6e6e` | 3      |
 
 每题的行为结果、质量条款、完整交付、token 和耗时都从对应行计算。FE-01、PY-01 和 PY-02 的两组为独立采集，最终报告以描述性比较呈现。逐次诊断和历史条件沿其原批次保留。
+
+JS-01 的本地证据在 `runs/pilot-v0-ab-01-js01/`。三对会话按冻结计划的 `p03`、`p07`、`p14` 顺序执行。配对增幅按每对的 `(B − A) / A` 计算，取三个增幅的中位数。

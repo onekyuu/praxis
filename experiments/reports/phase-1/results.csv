@@ -3,12 +3,16 @@ pilot-v0-ab-01,FE-02,p01,3,1,B,p01-1,,completed,True,True,1,1,1,True,observed,ve
 pilot-v0-ab-01,FE-02,p01,3,2,A,p01-2,,completed,True,True,1,1,1,True,unobserved,not_observed,189.551,728638,653824,6266,734904,,,
 pilot-v0-ab-01,FE-03,p02,1,3,B,p02-1,,completed,True,True,,,,,observed,,179.097,374076,305920,4374,378450,2,0,True
 pilot-v0-ab-01,FE-03,p02,1,4,A,p02-2,,completed,True,True,,,,,unobserved,,112.948,255539,196736,2453,257992,2,0,True
+pilot-v0-ab-01,JS-01,p03,1,5,A,p03-1,,completed,True,True,1,1,1,True,unobserved,verified,81.903,152415,128384,1756,154171,,,
+pilot-v0-ab-01,JS-01,p03,1,6,B,p03-2,,completed,True,True,1,1,1,True,observed,verified,88.297,201597,172416,2139,203736,,,
 pilot-v0-ab-01,FE-02,p04,2,7,A,p04-1,,completed,True,True,1,1,1,True,unobserved,verified,221.336,879944,806400,7045,886989,,,
 pilot-v0-ab-01,FE-02,p04,2,8,B,p04-2,,completed,True,True,1,1,1,True,observed,verified,265.817,1094860,1033344,9105,1103965,,,
 pilot-v0-ab-01,PY-03,p05,2,9,B,p05-1,,completed,True,True,,,,,observed,,165.42,268446,223488,4343,272789,2,0,True
 pilot-v0-ab-01,PY-03,p05,2,10,A,p05-2,,completed,True,True,,,,,unobserved,,126.702,180165,142976,2885,183050,1,0,True
 pilot-v0-ab-01,PY-02,p06,1,11,A,p06-1,,completed,True,True,1,1,1,True,unobserved,verified,192.499,493718,443648,4249,497967,,,
 pilot-v0-ab-01,PY-02,p06,1,12,B,p06-2,,completed,True,True,1,1,1,True,observed,verified,244.299,850606,795648,6430,857036,,,
+pilot-v0-ab-01,JS-01,p07,3,13,A,p07-1,,completed,True,True,1,1,1,True,unobserved,verified,77.589,134422,121344,1597,136019,,,
+pilot-v0-ab-01,JS-01,p07,3,14,B,p07-2,,completed,True,True,1,1,1,True,observed,verified,95.144,234829,212096,2559,237388,,,
 pilot-v0-ab-01,FE-01,p08,1,15,B,p08-1,,completed,True,True,1,1,0,False,observed,verified,127.351,388090,357760,2885,390975,,,
 pilot-v0-ab-01,FE-01,p08,1,16,A,p08-2,,completed,True,True,1,1,1,True,unobserved,not_observed,117.524,282331,251392,2630,284961,,,
 pilot-v0-ab-01,PY-02,p09,2,17,B,p09-1,,completed,True,True,1,1,1,True,observed,verified,245.798,749343,647424,5112,754455,,,
@@ -21,6 +25,8 @@ pilot-v0-ab-01,PY-01,p12,3,23,A,p12-1,,completed,True,True,0,1,0,False,unobserve
 pilot-v0-ab-01,PY-01,p12,3,24,B,p12-2,,completed,True,False,,,,False,observed,not_observed,365.489,1349110,1280640,8016,1357126,,,
 pilot-v0-ab-01,PY-03,p13,1,25,A,p13-1,,completed,True,True,,,,,unobserved,,127.807,162922,145920,2958,165880,1,0,True
 pilot-v0-ab-01,PY-03,p13,1,26,B,p13-2,,completed,True,True,,,,,observed,,146.518,252205,213888,4098,256303,2,0,True
+pilot-v0-ab-01,JS-01,p14,2,27,B,p14-1,,completed,True,True,1,1,1,True,observed,verified,95.829,284649,263040,2509,287158,,,
+pilot-v0-ab-01,JS-01,p14,2,28,A,p14-2,,completed,True,True,1,1,1,True,unobserved,verified,70.139,132890,116736,1472,134362,,,
 pilot-v0-ab-01,PY-03,p15,3,29,A,p15-1,,completed,True,True,,,,,unobserved,,113.928,182812,138752,2723,185535,2,0,True
 pilot-v0-ab-01,PY-03,p15,3,30,B,p15-2,,completed,True,True,,,,,observed,,123.971,226716,193024,3424,230140,2,0,True
 pilot-v0-ab-01,PY-01,p16,1,31,B,p16-1,,completed,True,True,0,1,0,False,observed,verified,179.035,461004,427648,4290,465294,,,
