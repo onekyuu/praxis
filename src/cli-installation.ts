@@ -1,6 +1,6 @@
 import { findPackageJSON } from 'node:module';
 import { homedir } from 'node:os';
-import { dirname } from 'node:path';
+import { basename, dirname } from 'node:path';
 
 import { confirm, select } from '@inquirer/prompts';
 
@@ -95,9 +95,17 @@ export async function runStatus(language: Language): Promise<void> {
 async function applyCommand(command: InstallationCommand, messages: CliMessages): Promise<void> {
   const options = { homeDirectory: homedir() };
   const installing = command.name === 'install';
-  const preview = installing
-    ? await previewForInstall(command, messages, options)
-    : await previewUninstall(options);
+  const packageManifest = installing && findPackageJSON(import.meta.url);
+  if (installing && !packageManifest) {
+    throw new Error(messages.installFailed);
+  }
+  const installOptions = packageManifest
+    ? { ...options, packageDirectory: dirname(packageManifest) }
+    : undefined;
+  const preview =
+    installing && installOptions
+      ? await previewForInstall(command, messages, installOptions)
+      : await previewUninstall(options);
   if (!preview.ok) {
     throw new Error(preview.error.message);
   }
@@ -118,13 +126,13 @@ async function applyCommand(command: InstallationCommand, messages: CliMessages)
     console.log(installing ? messages.installCancelled : messages.uninstallCancelled);
     return;
   }
-  if (installing) {
-    const packageManifest = findPackageJSON(import.meta.url);
-    if (!packageManifest) {
-      throw new Error(messages.installFailed);
-    }
-    await applyInstall(preview.value, { ...options, packageDirectory: dirname(packageManifest) });
-    console.log(messages.installComplete);
+  if (installOptions) {
+    await applyInstall(preview.value, installOptions);
+    console.log(
+      preview.value.maintenance === 'unchanged'
+        ? messages.preflight.alreadyCurrent
+        : messages.installComplete,
+    );
     return;
   }
   await applyUninstall(preview.value, options);
@@ -136,7 +144,7 @@ async function applyCommand(command: InstallationCommand, messages: CliMessages)
 async function previewForInstall(
   command: InstallCommand,
   messages: CliMessages,
-  options: { readonly homeDirectory: string },
+  options: { readonly homeDirectory: string; readonly packageDirectory: string },
 ) {
   if (command.confirmation === 'confirmed') {
     return previewLocalInstall({ client: command.client }, options);
@@ -161,18 +169,40 @@ function printPreview(preview: InstallPreview, messages: CliMessages, installing
   );
   const hostActions = preview.hostActions.map((action) => messages.hostActions[action]);
   const limitations = preview.limitations.map((code) => formatIssue(code, messages));
+  if (preview.dependencyDetail) {
+    limitations.push(preview.dependencyDetail);
+  }
   const conflicts = preview.conflicts.map((code) => formatIssue(code, messages));
   const lines = [
     installing ? messages.installPreview : messages.uninstallPreview,
     `${messages.client}: Codex`,
     `${messages.skills}: ${preview.entries.join(', ')}`,
     `${messages.guidance}: ${[...guidance, 'README.md'].join(', ')}`,
+  ];
+  if (installing) {
+    const preflight = messages.preflight;
+    const workflows = preview.resources.flatMap((resource) =>
+      resource.kind === 'workflow' ? [basename(resource.source)] : [],
+    );
+    const notChecked = messages.hostStates['not-checked'];
+    const installed =
+      preview.installedVersion ??
+      (preview.maintenance === 'initial-install' ? messages.none : notChecked);
+    lines.push(
+      `${preflight.workflows}: ${workflows.join(', ')}`,
+      `${messages.status.version}: ${installed}`,
+      `${preflight.candidateVersion}: ${preview.candidateVersion ?? notChecked}`,
+      `${preflight.operation}: ${preflight.maintenance[preview.maintenance ?? 'blocked']}`,
+      `${preflight.dependencies}: ${preflight.requiredDependencies}`,
+    );
+  }
+  lines.push(
     `${messages.target}: ${preview.targetDirectory}`,
     `${messages.deploymentLabel}: ${messages.deployment[preview.deployment]}`,
     `${messages.hostLabel}: ${hostActions.join(', ') || messages.none}`,
     `${messages.limitations}: ${limitations.join(', ') || messages.none}`,
     `${messages.conflicts}: ${conflicts.join(', ') || messages.none}`,
-  ];
+  );
   if (preview.removesMarketplace) {
     lines.push(messages.removeMarketplace);
   }

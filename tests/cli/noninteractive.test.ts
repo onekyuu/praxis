@@ -3,7 +3,7 @@ import { access, mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
 
-import { type CliLocale, setupCli, startCli } from './codex-fixture.js';
+import { type CliLocale, copyCliPackage, setupCli, startCli } from './codex-fixture.js';
 
 function runWithoutTerminal(
   fixture: Awaited<ReturnType<typeof setupCli>>,
@@ -47,6 +47,10 @@ test('prints the installation summary and installs Codex with explicit non-inter
     /Installation preview[\s\S]*Skills: debug, develop, investigate, review, verify[\s\S]*Installation complete/,
   );
   assert.ok(stdout.includes(fixture.target));
+  assert.match(stdout, /^Candidate version: \d/m);
+  assert.match(stdout, /^Planned operation: First installation/m);
+  assert.match(stdout, /^Workflows: .*verify\.md/m);
+  assert.match(stdout, /^Required dependencies: Codex CLI/m);
   assert.doesNotMatch(stdout, /Language|Select a client|Apply this installation\?/);
   assert.equal(stderr, '');
   assert.match(
@@ -54,6 +58,55 @@ test('prints the installation summary and installs Codex with explicit non-inter
     /"status": "attached"/,
   );
   assert.match(await readFile(fixture.config, 'utf8'), /"enabled":true/);
+});
+
+test('reports a missing packaged workflow in the preview even with --yes', async (t) => {
+  const fixture = await setupCli(t);
+  const candidate = await copyCliPackage(fixture.home);
+  await rm(join(candidate.packageDirectory, 'content', 'workflows', 'verify.md'));
+
+  await assert.rejects(
+    runWithoutTerminal({ ...fixture, ...candidate }, ['install', '--client', 'codex', '--yes']),
+    {
+      code: 1,
+      stdout:
+        /Installation preview[\s\S]*A required package resource is missing\. \(PACKAGE_RESOURCE_MISSING\)[\s\S]*verify\.md/,
+    },
+  );
+  assert.equal(await readFile(fixture.config, 'utf8'), fixture.originalConfig);
+  await assert.rejects(access(fixture.marketplace), { code: 'ENOENT' });
+  await assert.rejects(access(fixture.hostLog), { code: 'ENOENT' });
+});
+
+test('uses Japanese for a confirmed same-version installation with no changes', async (t) => {
+  const fixture = await setupCli(t);
+  await runWithoutTerminal(fixture, ['install', '--client', 'codex', '--yes']);
+  const config = await readFile(fixture.config);
+  const recordPath = join(fixture.target, '.praxis-install.json');
+  const original = await readFile(recordPath, 'utf8');
+  const { version } = JSON.parse(original);
+  const before = await stat(recordPath);
+  await rm(fixture.hostLog);
+
+  const { stdout, stderr } = await runWithoutTerminal(
+    fixture,
+    ['install', '--client', 'codex', '--yes', '--lang', 'ja'],
+    { LC_ALL: 'zh_CN.UTF-8' },
+  );
+  assert.ok(stdout.includes(`インストール済みのバージョン: ${version}`));
+  assert.ok(stdout.includes(`インストール予定バージョン: ${version}`));
+  assert.match(stdout, /^計画した操作: 変更なし/m);
+  assert.match(stdout, /^ワークフロー: .*verify\.md/m);
+  assert.match(stdout, /^必要な依存関係: Codex CLI/m);
+  assert.match(stdout, /^変更は不要です。$/m);
+  assert.doesNotMatch(stdout, /追加ファイルは削除されます|Apply this installation/);
+  assert.equal(stderr, '');
+  assert.deepEqual(await readFile(fixture.config), config);
+  assert.equal(await readFile(recordPath, 'utf8'), original);
+  const after = await stat(recordPath);
+  assert.deepEqual([after.ino, after.mtimeMs], [before.ino, before.mtimeMs]);
+  const calls = (await readFile(fixture.hostLog, 'utf8')).trim().split('\n');
+  assert.ok(calls.every((call) => call.includes(' list ')));
 });
 
 test('reports current files, version, host state, and reload in English without writing', async (t) => {

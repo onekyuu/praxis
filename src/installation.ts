@@ -23,8 +23,10 @@ import type {
 } from './contracts.js';
 import {
   applyCodexHostActions,
+  checkCodexInstallCommands,
   CODEX_MARKETPLACE_NAME,
   CodexHostError,
+  CodexPackageError,
   codexPluginFiles,
   generateCodexPlugin,
   getCodexInstalledPlugin,
@@ -35,6 +37,7 @@ import {
   resolveCodexMarketplaceDirectory,
   resolveCodexMarketplaceManifest,
   resolveCodexPluginDirectory,
+  validateCodexPackageResources,
 } from './hosts/codex.js';
 
 export type SelectResources = (selection: Selection) => Result<ResolvedSelection>;
@@ -79,6 +82,9 @@ interface PreviewState {
 
 type PreviewConflict = 'TARGET_UNOWNED' | 'SOURCE_CONFLICT' | 'SHARED_SOURCE';
 
+type InstallMaintenance =
+  'initial-install' | 'replace-version' | 'repair-files' | 'retry-attachment' | 'unchanged';
+
 export interface InstallPreview {
   readonly client: ClientId;
   readonly targetDirectory: string;
@@ -90,6 +96,10 @@ export interface InstallPreview {
   readonly conflicts: readonly PreviewConflict[];
   readonly clearsLocalFiles: boolean;
   readonly removesMarketplace?: boolean;
+  readonly candidateVersion?: string;
+  readonly installedVersion?: string;
+  readonly maintenance?: InstallMaintenance;
+  readonly dependencyDetail?: string;
 }
 
 export async function previewInstall(
@@ -316,7 +326,7 @@ const INSTALL_RECORD_NAME = '.praxis-install.json';
 
 export async function previewLocalInstall(
   selection: Selection,
-  options: StatusOptions,
+  options: ApplyInstallOptions,
 ): Promise<Result<InstallPreview>> {
   const resolved = selectResources(selection);
   if (!resolved.ok) {
@@ -325,26 +335,34 @@ export async function previewLocalInstall(
   const home = await realpath(options.homeDirectory);
   const root = resolveCodexMarketplaceDirectory(home);
   const targetDirectory = resolveCodexPluginDirectory(root);
+  let candidateVersion: string | undefined;
+  let installedVersion: string | undefined;
   try {
     const existing = await findOwnedInstall(home, targetDirectory);
+    installedVersion = existing?.record.version;
     if (existing) {
       if ((await checkLocalMarketplace(root)) === 'shared') {
         return {
           ok: true,
-          value: buildInstallPreview(
-            resolved.value,
-            targetDirectory,
-            true,
-            'shared',
-            ['SHARED_SOURCE'],
-            [],
-            'install',
-          ),
+          value: {
+            ...buildInstallPreview(
+              resolved.value,
+              targetDirectory,
+              true,
+              'shared',
+              ['SHARED_SOURCE'],
+              [],
+              'install',
+            ),
+            installedVersion,
+          },
         };
       }
     } else {
       await checkNewMarketplace(home, root);
     }
+    candidateVersion = await readCodexPackageVersion(options.packageDirectory);
+    await validateCodexPackageResources(resolved.value.resources, options.packageDirectory);
     const registered = await isCodexMarketplaceRegistered(root, options.runCodex);
     if (!existing && registered) {
       throw new InstallApplyError(
@@ -352,20 +370,48 @@ export async function previewLocalInstall(
         'The registered source ownership is unverified.',
       );
     }
-    return {
-      ok: true,
-      value: buildInstallPreview(
-        resolved.value,
-        targetDirectory,
-        existing !== undefined,
-        registered ? 'owned' : 'absent',
-        [],
-        [],
-        'install',
-      ),
+    const base = buildInstallPreview(
+      resolved.value,
+      targetDirectory,
+      existing !== undefined,
+      registered ? 'owned' : 'absent',
+      [],
+      [],
+      'install',
+    );
+    let maintenance: InstallMaintenance = 'initial-install';
+    if (existing) {
+      if (installedVersion !== candidateVersion) {
+        maintenance = 'replace-version';
+      } else if (!(await hasCompletePlugin(targetDirectory, resolved.value.resources))) {
+        maintenance = 'repair-files';
+      } else if (
+        existing.record.status === 'attached' &&
+        registered &&
+        (await isCodexPluginAttached(root, candidateVersion, options.runCodex))
+      ) {
+        maintenance = 'unchanged';
+      } else {
+        maintenance = 'retry-attachment';
+      }
+    }
+    const retainsFiles = maintenance === 'unchanged' || maintenance === 'retry-attachment';
+    const preview: InstallPreview = {
+      ...base,
+      candidateVersion,
+      installedVersion,
+      maintenance,
+      deployment: retainsFiles ? 'none' : base.deployment,
+      hostActions: maintenance === 'unchanged' ? [] : base.hostActions,
+      clearsLocalFiles: !retainsFiles && base.clearsLocalFiles,
     };
+    await checkCodexInstallCommands(preview.hostActions, options.runCodex);
+    return { ok: true, value: preview };
   } catch (error) {
-    return blockedPreview(resolved.value, targetDirectory, 'install', error);
+    return blockedPreview(resolved.value, targetDirectory, 'install', error, {
+      candidateVersion,
+      installedVersion,
+    });
   }
 }
 
@@ -402,9 +448,11 @@ function blockedPreview(
   targetDirectory: string,
   operation: 'install' | 'remove',
   error: unknown,
+  versions: Pick<InstallPreview, 'candidateVersion' | 'installedVersion'> = {},
 ): Result<InstallPreview> {
   const conflicts: PreviewConflict[] = [];
   const limitations: string[] = [];
+  let dependencyDetail: string | undefined;
   if (error instanceof InstallApplyError) {
     conflicts.push(error.code === 'SOURCE_CONFLICT' ? 'SOURCE_CONFLICT' : 'TARGET_UNOWNED');
   } else if (error instanceof CodexHostError) {
@@ -412,21 +460,29 @@ function blockedPreview(
       conflicts.push('SOURCE_CONFLICT');
     } else {
       limitations.push(error.code);
+      if (error.code === 'CODEX_CAPABILITY_UNAVAILABLE') dependencyDetail = error.message;
     }
+  } else if (error instanceof CodexPackageError) {
+    limitations.push(error.code);
+    dependencyDetail = error.detail;
   } else {
     throw error;
   }
   return {
     ok: true,
-    value: buildInstallPreview(
-      selection,
-      targetDirectory,
-      false,
-      'absent',
-      conflicts,
-      limitations,
-      operation,
-    ),
+    value: {
+      ...buildInstallPreview(
+        selection,
+        targetDirectory,
+        false,
+        'absent',
+        conflicts,
+        limitations,
+        operation,
+      ),
+      ...versions,
+      ...(dependencyDetail === undefined ? {} : { dependencyDetail }),
+    },
   };
 }
 
@@ -635,8 +691,12 @@ export async function applyInstall(
   preview: InstallPreview,
   options: ApplyInstallOptions,
 ): Promise<void> {
+  const publishes = preview.deployment === 'create' || preview.deployment === 'replace';
+  const unchanged = preview.deployment === 'none' && preview.maintenance === 'unchanged';
+  const retryAttachment =
+    preview.deployment === 'none' && preview.maintenance === 'retry-attachment';
   if (
-    (preview.deployment !== 'create' && preview.deployment !== 'replace') ||
+    (!publishes && !unchanged && !retryAttachment) ||
     preview.conflicts.length > 0 ||
     preview.limitations.length > 0
   ) {
@@ -650,7 +710,9 @@ export async function applyInstall(
   }
 
   const existing =
-    preview.deployment === 'replace' ? await readOwnedInstall(home, targetDirectory) : undefined;
+    preview.deployment === 'replace' || unchanged || retryAttachment
+      ? await readOwnedInstall(home, targetDirectory)
+      : undefined;
   if (existing) {
     await checkLocalMarketplace(root, true);
   } else {
@@ -687,6 +749,9 @@ export async function applyInstall(
       ) {
         return;
       }
+      if (unchanged) {
+        throw new InstallApplyError('INSTALL_PREVIEW_CHANGED', 'Preview installation again.');
+      }
       let step: InstallStep = 'attach';
       try {
         await checkPublicationTarget(home, root, existing);
@@ -708,6 +773,9 @@ export async function applyInstall(
       }
       return;
     }
+  }
+  if (!publishes) {
+    throw new InstallApplyError('INSTALL_PREVIEW_CHANGED', 'Preview installation again.');
   }
 
   let stagingDirectory: string | undefined;
@@ -958,6 +1026,7 @@ class InstallApplyError extends Error {
   constructor(
     readonly code:
       | 'INSTALL_BLOCKED'
+      | 'INSTALL_PREVIEW_CHANGED'
       | 'INVALID_TARGET'
       | 'TARGET_UNOWNED'
       | 'SOURCE_CONFLICT'
