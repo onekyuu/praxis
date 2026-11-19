@@ -17,6 +17,7 @@ import {
   type InstallRemaining,
   type InstallStep,
 } from './errors.js';
+import type { InstallHostStatus } from './host-status.js';
 
 export interface ApplyInstallOptions {
   readonly homeDirectory: string;
@@ -247,6 +248,7 @@ export async function describeInstallFailure(
   previous: OwnedInstall | undefined,
   backup: string | undefined,
   cause: unknown,
+  host?: InstallHostStatus,
 ): Promise<InstallationFailure> {
   let deployment: InstallRemaining['deployment'];
   try {
@@ -278,5 +280,6 @@ export async function describeInstallFailure(
     step,
     { targetDirectory, deployment, ...(backupDirectory && { backupDirectory }) },
     cause,
+    host,
   );
 }

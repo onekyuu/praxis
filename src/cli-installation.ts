@@ -55,6 +55,16 @@ export async function runInstallation(
       throw error;
     }
     const details = formatFailure(error, messages);
+    if (
+      command.name === 'install' &&
+      error instanceof Error &&
+      'code' in error &&
+      (error.code === 'TARGET_UNOWNED' ||
+        error.code === 'INVALID_TARGET' ||
+        error.code === 'SOURCE_CONFLICT')
+    ) {
+      details.push(messages.issues.INSTALL_PREVIEW_CHANGED);
+    }
     const heading = command.name === 'install' ? messages.installFailed : messages.uninstallFailed;
     throw new Error([heading, ...details].join('\n'), { cause: error });
   }
@@ -73,6 +83,7 @@ export async function runStatus(language: Language): Promise<void> {
     labels.heading,
     `${messages.client}: Codex`,
     `${messages.target}: ${status.targetDirectory}`,
+    `${messages.preflight.candidateVersion}: ${status.candidateVersion ?? messages.hostStates['not-checked']}`,
     `${labels.version}: ${status.version ?? messages.none}`,
     `${labels.files}: ${messages.resources[status.resources]}`,
     `${labels.publication}: ${messages.remaining[status.publication]}`,
@@ -220,12 +231,19 @@ function formatIssue(code: string, messages: CliMessages): string {
 function formatFailure(error: unknown, messages: CliMessages): string[] {
   if (error instanceof InstallationFailure) {
     const { deployment, targetDirectory, backupDirectory } = error.remaining;
-    return [
+    const lines = [
       formatIssue(error.code, messages),
       `${messages.failureStep}: ${error.action ?? error.step}`,
       `${messages.remainingFiles}: ${messages.remaining[deployment]} (${backupDirectory ?? targetDirectory})`,
-      messages.recovery[error.nextAction],
     ];
+    if (error.host) {
+      lines.push(`${messages.status.host}: ${messages.hostStates[error.host.state]}`);
+      if ('version' in error.host) {
+        lines.push(`${messages.status.hostVersion}: ${error.host.version}`);
+      }
+    }
+    lines.push(messages.recovery[error.nextAction]);
+    return lines;
   }
   if (error instanceof Error && 'code' in error && typeof error.code === 'string') {
     return [formatIssue(error.code, messages)];

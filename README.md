@@ -66,15 +66,16 @@ praxis status
 codex plugin list --marketplace praxis-local --json
 ```
 
-`praxis status` 只读报告已部署版本、文件完整性、发布状态、Codex 启用状态、冲突和下一步。显示「插件已启用」表示宿主已确认启用，当前会话的 Skill 加载和实际任务执行仍需在新会话验证。
+`praxis status` 分别报告候选包版本、本地已安装版本和 Codex 报告的插件版本。它按候选包的资源清单检查插件文件（含工作流），同时显示本地发布状态、冲突和下一步。状态查询只读。Codex 确认启用了当前版本后，按提示重载或启动新会话，再验证 Skill 加载和实际任务执行。
 
 ### 升级、失败恢复与卸载
 
-升级时运行 `npm install --global @onekyuu/praxis@latest`，也可以用 npm 安装新版 Release 附件。之后运行 `praxis install` 应用到 Codex，再用 `praxis status` 核对部署版本。版本变化或预期文件缺失时，会先生成并验证整套内容，再替换已核实归属的插件目录并刷新 Codex。相同版本已完成接入、文件齐全且宿主确认启用时，重复安装会跳过写入和注册。
+- **从第一阶段升级。** 运行 `npm install --global @onekyuu/praxis@latest`，也可以用 npm 安装新版 Release 附件。`praxis status` 会显示新旧版本并提示升级。运行 `praxis install`，确认版本、资源和清除提示。Praxis 会复用已核实的安装归属，先生成并验证整套插件，再替换该目录并刷新 Codex。
+- **修复同版本缺件。** `praxis status` 显示候选和本地版本相同、文件缺失时，运行 `praxis install`，确认「修复缺失文件」。修复会替换整套生成内容，目录内的手工修改和额外文件也会清除。同版本文件齐全且宿主已接入时，重复安装无需写入或注册。
+- **仅重试宿主接入。** 发布成功后，Codex 仍可能因环境或策略拒绝注册或刷新。失败结果会报告保留的文件和可核实的宿主状态。`praxis status` 可看到本地文件待接入，以及 Codex 仍报告的旧版本。解决阻塞后运行 `praxis install`，确认「仅重试 Codex 接入」，复用已发布的完整文件。接入成功后再用 `praxis status` 核对版本。
+- **安全卸载。** 运行 `praxis uninstall` 并确认清除范围。Praxis 先通过 Codex 卸载，再清理已核实归属的插件目录及其中的工作流、手工修改和额外文件。仅注销独占来源，共享来源、其他插件、业务仓库和目录外文件会保留。需要移除 npm 命令时，可随后运行 `npm uninstall --global @onekyuu/praxis`。
 
-- 生成或引用校验失败时，旧产物会保留。若失败结果给出备份路径，先保留并核对该备份，再恢复旧产物。
-- 文件已发布但宿主注册或刷新失败时，`praxis status` 会显示当前发布待接入。解决提示中的 Codex 环境或策略问题后，重新运行 `praxis install`，复用已发布的完整文件并继续接入。归属冲突需先核对目标目录和 marketplace 来源。
-- `praxis uninstall` 确认后先由 Codex 卸载插件，再清理已核实归属的生成目录。仅注销独占来源，共享来源、其他插件和目录外的文件会保留。生成目录内的手工修改和额外文件会随目录删除。若还需卸载 npm 命令，可随后运行 `npm uninstall --global @onekyuu/praxis`。
+如果确认后版本、来源或归属发生变化，或操作范围扩大，请重新运行 `praxis install` 查看摘要。有归属冲突时，先核对目标目录和 marketplace 来源。生成失败会保留旧产物。发布失败时按报告核对仍在原位的旧产物或保留的备份路径，再重试或恢复。
 
 ## 单模型任务入口
 

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {
   cp,
+  mkdir,
   mkdtemp,
   readFile,
   readdir,
@@ -11,7 +12,7 @@ import {
   writeFile,
 } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
@@ -20,13 +21,13 @@ import {
   resolveCodexMarketplaceManifest,
   resolveCodexPluginDirectory,
 } from '../../src/hosts/codex.js';
-import { applyInstall, previewInstall } from '../../src/installation.js';
+import { applyInstall, previewInstall, previewLocalInstall } from '../../src/installation.js';
 
 const PACKAGE_DIRECTORY = fileURLToPath(new URL('../../../', import.meta.url));
 const LIST_MARKETPLACES = ['plugin', 'marketplace', 'list', '--json'];
 const LIST_PLUGINS = ['plugin', 'list', '--marketplace', 'praxis-local', '--json'];
 
-async function installFixture(t: TestContext) {
+async function installFixture(t: TestContext, legacyVersion?: string) {
   const temporaryDirectory = await mkdtemp(join(tmpdir(), 'praxis-reapply-'));
   t.after(() => rm(temporaryDirectory, { recursive: true, force: true }));
   const homeDirectory = await realpath(temporaryDirectory);
@@ -36,10 +37,11 @@ async function installFixture(t: TestContext) {
   const calls: string[][] = [];
   const marketplaceSource = { sourceType: 'local', source: root };
   let registered = false;
-  let installedVersion: unknown;
+  let installedVersion: unknown = legacyVersion;
 
   async function runCodex(args: readonly string[]): Promise<string> {
     calls.push([...args]);
+    if (args.join(' ') === 'plugin add --help') return 'Usage: codex plugin add <PLUGIN>\n';
     if (args[1] === 'marketplace' && args[2] === 'list') {
       return JSON.stringify({
         marketplaces: registered ? [{ name: 'praxis-local', root, marketplaceSource }] : [],
@@ -85,13 +87,66 @@ async function installFixture(t: TestContext) {
   }
 
   const options = { homeDirectory, packageDirectory: PACKAGE_DIRECTORY, runCodex };
-  await applyInstall(await preview(), options);
+  async function previewCandidate(installOptions = options) {
+    const result = await previewLocalInstall({ client: 'codex' }, installOptions);
+    assert.ok(result.ok);
+    assert.deepEqual(result.value.conflicts, []);
+    assert.deepEqual(result.value.limitations, []);
+    calls.length = 0;
+    return result.value;
+  }
+  if (legacyVersion) {
+    const catalog = resolveCodexMarketplaceManifest(root);
+    await mkdir(dirname(catalog), { recursive: true });
+    await writeFile(
+      catalog,
+      JSON.stringify({
+        name: 'praxis-local',
+        plugins: [{ name: 'praxis', source: { source: 'local', path: './plugins/praxis' } }],
+      }),
+    );
+    for (const entry of ['debug', 'develop', 'review']) {
+      const skill = join(targetDirectory, 'skills', entry, 'SKILL.md');
+      await mkdir(dirname(skill), { recursive: true });
+      await writeFile(skill, `# ${entry}\n\n[Guidance](../../references/guidance/README.md)\n`);
+    }
+    await cp(
+      join(PACKAGE_DIRECTORY, 'content', 'guidance'),
+      join(targetDirectory, 'references', 'guidance'),
+      { recursive: true },
+    );
+    await writeFile(
+      join(targetDirectory, 'plugin.json'),
+      JSON.stringify({ name: 'praxis', version: legacyVersion }),
+    );
+    await writeFile(
+      join(targetDirectory, '.praxis-install.json'),
+      JSON.stringify({
+        client: 'codex',
+        version: legacyVersion,
+        targetDirectory,
+        marketplaceName: 'praxis-local',
+        status: 'attached',
+      }),
+    );
+    registered = true;
+  } else {
+    await applyInstall(await preview(), options);
+  }
   calls.length = 0;
-  return { calls, options, preview, root, targetDirectory };
+  return {
+    calls,
+    options,
+    preview,
+    previewCandidate,
+    root,
+    targetDirectory,
+    hostVersion: () => installedVersion,
+  };
 }
 
 test('leaves an attached and complete same-version installation untouched', async (t) => {
-  const { calls, options, preview, root, targetDirectory } = await installFixture(t);
+  const { calls, options, previewCandidate, root, targetDirectory } = await installFixture(t);
   const skill = join(targetDirectory, 'skills', 'develop', 'SKILL.md');
   const extra = join(targetDirectory, 'notes.txt');
   await writeFile(skill, '# Local edits\n');
@@ -102,6 +157,7 @@ test('leaves an attached and complete same-version installation untouched', asyn
     join(targetDirectory, '.praxis-install.json'),
     skill,
     extra,
+    join(targetDirectory, 'references', 'workflows', 'develop.md'),
   ];
   const timestamp = new Date('2020-01-01T00:00:00Z');
   for (const path of trackedPaths) {
@@ -109,7 +165,10 @@ test('leaves an attached and complete same-version installation untouched', asyn
   }
   const before = await Promise.all(trackedPaths.map((path) => stat(path)));
 
-  await applyInstall(await preview(), options);
+  const confirmed = await previewCandidate();
+  assert.equal(confirmed.maintenance, 'unchanged');
+  assert.equal(confirmed.clearsLocalFiles, false);
+  await applyInstall(confirmed, options);
 
   const after = await Promise.all(trackedPaths.map((path) => stat(path)));
   assert.deepEqual(
@@ -157,8 +216,12 @@ async function assertCompleteResources(targetDirectory: string, packageDirectory
   }
 }
 
-test('replaces the entire owned plugin and refreshes Codex when the package version changes', async (t) => {
-  const { calls, options, preview, root, targetDirectory } = await installFixture(t);
+test('upgrades a phase-one installation to the complete workflow plugin and refreshes Codex', async (t) => {
+  const oldVersion = '0.1.0';
+  const { calls, options, previewCandidate, root, targetDirectory, hostVersion } =
+    await installFixture(t, oldVersion);
+  assert.equal(hostVersion(), oldVersion);
+  await assert.rejects(stat(join(targetDirectory, 'references', 'workflows')), { code: 'ENOENT' });
   const upgradedPackage = await mkdtemp(join(options.homeDirectory, 'upgrade-'));
   await cp(join(PACKAGE_DIRECTORY, 'content'), join(upgradedPackage, 'content'), {
     recursive: true,
@@ -171,13 +234,29 @@ test('replaces the entire owned plugin and refreshes Codex when the package vers
   const localSkill = join(targetDirectory, 'skills', 'develop', 'SKILL.md');
   const extra = join(targetDirectory, 'notes.txt');
   const outside = join(root, 'notes.txt');
+  const project = join(options.homeDirectory, 'project');
+  const otherPlugin = join(options.homeDirectory, '.codex', 'plugins', 'other');
+  for (const path of [project, otherPlugin]) {
+    await mkdir(path, { recursive: true });
+    await writeFile(join(path, 'keep.txt'), 'keep me\n');
+  }
   await writeFile(localSkill, '# Local edits\n');
   await writeFile(extra, 'discard me\n');
   await writeFile(outside, 'keep me\n');
 
-  await applyInstall(await preview(), { ...options, packageDirectory: upgradedPackage });
+  const upgraded = { ...options, packageDirectory: upgradedPackage };
+  const confirmed = await previewCandidate(upgraded);
+  assert.partialDeepStrictEqual(confirmed, {
+    candidateVersion: version,
+    installedVersion: oldVersion,
+    maintenance: 'replace-version',
+    deployment: 'replace',
+    clearsLocalFiles: true,
+  });
+  await applyInstall(confirmed, upgraded);
 
   await assertCompleteResources(targetDirectory, upgradedPackage);
+  assert.equal(hostVersion(), version);
   assert.deepEqual(
     JSON.parse(await readFile(join(targetDirectory, '.praxis-install.json'), 'utf8')),
     {
@@ -190,28 +269,39 @@ test('replaces the entire owned plugin and refreshes Codex when the package vers
   );
   await assert.rejects(stat(extra), { code: 'ENOENT' });
   assert.equal(await readFile(outside, 'utf8'), 'keep me\n');
+  for (const path of [project, otherPlugin]) {
+    assert.deepEqual(await readdir(path), ['keep.txt']);
+    assert.equal(await readFile(join(path, 'keep.txt'), 'utf8'), 'keep me\n');
+  }
   assert.deepEqual(
     calls.filter((args) => args[1] !== 'marketplace' || args[2] !== 'list'),
     [['plugin', 'add', 'praxis@praxis-local']],
   );
 });
 
-test('rebuilds the same version and refreshes Codex when an expected file is missing', async (t) => {
-  const { calls, options, preview, root, targetDirectory } = await installFixture(t);
-  const index = join(targetDirectory, 'references', 'guidance', 'README.md');
+test('rebuilds the same version and refreshes Codex when a workflow file is missing', async (t) => {
+  const { calls, options, previewCandidate, root, targetDirectory, hostVersion } =
+    await installFixture(t);
+  const workflow = join(targetDirectory, 'references', 'workflows', 'verify.md');
+  const expectedWorkflow = await readFile(workflow, 'utf8');
   const skill = join(targetDirectory, 'skills', 'review', 'SKILL.md');
   const extra = join(targetDirectory, 'extra.md');
   const outside = join(root, 'keep.txt');
   const recordPath = join(targetDirectory, '.praxis-install.json');
   const originalRecord = await readFile(recordPath, 'utf8');
-  await rm(index);
+  await rm(workflow);
   await writeFile(skill, '# Local edits\n');
   await writeFile(extra, 'discard me\n');
   await writeFile(outside, 'keep me\n');
 
-  await applyInstall(await preview(), options);
+  const confirmed = await previewCandidate();
+  assert.equal(confirmed.maintenance, 'repair-files');
+  assert.equal(confirmed.clearsLocalFiles, true);
+  await applyInstall(confirmed, options);
 
   await assertCompleteResources(targetDirectory, PACKAGE_DIRECTORY);
+  assert.equal(await readFile(workflow, 'utf8'), expectedWorkflow);
+  assert.equal(hostVersion(), confirmed.candidateVersion);
   assert.equal(await readFile(recordPath, 'utf8'), originalRecord);
   await assert.rejects(stat(extra), { code: 'ENOENT' });
   assert.equal(await readFile(outside, 'utf8'), 'keep me\n');

@@ -33,6 +33,9 @@ const ENGLISH = {
     taskVerification: { unverified: 'Unverified' },
     nextActions: {
       install: 'Run praxis install.',
+      upgrade: 'Run praxis install to upgrade to the candidate version.',
+      'repair-files': 'Run praxis install to repair missing plugin files.',
+      'retry-attachment': 'Run praxis install to retry connecting the published plugin to Codex.',
       reapply: 'Run the installation again.',
       'check-host': 'Check the Codex CLI and its configuration.',
       'resolve-conflict': 'Resolve the ownership conflict before retrying.',
@@ -173,6 +176,9 @@ const CHINESE: CliMessages = {
     taskVerification: { unverified: '未验证' },
     nextActions: {
       install: '运行 praxis install 安装。',
+      upgrade: '请运行 praxis install 升级至候选版本。',
+      'repair-files': '请运行 praxis install 修复缺失的插件文件。',
+      'retry-attachment': '请运行 praxis install 重试将已发布的插件接入 Codex。',
       reapply: '请重新运行安装。',
       'check-host': '请检查 Codex CLI 和配置。',
       'resolve-conflict': '请处理归属冲突后重试。',
@@ -310,6 +316,10 @@ const JAPANESE: CliMessages = {
     taskVerification: { unverified: '未検証' },
     nextActions: {
       install: 'praxis install を実行してください。',
+      upgrade: 'praxis install を実行して候補バージョンに更新してください。',
+      'repair-files': 'praxis install を実行して不足しているプラグインファイルを修復してください。',
+      'retry-attachment':
+        'praxis install を実行して公開済みプラグインの Codex への接続をやり直してください。',
       reapply: 'インストールをもう一度実行してください。',
       'check-host': 'Codex CLI とその設定を確認してください。',
       'resolve-conflict': '所有権の競合を解消してから再試行してください。',

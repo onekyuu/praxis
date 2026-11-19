@@ -1,11 +1,11 @@
+import { findPackageJSON } from 'node:module';
+import { dirname } from 'node:path';
+
 import { selectResources } from '../catalog.js';
 import type { ClientId } from '../contracts.js';
-import {
-  CodexHostError,
-  getCodexInstalledPlugin,
-  isCodexMarketplaceRegistered,
-} from '../hosts/codex.js';
+import { CodexHostError, readCodexPackageVersion } from '../hosts/codex.js';
 import { InstallApplyError } from './errors.js';
+import { getInstallHostStatus, type InstallHostStatus } from './host-status.js';
 import {
   checkLocalMarketplace,
   checkNewMarketplace,
@@ -15,19 +15,10 @@ import {
   type StatusOptions,
 } from './local-state.js';
 
-type InstallHostStatus =
-  | { readonly state: 'not-checked' | 'source-conflict' | 'unregistered' | 'registered' }
-  | {
-      readonly state: 'unconfirmed';
-      readonly marketplace: 'unconfirmed' | 'registered';
-      readonly action: CodexHostError['action'];
-      readonly code: CodexHostError['code'];
-    }
-  | { readonly state: 'enabled' | 'disabled'; readonly version: string };
-
 export interface InstallStatus {
   readonly client: ClientId;
   readonly targetDirectory: string;
+  readonly candidateVersion: string | null;
   readonly version: string | null;
   readonly resources: 'absent' | 'incomplete' | 'complete' | 'unverified';
   readonly publication: 'absent' | 'pending' | 'attached' | 'unverified';
@@ -35,6 +26,9 @@ export interface InstallStatus {
   readonly host: InstallHostStatus;
   readonly nextAction:
     | 'install'
+    | 'upgrade'
+    | 'repair-files'
+    | 'retry-attachment'
     | 'reapply'
     | 'check-host'
     | 'resolve-conflict'
@@ -43,11 +37,23 @@ export interface InstallStatus {
   readonly taskVerification: 'unverified';
 }
 
-export async function getInstallStatus(options: StatusOptions): Promise<InstallStatus> {
+export async function getInstallStatus(
+  options: StatusOptions & { readonly packageDirectory?: string },
+): Promise<InstallStatus> {
   const { home, root, targetDirectory } = await resolveInstallPaths(options.homeDirectory);
-  const base = { client: 'codex', targetDirectory, taskVerification: 'unverified' } satisfies Pick<
+  const manifest = options.packageDirectory ? undefined : findPackageJSON(import.meta.url);
+  const packageDirectory = options.packageDirectory ?? (manifest ? dirname(manifest) : undefined);
+  const candidateVersion = packageDirectory
+    ? await readCodexPackageVersion(packageDirectory)
+    : null;
+  const base = {
+    client: 'codex',
+    targetDirectory,
+    candidateVersion,
+    taskVerification: 'unverified',
+  } satisfies Pick<
     InstallStatus,
-    'client' | 'targetDirectory' | 'taskVerification'
+    'client' | 'targetDirectory' | 'candidateVersion' | 'taskVerification'
   >;
   let local: Pick<InstallStatus, 'resources' | 'publication' | 'version'> = {
     version: null,
@@ -71,7 +77,12 @@ export async function getInstallStatus(options: StatusOptions): Promise<InstallS
       await checkNewMarketplace(home, root);
     }
     const host = await getInstallHostStatus(root, options.runCodex);
-    return { ...base, ...local, host, nextAction: getStatusNextAction(local, host) };
+    return {
+      ...base,
+      ...local,
+      host,
+      nextAction: getStatusNextAction(local, host, candidateVersion),
+    };
   } catch (error) {
     if (
       (error instanceof InstallApplyError &&
@@ -95,6 +106,7 @@ export async function getInstallStatus(options: StatusOptions): Promise<InstallS
 function getStatusNextAction(
   local: Pick<InstallStatus, 'resources' | 'publication' | 'version'>,
   host: InstallHostStatus,
+  candidateVersion: string | null,
 ): InstallStatus['nextAction'] {
   if (host.state === 'unconfirmed') {
     return 'check-host';
@@ -102,36 +114,21 @@ function getStatusNextAction(
   if (local.resources === 'absent' && host.state === 'unregistered') {
     return 'install';
   }
+  if (candidateVersion !== null && local.version !== null && local.version !== candidateVersion) {
+    return 'upgrade';
+  }
+  if (local.resources === 'incomplete') {
+    return 'repair-files';
+  }
+  if (local.resources !== 'complete') {
+    return 'reapply';
+  }
   if (
-    local.resources !== 'complete' ||
     local.publication !== 'attached' ||
     (host.state !== 'enabled' && host.state !== 'disabled') ||
     host.version !== local.version
   ) {
-    return 'reapply';
+    return 'retry-attachment';
   }
   return host.state === 'disabled' ? 'enable-plugin' : 'reload-or-start-new-session';
-}
-
-async function getInstallHostStatus(
-  root: string,
-  runCodex: StatusOptions['runCodex'],
-): Promise<InstallHostStatus> {
-  let marketplace: 'unconfirmed' | 'registered' = 'unconfirmed';
-  try {
-    if (!(await isCodexMarketplaceRegistered(root, runCodex))) {
-      return { state: 'unregistered' };
-    }
-    marketplace = 'registered';
-    const plugin = await getCodexInstalledPlugin(root, runCodex);
-    if (!plugin) {
-      return { state: 'registered' };
-    }
-    return { state: plugin.enabled ? 'enabled' : 'disabled', version: plugin.version };
-  } catch (error) {
-    if (!(error instanceof CodexHostError) || error.code === 'SOURCE_CONFLICT') {
-      throw error;
-    }
-    return { state: 'unconfirmed', marketplace, action: error.action, code: error.code };
-  }
 }

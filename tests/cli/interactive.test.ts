@@ -94,6 +94,29 @@ test('shows the complete installation preview and publishes only after confirmat
   assert.match(await readFile(fixture.config, 'utf8'), /"enabled":true/);
 });
 
+test('asks for a new preview when an unowned target appears at confirmation', async (t) => {
+  const fixture = await setupCli(t);
+  const cli = launch(fixture, 'install', 'en_US.UTF-8');
+  await cli.waitFor('Language');
+  cli.type('\n');
+  await cli.waitFor('Select a client');
+  cli.type('\n');
+  await cli.waitFor('Apply this installation?');
+  const note = join(fixture.target, 'notes.txt');
+  await mkdir(fixture.target, { recursive: true });
+  await writeFile(note, 'preserve local edit');
+
+  cli.type('y\n');
+
+  await assert.rejects(cli.execution, (error: Error & { stderr?: string }) => {
+    assert.match(error.stderr ?? '', /TARGET_UNOWNED/);
+    assert.match(error.stderr ?? '', /Run the installation again/);
+    return true;
+  });
+  assert.equal(await readFile(note, 'utf8'), 'preserve local edit');
+  assert.equal(await readFile(fixture.config, 'utf8'), fixture.originalConfig);
+});
+
 test('warns about local edits before removing an owned plugin', async (t) => {
   const fixture = await setupCli(t);
   const install = launch(fixture, 'install', 'en_US.UTF-8');

@@ -84,11 +84,11 @@ async function installFixture(t: TestContext) {
   const options = { homeDirectory, runCodex };
   await applyInstall(installPreview.value, { ...options, packageDirectory: PACKAGE_DIRECTORY });
   calls.length = 0;
-  return { root, targetDirectory, hostConfigPath, manifestPath, options, calls, paths };
+  return { root, targetDirectory, hostConfigPath, manifestPath, options, calls };
 }
 
 test('uninstalls only Praxis and preserves a shared marketplace and its other plugin', async (t) => {
-  const { root, targetDirectory, hostConfigPath, manifestPath, options, calls, paths } =
+  const { root, targetDirectory, hostConfigPath, manifestPath, options, calls } =
     await installFixture(t);
   const sharedCatalog = JSON.stringify({
     name: 'praxis-local',
@@ -103,18 +103,21 @@ test('uninstalls only Praxis and preserves a shared marketplace and its other pl
   await writeFile(join(other, 'notes.txt'), 'keep other plugin\n');
   const outside = join(root, 'notes.txt');
   await writeFile(outside, 'keep outside file\n');
+  const project = join(options.homeDirectory, 'project');
+  const projectFile = join(project, 'workflow.md');
+  await mkdir(project);
+  await writeFile(projectFile, 'keep project workflow\n');
+  const workflows = join(targetDirectory, 'references', 'workflows');
+  assert.ok((await stat(join(workflows, 'README.md'))).isFile());
+  assert.ok((await stat(join(workflows, 'verify.md'))).isFile());
   const manual = join(targetDirectory, 'skills', 'develop', 'SKILL.md');
   const extra = join(targetDirectory, 'extra.txt');
   await writeFile(manual, 'manual edits\n');
   await writeFile(extra, 'remove extra\n');
-  const preview = await previewInstall(
-    { client: 'codex' },
-    paths,
-    async () => ({ targetOwned: true, source: 'shared', limitations: [] }),
-    'remove',
-  );
+  const preview = await previewUninstall(options);
   assert.ok(preview.ok);
   assert.deepEqual(preview.value.hostActions, ['uninstall-plugin']);
+  assert.equal(preview.value.removesMarketplace, false);
   assert.equal(preview.value.clearsLocalFiles, true);
   assert.equal(await readFile(manual, 'utf8'), 'manual edits\n');
 
@@ -130,6 +133,8 @@ test('uninstalls only Praxis and preserves a shared marketplace and its other pl
   });
 
   await assert.rejects(stat(targetDirectory), { code: 'ENOENT' });
+  await assert.rejects(stat(workflows), { code: 'ENOENT' });
+  assert.equal(await readFile(projectFile, 'utf8'), 'keep project workflow\n');
   assert.equal(await readFile(outside, 'utf8'), 'keep outside file\n');
   assert.equal(await readFile(manifestPath, 'utf8'), sharedCatalog);
   assert.equal(await readFile(join(other, 'notes.txt'), 'utf8'), 'keep other plugin\n');
@@ -149,17 +154,13 @@ test('uninstalls only Praxis and preserves a shared marketplace and its other pl
 });
 
 test('unregisters an exclusive source after plugin removal and preserves outside files', async (t) => {
-  const { root, targetDirectory, manifestPath, options, calls, paths } = await installFixture(t);
+  const { root, targetDirectory, manifestPath, options, calls } = await installFixture(t);
   const outside = join(root, 'notes.txt');
   await writeFile(outside, 'outside Praxis plugin\n');
-  const preview = await previewInstall(
-    { client: 'codex' },
-    paths,
-    async () => ({ targetOwned: true, source: 'owned', limitations: [] }),
-    'remove',
-  );
+  const preview = await previewUninstall(options);
   assert.ok(preview.ok);
   assert.deepEqual(preview.value.hostActions, ['uninstall-plugin', 'remove-source']);
+  assert.equal(preview.value.removesMarketplace, true);
 
   await applyUninstall(preview.value, {
     ...options,

@@ -5,12 +5,14 @@ import { selectResources } from '../catalog.js';
 import {
   applyCodexHostActions,
   CODEX_MARKETPLACE_NAME,
+  CodexHostError,
   generateCodexPlugin,
   isCodexMarketplaceRegistered,
   readCodexPackageVersion,
   resolveCodexPluginDirectory,
 } from '../hosts/codex.js';
 import { InstallApplyError, type InstallStep } from './errors.js';
+import { getInstallHostStatus, type InstallHostStatus } from './host-status.js';
 import {
   checkDirectoryPath,
   checkLocalMarketplace,
@@ -54,6 +56,12 @@ export async function applyInstall(
     preview.deployment === 'replace' || unchanged || retryAttachment
       ? await readOwnedInstall(home, targetDirectory)
       : undefined;
+  if (
+    preview.candidateVersion !== undefined &&
+    preview.installedVersion !== existing?.record.version
+  ) {
+    throw new InstallApplyError('INSTALL_PREVIEW_CHANGED', 'Preview installation again.');
+  }
   if (existing) {
     await checkLocalMarketplace(root, true);
   } else {
@@ -80,6 +88,7 @@ export async function applyInstall(
         );
       },
     );
+    checkConfirmedCandidate(preview, version);
     const maintenance = await inspectInstallMaintenance(existing.record, {
       root,
       candidateVersion: version,
@@ -96,8 +105,9 @@ export async function applyInstall(
       }
       let step: InstallStep = 'attach';
       try {
-        await checkPublicationTarget(home, root, existing);
-        await applyCodexHostActions(root, hostActions, options.runCodex);
+        await applyCodexHostActions(root, hostActions, options.runCodex, async () => {
+          await checkPublicationTarget(home, root, existing);
+        });
         if (existing.record.status === 'pending') {
           step = 'record-attachment';
           await checkSameInstall(home, targetDirectory, existing);
@@ -111,6 +121,7 @@ export async function applyInstall(
           undefined,
           undefined,
           cause,
+          await inspectHostAfterFailure(root, options.runCodex),
         );
       }
       return;
@@ -133,6 +144,7 @@ export async function applyInstall(
       stagedMarketplace,
       options.packageDirectory,
     );
+    checkConfirmedCandidate(preview, version);
     const record: InstallRecord = {
       client: preview.client,
       version,
@@ -158,7 +170,9 @@ export async function applyInstall(
     published = true;
     step = 'attach';
     const current = await readOwnedInstall(home, targetDirectory);
-    await applyCodexHostActions(root, hostActions, options.runCodex);
+    await applyCodexHostActions(root, hostActions, options.runCodex, async () => {
+      await checkPublicationTarget(home, root, current);
+    });
     step = 'record-attachment';
     await checkSameInstall(home, targetDirectory, current);
     await markInstallAttached(targetDirectory, record, stagingDirectory);
@@ -170,6 +184,7 @@ export async function applyInstall(
       published ? undefined : existing,
       backup,
       cause,
+      published ? await inspectHostAfterFailure(root, options.runCodex) : undefined,
     );
   } finally {
     if (
@@ -180,6 +195,24 @@ export async function applyInstall(
     ) {
       await rm(stagingDirectory, { recursive: true, force: true });
     }
+  }
+}
+
+async function inspectHostAfterFailure(
+  root: string,
+  runCodex: ApplyInstallOptions['runCodex'],
+): Promise<InstallHostStatus> {
+  return getInstallHostStatus(root, runCodex).catch((error: unknown) => ({
+    state:
+      error instanceof CodexHostError && error.code === 'SOURCE_CONFLICT'
+        ? 'source-conflict'
+        : 'not-checked',
+  }));
+}
+
+function checkConfirmedCandidate(preview: InstallPreview, version: string): void {
+  if (preview.candidateVersion !== undefined && preview.candidateVersion !== version) {
+    throw new InstallApplyError('INSTALL_PREVIEW_CHANGED', 'Preview installation again.');
   }
 }
 
