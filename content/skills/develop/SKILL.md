@@ -7,7 +7,7 @@ description: Use when the user wants code changes for a feature, planned behavio
 
 当前会话模型交付授权范围内的代码和实际验证证据。先读[通用实施要求](../../guidance/implementation.md)，确认项目约定、正确性和授权边界。
 
-读取[功能开发工作流](../../workflows/develop.md)并执行其中的步骤。
+读取[功能开发工作流](../../workflows/develop.md)并执行其中的步骤。准备修改明显偏长或职责混杂的文件时，先按[文件职责检查](../../guidance/modules.md#修改前的文件职责检查)确定改动落点，再写测试或实现。
 
 ## 按需读取规范
 
