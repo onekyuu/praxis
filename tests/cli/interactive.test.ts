@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { test } from 'node:test';
 
-import { setupCli, startCli } from './codex-fixture.js';
+import { copyCliPackage, setupCli, startCli } from './codex-fixture.js';
 
 const TERMINAL_INPUT =
   'data:text/javascript,Object.defineProperty(process.stdin,"isTTY",{value:true});Object.defineProperty(process.stdout,"isTTY",{value:true})';
@@ -59,7 +59,7 @@ test('cancels at confirmation with exit code 0 and leaves the installation and h
     (await readFile(fixture.hostLog, 'utf8'))
       .trim()
       .split('\n')
-      .filter((call) => !call.includes(' list ')),
+      .filter((call) => !call.includes(' list ') && !call.endsWith(' --help')),
     [],
   );
   assert.deepEqual((await readdir(fixture.home)).sort(), ['.codex', 'bin', 'host-calls.log']);
@@ -158,8 +158,41 @@ test('highlights Japanese by locale and uses Chinese throughout after changing t
 
   const { stdout, stderr } = await cli.execution;
   assert.match(stdout, /安装完成/);
+  assert.match(stdout, /^候选版本: \d/m);
+  assert.match(stdout, /^计划动作: 首次安装/m);
+  assert.match(stdout, /^工作流: .*verify\.md/m);
+  assert.match(stdout, /^必要依赖: Codex CLI/m);
   assert.doesNotMatch(stdout, /Installation preview|Apply this installation\?/);
   assert.equal(stderr, '');
+});
+
+test('blocks an invalid packaged reference before interactive confirmation', async (t) => {
+  const fixture = await setupCli(t);
+  const candidate = await copyCliPackage(fixture.home);
+  await writeFile(
+    join(candidate.packageDirectory, 'content', 'workflows', 'verify.md'),
+    '[Missing](missing.md)\n',
+  );
+  const cli = launch({ ...fixture, ...candidate }, 'install', 'zh_CN.UTF-8');
+  await cli.waitFor('❯ 中文');
+  cli.type('\n');
+  await cli.waitFor('选择客户端');
+  cli.type('\n');
+
+  await assert.rejects(cli.execution, (error: unknown) => {
+    assert.ok(error instanceof Error && 'code' in error && 'stdout' in error);
+    assert.equal(error.code, 1);
+    assert.ok(typeof error.stdout === 'string');
+    assert.match(
+      error.stdout,
+      /安装摘要[\s\S]*包内资源引用无效。 \(INVALID_PLUGIN_REFERENCE\)[\s\S]*verify\.md: missing\.md/,
+    );
+    assert.doesNotMatch(error.stdout, /确认执行安装/);
+    return true;
+  });
+  assert.equal(await readFile(fixture.config, 'utf8'), fixture.originalConfig);
+  assert.equal(await readFile(fixture.hostLog, 'utf8'), 'plugin marketplace list --json\n');
+  await assert.rejects(access(fixture.marketplace), { code: 'ENOENT' });
 });
 
 test('falls back to English for an unsupported locale and cancels before checking Codex', async (t) => {

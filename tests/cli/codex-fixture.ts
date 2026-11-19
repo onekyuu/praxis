@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process';
-import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
+import { cp, mkdir, mkdtemp, realpath, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { delimiter, dirname, join } from 'node:path';
 import type { TestContext } from 'node:test';
@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 
 const ENTRY = fileURLToPath(new URL('../../src/index.js', import.meta.url));
+const PACKAGE_DIRECTORY = fileURLToPath(new URL('../../../', import.meta.url));
 const execFileAsync = promisify(execFile);
 
 export interface CliLocale {
@@ -37,7 +38,11 @@ const args = process.argv.slice(2);
 fs.appendFileSync(${JSON.stringify(hostLog)}, args.join(' ') + '\\n');
 const config = ${JSON.stringify(config)};
 const state = JSON.parse(fs.readFileSync(config, 'utf8'));
-if (args[1] === 'marketplace' && args[2] === 'list') {
+if (args.join(' ') === 'plugin marketplace add --help') {
+  console.log('Usage: codex plugin marketplace add [OPTIONS] <SOURCE>\\n      --json');
+} else if (args.join(' ') === 'plugin add --help') {
+  console.log('Usage: codex plugin add [OPTIONS] <PLUGIN[@MARKETPLACE]>');
+} else if (args[1] === 'marketplace' && args[2] === 'list') {
   if (state.invalidMarketplaceList) {
     console.log('Not JSON');
     process.exit(0);
@@ -76,7 +81,22 @@ if (args[1] === 'marketplace' && args[2] === 'list') {
 `,
     { mode: 0o700 },
   );
-  return { home, bin, config, originalConfig, marketplace, target, hostLog };
+  return { home, bin, config, originalConfig, marketplace, target, hostLog, entry: ENTRY };
+}
+
+export async function copyCliPackage(home: string) {
+  const packageDirectory = await mkdtemp(join(home, 'package-'));
+  await cp(join(PACKAGE_DIRECTORY, 'content'), join(packageDirectory, 'content'), {
+    recursive: true,
+  });
+  await cp(join(PACKAGE_DIRECTORY, 'package.json'), join(packageDirectory, 'package.json'));
+  await cp(dirname(ENTRY), join(packageDirectory, 'dist'), { recursive: true });
+  await symlink(
+    join(PACKAGE_DIRECTORY, 'node_modules'),
+    join(packageDirectory, 'node_modules'),
+    'dir',
+  );
+  return { packageDirectory, entry: join(packageDirectory, 'dist', 'index.js') };
 }
 
 export function startCli(
@@ -85,8 +105,8 @@ export function startCli(
   locale: CliLocale,
   nodeArgs: readonly string[] = [],
 ) {
-  const { home, bin } = fixture;
-  return execFileAsync(process.execPath, [...nodeArgs, ENTRY, ...args], {
+  const { home, bin, entry } = fixture;
+  return execFileAsync(process.execPath, [...nodeArgs, entry, ...args], {
     cwd: home,
     env: {
       ...process.env,
