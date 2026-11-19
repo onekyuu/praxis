@@ -2,11 +2,15 @@ import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { cp, mkdir, mkdtemp, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
 import { homedir, tmpdir } from 'node:os';
-import { dirname, join, relative, resolve } from 'node:path';
+import { join, relative, resolve } from 'node:path';
 import test, { type TestContext } from 'node:test';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
-import { generateCodexPlugin, resolveCodexMarketplaceDirectory } from '../../src/hosts/codex.js';
+import {
+  codexPluginFiles,
+  generateCodexPlugin,
+  resolveCodexMarketplaceDirectory,
+} from '../../src/hosts/codex.js';
 import { selectResources } from '../../src/installation.js';
 
 const packageDirectory = fileURLToPath(new URL('../../../', import.meta.url));
@@ -23,13 +27,19 @@ async function fixture(t: TestContext) {
   return { directory, marketplaceDirectory, pluginDirectory, resources: selected.value.resources };
 }
 
-test('generates all Codex skills and one shared set of guidance with resolvable links', async (t) => {
+function localLinks(markdown: string): string[] {
+  return [...markdown.matchAll(/\]\(([^)\s]+)\)/g)]
+    .map(([, link]) => link)
+    .filter((link) => !/^(?:https?:|mailto:|#)/i.test(link));
+}
+
+test('generates a complete Codex plugin with links between skills, workflows, and guidance', async (t) => {
   const { marketplaceDirectory, pluginDirectory, resources } = await fixture(t);
 
   await generateCodexPlugin(resources, marketplaceDirectory, packageDirectory);
 
   assert.ok(existsSync(pluginDirectory), '应生成 Codex 插件目录');
-  const skills = ['debug', 'develop', 'review'];
+  const skills = ['debug', 'develop', 'investigate', 'review', 'verify'];
   assert.deepEqual((await readdir(join(pluginDirectory, 'skills'))).sort(), skills);
   for (const entry of skills) {
     assert.deepEqual(await readdir(join(pluginDirectory, 'skills', entry)), ['SKILL.md']);
@@ -54,28 +64,76 @@ test('generates all Codex skills and one shared set of guidance with resolvable 
   ];
   assert.deepEqual((await readdir(guidanceDirectory)).sort(), guidance);
 
+  const workflowDirectory = join(pluginDirectory, 'references', 'workflows');
+  const workflows = [
+    'README.md',
+    'debug.md',
+    'develop.md',
+    'investigate.md',
+    'review.md',
+    'verify.md',
+  ];
+  assert.deepEqual((await readdir(workflowDirectory)).sort(), workflows);
+
+  for (const entry of skills) {
+    const skillFile = join(pluginDirectory, 'skills', entry, 'SKILL.md');
+    const workflowFile = join(workflowDirectory, `${entry}.md`);
+    const skillLinks = localLinks(await readFile(skillFile, 'utf8'));
+    const workflowLinks = localLinks(await readFile(workflowFile, 'utf8'));
+    assert.ok(skillLinks.includes('../../references/guidance/README.md'), entry);
+    assert.ok(skillLinks.includes(`../../references/workflows/${entry}.md`), entry);
+    assert.ok(workflowLinks.includes(`../../skills/${entry}/SKILL.md`), entry);
+    assert.ok(workflowLinks.includes('README.md#步骤状态与证据'), entry);
+  }
+  const workflowIndex = localLinks(await readFile(join(workflowDirectory, 'README.md'), 'utf8'));
+  assert.deepEqual(workflowIndex.toSorted(), workflows.slice(1));
+
   const documents = [
     ...skills.map((entry) => join(pluginDirectory, 'skills', entry, 'SKILL.md')),
     ...guidance.map((file) => join(guidanceDirectory, file)),
+    ...workflows.map((file) => join(workflowDirectory, file)),
   ];
+  assert.deepEqual(
+    codexPluginFiles(resources).toSorted(),
+    ['plugin.json', ...documents.map((file) => relative(pluginDirectory, file))].sort(),
+  );
+
   for (const document of documents) {
-    const markdown = await readFile(document, 'utf8');
-    const localLinks = [...markdown.matchAll(/\]\(([^)\s]+)\)/g)]
-      .map(([, link]) => link)
-      .filter((link) => !/^(?:https?:|#)/.test(link));
-
-    if (document.endsWith('SKILL.md')) {
-      assert.ok(localLinks.includes('../../references/guidance/README.md'));
-    }
-
-    for (const link of localLinks) {
-      const target = resolve(dirname(document), link);
-      const fromRoot = relative(pluginDirectory, target);
-      assert.ok(fromRoot.startsWith('references/guidance/'), link);
+    for (const link of localLinks(await readFile(document, 'utf8'))) {
+      const target = fileURLToPath(new URL(link, pathToFileURL(document)));
+      assert.ok(documents.includes(target), link);
       assert.ok((await stat(target)).isFile(), link);
     }
   }
 });
+
+for (const link of ['missing.md', '../../../outside.md']) {
+  test(`rejects a workflow reference to ${link} before writing the plugin`, async (t) => {
+    const { directory, marketplaceDirectory, resources } = await fixture(t);
+    const packageFixture = join(directory, 'package');
+    await mkdir(packageFixture);
+    await cp(join(packageDirectory, 'content'), join(packageFixture, 'content'), {
+      recursive: true,
+    });
+    await writeFile(join(packageFixture, 'package.json'), JSON.stringify({ version: '2.0.0' }));
+    await writeFile(join(directory, 'outside.md'), '# Outside the package\n');
+    await writeFile(
+      join(packageFixture, 'content', 'workflows', 'develop.md'),
+      `# Workflow\n\n[Broken reference](${link})\n`,
+    );
+
+    await assert.rejects(
+      generateCodexPlugin(resources, marketplaceDirectory, packageFixture),
+      (error: unknown) => {
+        assert.ok(error instanceof Error && 'code' in error);
+        assert.equal(error.code, 'INVALID_PLUGIN_REFERENCE');
+        assert.ok(error.message.endsWith(`: ${link}`));
+        return true;
+      },
+    );
+    assert.equal(existsSync(marketplaceDirectory), false);
+  });
+}
 
 test('writes an official Codex plugin manifest with the npm package version', async (t) => {
   const { directory, marketplaceDirectory, pluginDirectory, resources } = await fixture(t);

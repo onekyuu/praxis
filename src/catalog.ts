@@ -1,4 +1,4 @@
-import type { EntryId, GuidanceId, Resource } from './contracts.js';
+import type { EntryId, GuidanceId, Resource, WorkflowId } from './contracts.js';
 
 export const SKILL_RESOURCES = {
   develop: {
@@ -18,6 +18,18 @@ export const SKILL_RESOURCES = {
     id: 'skill:debug',
     entry: 'debug',
     source: 'content/skills/debug/SKILL.md',
+  },
+  investigate: {
+    kind: 'skill',
+    id: 'skill:investigate',
+    entry: 'investigate',
+    source: 'content/skills/investigate/SKILL.md',
+  },
+  verify: {
+    kind: 'skill',
+    id: 'skill:verify',
+    entry: 'verify',
+    source: 'content/skills/verify/SKILL.md',
   },
 } satisfies Record<EntryId, Resource>;
 
@@ -46,3 +58,13 @@ export const GUIDANCE_RESOURCES: readonly Resource[] = GUIDANCE_IDS.toSorted().m
     source: `content/guidance/${guidance}.md`,
   }),
 );
+
+export function workflowResources(entries: readonly EntryId[]): readonly Resource[] {
+  const workflows: readonly WorkflowId[] = ['index', ...entries];
+  return workflows.map((workflow) => ({
+    kind: 'workflow',
+    id: `workflow:${workflow}`,
+    workflow,
+    source: `content/workflows/${workflow === 'index' ? 'README' : workflow}.md`,
+  }));
+}

@@ -122,21 +122,28 @@ test('leaves an attached and complete same-version installation untouched', asyn
 });
 
 async function assertCompleteResources(targetDirectory: string, packageDirectory: string) {
-  assert.deepEqual((await readdir(join(targetDirectory, 'skills'))).sort(), [
-    'debug',
-    'develop',
-    'review',
-  ]);
-  for (const entry of ['debug', 'develop', 'review']) {
+  const entries = ['debug', 'develop', 'investigate', 'review', 'verify'];
+  assert.deepEqual((await readdir(join(targetDirectory, 'skills'))).sort(), entries);
+  for (const entry of entries) {
     const source = await readFile(
       join(packageDirectory, 'content', 'skills', entry, 'SKILL.md'),
       'utf8',
     );
     assert.equal(
       await readFile(join(targetDirectory, 'skills', entry, 'SKILL.md'), 'utf8'),
-      source.replaceAll('](../../guidance/', '](../../references/guidance/'),
+      source
+        .replaceAll('](../../guidance/', '](../../references/guidance/')
+        .replaceAll('](../../workflows/', '](../../references/workflows/'),
     );
   }
+  assert.deepEqual((await readdir(join(targetDirectory, 'references', 'workflows'))).sort(), [
+    'README.md',
+    'debug.md',
+    'develop.md',
+    'investigate.md',
+    'review.md',
+    'verify.md',
+  ]);
   const sourceDirectory = join(packageDirectory, 'content', 'guidance');
   const guidanceDirectory = join(targetDirectory, 'references', 'guidance');
   const guidanceFiles = (await readdir(sourceDirectory)).sort();

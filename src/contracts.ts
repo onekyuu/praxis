@@ -1,5 +1,6 @@
 export type ClientId = 'codex';
-export type EntryId = 'develop' | 'review' | 'debug';
+export type EntryId = 'debug' | 'develop' | 'investigate' | 'review' | 'verify';
+export type WorkflowId = EntryId | 'index';
 
 export type GuidanceId =
   | 'backend'
@@ -32,6 +33,12 @@ export type Resource =
       readonly kind: 'guidance';
       readonly id: `guidance:${GuidanceId}`;
       readonly guidance: GuidanceId;
+      readonly source: string;
+    }
+  | {
+      readonly kind: 'workflow';
+      readonly id: `workflow:${WorkflowId}`;
+      readonly workflow: WorkflowId;
       readonly source: string;
     };
 
