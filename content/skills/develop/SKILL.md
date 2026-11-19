@@ -1,19 +1,16 @@
 ---
 name: develop
-description: Use when the user requests a feature, behavior change, implementation, or refactor in a codebase, including 新增功能、实现需求、修改行为和重构请求。
+description: Use when the user wants code changes for a feature, planned behavior change, or refactor, including 新增功能、实现需求、修改行为和重构。
 ---
 
 # 功能开发
 
-由当前会话模型交付请求范围内的代码和实际验证证据。遵循[通用实施要求](../../guidance/implementation.md)，在其中确定项目约定、正确性与授权边界；不委派 Agent，自检不称为独立审查。
+当前会话模型交付授权范围内的代码和实际验证证据。先读[通用实施要求](../../guidance/implementation.md)，确认项目约定、正确性和授权边界。
 
-## 执行步骤
+读取同包的 `../../workflows/develop.md` 并执行其中的步骤。如果所用插件尚未部署工作流，依次确认行为契约与范围、读取适用规范和选择验证策略、实施并检查受影响的调用方，最后对照最终差异交付改动、实际检查和限制。
 
-1. **确定行为与范围**：先查看项目根目录和目标模块的说明文件，读取与本次功能有关的约定、调用方及既有测试。写实现或测试前，能指出实际调用方式、预期结果和失败后状态的来源位置，再确定本次新增与须保留的行为。资料缺失时结合用户请求和调用方补齐事实，关键歧义影响实现时澄清。已有计划用于本次范围。
-2. **读取相关规范**：改代码书写时读[命名与控制流](../../guidance/writing.md)；新增或调整职责、接口、函数拆分时读[设计](../../guidance/design.md)；改文件组织、导出或依赖时读[模块](../../guidance/modules.md)；涉及数据、状态、输入、错误、异步或资源时读[边界](../../guidance/boundaries.md)。任务涉及具体技术或语言时，按[规范索引](../../guidance/README.md)只读取与当前任务匹配的专项。确认每个受影响边界都有适用规则后开始实施。
+## 按需读取规范
 
-   接口、资源权限、后台任务和有副作用的服务调用读[后端服务](../../guidance/backend.md)。表结构、SQL、ORM 查询、事务和迁移读[关系型数据库](../../guidance/database.md)。修改 Python 实现时读 [Python](../../guidance/python.md)。
-
-3. **选择验证策略**：读取 [TDD](../../guidance/tdd.md) 和[验证规范](../../guidance/verification.md)，明确采用失败先行、已有行为刻画或产物检查。明确要求 TDD 却无法执行时按 TDD 策略报告并等待调整。
-4. **实施并验证**：按选定策略逐个行为切片完成最小而完整的改动，覆盖必要调用方。使用相关规范检查职责、状态和改动范围，以实际执行结果确认目标行为；修改或必要重构后更新受影响证据。
-5. **交付结果**：对照原调用契约和最终差异，逐项核对本次触发的专项检查。确认改动范围、他人工作及验证结果与交付版本一致。报告实际改动、验证结果和使用限制。
+- 改代码书写时读[命名与控制流](../../guidance/writing.md)。调整职责、接口或拆分时读[设计](../../guidance/design.md)。改文件组织、导出或依赖时读[模块](../../guidance/modules.md)。涉及数据、状态、输入、错误、异步或资源时读[边界](../../guidance/boundaries.md)。
+- 涉及接口、资源权限、后台任务或有副作用的服务调用时读[后端服务](../../guidance/backend.md)。涉及表结构、SQL、ORM 查询、事务或迁移时读[关系型数据库](../../guidance/database.md)。修改 Python 实现时读 [Python](../../guidance/python.md)。其余技术专项按[规范索引](../../guidance/README.md)选读。
+- 选择验证方式时读 [TDD](../../guidance/tdd.md) 和[验证规范](../../guidance/verification.md)，确定失败先行、既有行为刻画或产物检查。明确要求 TDD 却无法执行时，按策略报告并等待调整。
