@@ -25,7 +25,7 @@ praxis --help
 praxis install
 ```
 
-`npm install` 安装命令及其运行依赖。运行 `praxis install` 并确认摘要后，才会将插件接入 Codex。使用分发包无需作者的源码目录、pnpm 或 pstack。
+`npm install` 安装命令及其运行依赖。运行 `praxis install` 并确认摘要后，才会将插件接入 Codex。使用分发包无需作者的源码目录或 pnpm。
 
 ### 命令与语言
 
@@ -69,7 +69,7 @@ codex plugin list --marketplace praxis-local --json
 | [debug](content/skills/debug/SKILL.md)     | 报错、功能异常、回归、性能问题或缺陷修复 | 复现与根因证据、修复及回归结果                                   |
 | [review](content/skills/review/SKILL.md)   | 审查提交、分支、PR 或工作区改动          | 按影响排序、附位置和触发条件的问题报告；默认只读，已获授权才修复 |
 
-入口描述面向宿主对普通请求的匹配，同时保留用户显式调用的用途。自动匹配、显式调用和任务效果留待新会话中的实际案例验收。
+入口描述用于匹配普通请求。要在 Codex 中显式调用，在输入框键入 `$` 并选择对应的 Skill。新会话中的实际读取证据见[验证范围](#验证范围)。
 
 三个入口均由当前会话模型执行，自检属于同一模型检查；不依赖子 Agent、多模型、独立上下文审查或自动修复 hooks。
 
@@ -155,6 +155,12 @@ npm pack /absolute/path/to/praxis --pack-destination /absolute/path/to/output
 pnpm test tests/installation/selection.test.js tests/installation/plan.test.js
 ```
 
-规范和 Skills 独立编写，pstack 仅作为已有研究的参考。当前接入证据来自 macOS 上的隔离 Codex CLI 验证和 npm 归档检查。App 新会话、自动匹配、从归档独立安装和其他平台仍待实际验收。
+## 验证范围
 
-[实用性对照实验](experiments/README.md)说明如何验证 praxis 的代码质量效果。[第一阶段结果](experiments/reports/phase-1/README.md)汇总已评估任务的质量对照、成本和适用范围。
+| 环境                                         | 已验证                                                                                                                                              | 未验证                                           |
+| -------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------ |
+| macOS arm64 · Codex CLI `0.169.0-alpha.11.1` | 以 Node `24.22.2` 和 npm `11.19.1` 在源码外安装私人 `0.1.0` 包，确认接入、查询和卸载。三个 Skill 在普通请求和显式调用的独立会话中均有实际读取证据。 | 其他版本组合                                     |
+| macOS · Codex App                            | 使用已接入的 `0.1.0` 插件完成 React、Python／SQLite 和只读审查样例，三个 Skill 均有实际读取证据。                                                   | App 构建号未记录，显式 `$` 选择及 A/B 效果未验证 |
+| Linux／Windows                               | Linux CI 已运行项目自动化检查。                                                                                                                     | 真实 Codex 接入生命周期和新会话任务              |
+
+首轮 A/B 效果适用于实际运行的 macOS arm64、Codex CLI `0.169.0-alpha.11.1`、`gpt-6.1-sol`、`high` 推理强度，以及报告中各题所列的包摘要和样本。[实验协议](experiments/README.md) · [第一阶段结果](experiments/reports/phase-1/README.md)
