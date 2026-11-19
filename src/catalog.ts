@@ -1,4 +1,12 @@
-import type { EntryId, GuidanceId, Resource, WorkflowId } from './contracts.js';
+import type {
+  EntryId,
+  GuidanceId,
+  ResolvedSelection,
+  Resource,
+  Result,
+  Selection,
+  WorkflowId,
+} from './contracts.js';
 
 export const SKILL_RESOURCES = {
   develop: {
@@ -68,3 +76,32 @@ export function workflowResources(entries: readonly EntryId[]): readonly Resourc
     source: `content/workflows/${workflow === 'index' ? 'README' : workflow}.md`,
   }));
 }
+
+export type SelectResources = (selection: Selection) => Result<ResolvedSelection>;
+
+export const selectResources: SelectResources = (selection) => {
+  if (selection.client !== 'codex') {
+    return {
+      ok: false,
+      error: {
+        code: 'UNKNOWN_CLIENT',
+        path: ['client'],
+        message: '当前仅支持 Codex。',
+      },
+    };
+  }
+
+  const entries = Object.values(SKILL_RESOURCES)
+    .map((resource) => resource.entry)
+    .toSorted();
+  const skillResources = entries.map((entry) => SKILL_RESOURCES[entry]);
+
+  return {
+    ok: true,
+    value: {
+      selection,
+      entries,
+      resources: [...GUIDANCE_RESOURCES, ...skillResources, ...workflowResources(entries)],
+    },
+  };
+};
