@@ -84,6 +84,36 @@ async function installFixture(t: TestContext) {
   return { ...fixture, marketplaces, plugin };
 }
 
+test('reports the candidate version and upgrade action when an older plugin is installed', async (t) => {
+  const { homeDirectory, targetDirectory, recordPath, marketplaces, plugin } =
+    await installFixture(t);
+  await rm(join(targetDirectory, 'references', 'workflows'), { recursive: true });
+  const packageDirectory = await mkdtemp(join(homeDirectory, 'newer-package-'));
+  await writeFile(join(packageDirectory, 'package.json'), '{"version":"2.0.0"}');
+  const localRecord = await readFile(recordPath);
+  const options = {
+    homeDirectory,
+    packageDirectory,
+    async runCodex(args: readonly string[]) {
+      if (args[1] === 'marketplace') return JSON.stringify({ marketplaces });
+      assert.deepEqual(args, LIST_PLUGINS);
+      return JSON.stringify({ installed: [plugin] });
+    },
+  };
+  const status = await getInstallStatus(options);
+
+  assert.partialDeepStrictEqual(status, {
+    candidateVersion: '2.0.0',
+    version: plugin.version,
+    resources: 'incomplete',
+    publication: 'attached',
+    nextAction: 'upgrade',
+    taskVerification: 'unverified',
+  });
+  assert.deepEqual(status.host, { state: 'enabled', version: plugin.version });
+  assert.deepEqual(await readFile(recordPath), localRecord);
+});
+
 test('reports complete resources awaiting attachment when marketplace registration failed', async (t) => {
   const { homeDirectory, hostConfigPath, preview, recordPath } = await setupStatus(t);
   await assert.rejects(
@@ -116,7 +146,7 @@ test('reports complete resources awaiting attachment when marketplace registrati
   assert.equal(result.publication, 'pending');
   assert.deepEqual(result.host, { state: 'unregistered' });
   assert.equal(result.taskVerification, 'unverified');
-  assert.equal(result.nextAction, 'reapply');
+  assert.equal(result.nextAction, 'retry-attachment');
   assert.deepEqual(calls, [LIST_MARKETPLACES]);
   const after = await stat(recordPath);
   assert.equal(after.ino, before.ino);
@@ -159,6 +189,7 @@ test('asks for a new or reloaded session when Codex enables the current publicat
   });
 
   assert.deepEqual(result.host, { state: 'enabled', version: plugin.version });
+  assert.equal(result.candidateVersion, plugin.version);
   assert.equal(result.publication, 'attached');
   assert.equal(result.nextAction, 'reload-or-start-new-session');
   assert.equal(result.taskVerification, 'unverified');
@@ -167,7 +198,7 @@ test('asks for a new or reloaded session when Codex enables the current publicat
 test('keeps a same-version publication pending when the refresh failed', async (t) => {
   const { homeDirectory, root, targetDirectory, hostConfigPath, marketplaces, plugin } =
     await installFixture(t);
-  await rm(join(targetDirectory, 'references', 'guidance', 'README.md'));
+  await rm(join(targetDirectory, 'references', 'workflows', 'verify.md'));
   const preview = await previewInstall(
     { client: 'codex' },
     { targetDirectory, hostConfigPath },
@@ -189,22 +220,26 @@ test('keeps a same-version publication pending when the refresh failed', async (
     { action: 'refresh-plugin', code: 'CODEX_COMMAND_FAILED' },
   );
 
-  const result = await getInstallStatus({
-    homeDirectory,
-    async runCodex(args) {
-      if (args[1] === 'marketplace') {
-        return JSON.stringify({ marketplaces });
-      }
-      assert.deepEqual(args, LIST_PLUGINS);
-      return JSON.stringify({ installed: [plugin] });
-    },
-  });
+  for (const hostVersion of [plugin.version, '0.0.0']) {
+    const result = await getInstallStatus({
+      homeDirectory,
+      async runCodex(args) {
+        if (args[1] === 'marketplace') {
+          return JSON.stringify({ marketplaces });
+        }
+        assert.deepEqual(args, LIST_PLUGINS);
+        return JSON.stringify({ installed: [{ ...plugin, version: hostVersion }] });
+      },
+    });
 
-  assert.equal(result.resources, 'complete');
-  assert.equal(result.publication, 'pending');
-  assert.deepEqual(result.host, { state: 'enabled', version: plugin.version });
-  assert.equal(result.nextAction, 'reapply');
-  assert.equal(result.taskVerification, 'unverified');
+    assert.equal(result.resources, 'complete');
+    assert.equal(result.publication, 'pending');
+    assert.equal(result.version, plugin.version);
+    assert.equal(result.candidateVersion, plugin.version);
+    assert.deepEqual(result.host, { state: 'enabled', version: hostVersion });
+    assert.equal(result.nextAction, 'retry-attachment');
+    assert.equal(result.taskVerification, 'unverified');
+  }
 });
 
 test('reports host status as unconfirmed when the CLI is unavailable', async (t) => {
@@ -300,9 +335,9 @@ test('reports no installation when both the local target and marketplace are abs
   assert.deepEqual(await readdir(homeDirectory), ['.codex']);
 });
 
-test('reports resources as incomplete when Codex still has an enabled copy', async (t) => {
+test('reports a missing current-version workflow as a repair even when Codex is enabled', async (t) => {
   const { homeDirectory, targetDirectory, marketplaces, plugin } = await installFixture(t);
-  const missing = join(targetDirectory, 'skills', 'debug', 'SKILL.md');
+  const missing = join(targetDirectory, 'references', 'workflows', 'debug.md');
   await rm(missing);
 
   const result = await getInstallStatus({
@@ -316,8 +351,10 @@ test('reports resources as incomplete when Codex still has an enabled copy', asy
   });
 
   assert.equal(result.resources, 'incomplete');
+  assert.equal(result.version, plugin.version);
+  assert.equal(result.candidateVersion, plugin.version);
   assert.deepEqual(result.host, { state: 'enabled', version: plugin.version });
-  assert.equal(result.nextAction, 'reapply');
+  assert.equal(result.nextAction, 'repair-files');
   await assert.rejects(stat(missing), { code: 'ENOENT' });
 });
 
@@ -334,7 +371,7 @@ test('reports a registered marketplace whose installed plugin list is empty', as
   });
 
   assert.deepEqual(result.host, { state: 'registered' });
-  assert.equal(result.nextAction, 'reapply');
+  assert.equal(result.nextAction, 'retry-attachment');
 });
 
 test('reports malformed plugin details as unconfirmed after verifying marketplace registration', async (t) => {

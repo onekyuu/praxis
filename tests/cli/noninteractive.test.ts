@@ -126,7 +126,9 @@ test('reports current files, version, host state, and reload in English without 
   });
 
   assert.match(stdout, /Installation status[\s\S]*Client: Codex[\s\S]*Plugin enabled/);
+  assert.ok(stdout.includes(`Candidate version: ${manifest.version}`));
   assert.ok(stdout.includes(`Installed version: ${manifest.version}`));
+  assert.ok(stdout.includes(`Codex plugin version: ${manifest.version}`));
   assert.match(stdout, /Next step: Reload Codex or start a new session/);
   assert.match(stdout, /Task execution: Unverified/);
   assert.doesNotMatch(stdout, /Language|Select a client|当前安装状态/);

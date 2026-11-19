@@ -16,7 +16,13 @@ import { dirname, join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
-import { applyInstall, previewInstall } from '../../src/installation.js';
+import { generateCodexPlugin } from '../../src/hosts/codex.js';
+import {
+  applyInstall,
+  previewInstall,
+  previewLocalInstall,
+  selectResources,
+} from '../../src/installation.js';
 
 const PACKAGE_DIRECTORY = fileURLToPath(new URL('../../../', import.meta.url));
 
@@ -42,6 +48,165 @@ async function setupInstall(t: TestContext) {
   assert.equal(result.value.deployment, 'create');
   return { homeDirectory, marketplaceDirectory, targetDirectory, preview: result.value };
 }
+
+async function setupConfirmedInstall(t: TestContext, installedVersion = '1.0.0') {
+  const { homeDirectory, marketplaceDirectory, targetDirectory } = await setupInstall(t);
+  const packageDirectory = await mkdtemp(join(homeDirectory, 'package-'));
+  await cp(join(PACKAGE_DIRECTORY, 'content'), join(packageDirectory, 'content'), {
+    recursive: true,
+  });
+  const manifest = join(packageDirectory, 'package.json');
+  await writeFile(manifest, '{"version":"2.0.0"}');
+  const selection = { client: 'codex' } as const;
+  const resources = selectResources(selection);
+  assert.ok(resources.ok);
+  await mkdir(dirname(marketplaceDirectory), { recursive: true });
+  await generateCodexPlugin(resources.value.resources, marketplaceDirectory, PACKAGE_DIRECTORY);
+  const recordPath = join(targetDirectory, '.praxis-install.json');
+  const record = {
+    client: 'codex',
+    version: installedVersion,
+    targetDirectory,
+    marketplaceName: 'praxis-local',
+    status: 'pending',
+  };
+  await writeFile(recordPath, JSON.stringify(record));
+  const config = join(homeDirectory, '.codex', 'config.toml');
+  await mkdir(dirname(config));
+  await writeFile(config, '[plugins."other@local"]\nenabled = true\n');
+  const note = join(targetDirectory, 'keep.txt');
+  await writeFile(note, 'preserve local edit');
+  const mutations: string[] = [];
+  const options = {
+    homeDirectory,
+    packageDirectory,
+    runCodex: async (args: readonly string[]) => {
+      const command = args.join(' ');
+      if (command === 'plugin marketplace list --json') {
+        return JSON.stringify({
+          marketplaces: [
+            {
+              name: 'praxis-local',
+              root: marketplaceDirectory,
+              marketplaceSource: { sourceType: 'local', source: marketplaceDirectory },
+            },
+          ],
+        });
+      }
+      if (command === 'plugin add --help') return 'Usage: codex plugin add <PLUGIN>\n';
+      if (command === 'plugin list --marketplace praxis-local --json') return '{"installed":[]}';
+      mutations.push(command);
+      return '';
+    },
+  };
+  const result = await previewLocalInstall(selection, options);
+  assert.ok(result.ok);
+  assert.deepEqual(result.value.conflicts, []);
+  assert.deepEqual(result.value.limitations, []);
+  return {
+    options,
+    preview: result.value,
+    manifest,
+    record,
+    recordPath,
+    targetDirectory,
+    config,
+    note,
+    mutations,
+  };
+}
+
+test('requires a new preview when the confirmed candidate version changes', async (t) => {
+  const setup = await setupConfirmedInstall(t);
+  assert.equal(setup.preview.candidateVersion, '2.0.0');
+  assert.equal(setup.preview.maintenance, 'replace-version');
+  const config = await readFile(setup.config);
+  await writeFile(setup.manifest, '{"version":"3.0.0"}');
+
+  await assert.rejects(applyInstall(setup.preview, setup.options), {
+    code: 'INSTALL_PREVIEW_CHANGED',
+    message: 'Preview installation again.',
+  });
+  assert.equal(await readFile(setup.note, 'utf8'), 'preserve local edit');
+  assert.deepEqual(JSON.parse(await readFile(setup.recordPath, 'utf8')), setup.record);
+  assert.deepEqual(await readFile(setup.config), config);
+  assert.deepEqual(setup.mutations, []);
+});
+
+test('requires a new preview when the confirmed installed version changes', async (t) => {
+  const setup = await setupConfirmedInstall(t);
+  assert.equal(setup.preview.installedVersion, '1.0.0');
+  const config = await readFile(setup.config);
+  const currentRecord = { ...setup.record, version: '1.1.0' };
+  await writeFile(setup.recordPath, JSON.stringify(currentRecord));
+
+  await assert.rejects(applyInstall(setup.preview, setup.options), {
+    code: 'INSTALL_PREVIEW_CHANGED',
+    message: 'Preview installation again.',
+  });
+  assert.equal(await readFile(setup.note, 'utf8'), 'preserve local edit');
+  assert.deepEqual(JSON.parse(await readFile(setup.recordPath, 'utf8')), currentRecord);
+  assert.deepEqual(await readFile(setup.config), config);
+  assert.deepEqual(setup.mutations, []);
+});
+
+test('preserves an existing plugin when its ownership becomes invalid after preview', async (t) => {
+  const setup = await setupConfirmedInstall(t);
+  const config = await readFile(setup.config);
+  const currentRecord = { ...setup.record, marketplaceName: 'other' };
+  await writeFile(setup.recordPath, JSON.stringify(currentRecord));
+
+  await assert.rejects(applyInstall(setup.preview, setup.options), { code: 'TARGET_UNOWNED' });
+  assert.equal(await readFile(setup.note, 'utf8'), 'preserve local edit');
+  assert.deepEqual(JSON.parse(await readFile(setup.recordPath, 'utf8')), currentRecord);
+  assert.deepEqual(await readFile(setup.config), config);
+  assert.deepEqual(setup.mutations, []);
+});
+
+test('requires a new preview before replacing files when only attachment was confirmed', async (t) => {
+  const setup = await setupConfirmedInstall(t, '2.0.0');
+  assert.equal(setup.preview.maintenance, 'retry-attachment');
+  assert.equal(setup.preview.clearsLocalFiles, false);
+  const config = await readFile(setup.config);
+  const workflow = join(setup.targetDirectory, 'references', 'workflows', 'verify.md');
+  await rm(workflow);
+
+  await assert.rejects(applyInstall(setup.preview, setup.options), {
+    code: 'INSTALL_PREVIEW_CHANGED',
+    message: 'Preview installation again.',
+  });
+  await assert.rejects(stat(workflow), { code: 'ENOENT' });
+  assert.equal(await readFile(setup.note, 'utf8'), 'preserve local edit');
+  assert.deepEqual(JSON.parse(await readFile(setup.recordPath, 'utf8')), setup.record);
+  assert.deepEqual(await readFile(setup.config), config);
+  assert.deepEqual(setup.mutations, []);
+});
+
+test('rechecks ownership when the host is about to retry attachment', async (t) => {
+  const setup = await setupConfirmedInstall(t, '2.0.0');
+  assert.equal(setup.preview.maintenance, 'retry-attachment');
+  const changed = { ...setup.record, marketplaceName: 'other' };
+  let sourceChecks = 0;
+  const config = await readFile(setup.config);
+
+  await assert.rejects(
+    applyInstall(setup.preview, {
+      ...setup.options,
+      async runCodex(args) {
+        if (args.join(' ') === 'plugin marketplace list --json' && ++sourceChecks === 2) {
+          await writeFile(setup.recordPath, JSON.stringify(changed));
+        }
+        return setup.options.runCodex(args);
+      },
+    }),
+    { code: 'TARGET_UNOWNED' },
+  );
+
+  assert.deepEqual(setup.mutations, []);
+  assert.deepEqual(JSON.parse(await readFile(setup.recordPath, 'utf8')), changed);
+  assert.equal(await readFile(setup.note, 'utf8'), 'preserve local edit');
+  assert.deepEqual(await readFile(setup.config), config);
+});
 
 test('preserves an unknown directory that appears after preview and makes no Codex calls', async (t) => {
   const { homeDirectory, targetDirectory, preview } = await setupInstall(t);

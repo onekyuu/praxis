@@ -1,4 +1,5 @@
 import { CodexHostError } from '../hosts/codex.js';
+import type { InstallHostStatus } from './host-status.js';
 
 export type InstallStep =
   | 'generate'
@@ -23,6 +24,7 @@ export class InstallationFailure extends Error {
     readonly step: InstallStep,
     readonly remaining: InstallRemaining,
     cause: unknown,
+    readonly host?: InstallHostStatus,
   ) {
     const reason = cause instanceof Error ? cause.message : String(cause);
     super(`Installation failed at ${step}: ${reason}`, { cause });

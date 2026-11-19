@@ -9,7 +9,7 @@ import {
   resolveCodexMarketplaceDirectory,
   resolveCodexPluginDirectory,
 } from '../../src/hosts/codex.js';
-import { applyInstall, getInstallStatus, previewInstall } from '../../src/installation.js';
+import { applyInstall, getInstallStatus, previewLocalInstall } from '../../src/installation.js';
 
 const PACKAGE_DIRECTORY = fileURLToPath(new URL('../../../', import.meta.url));
 
@@ -19,7 +19,6 @@ async function setupInstall(t: TestContext) {
   const homeDirectory = await realpath(temporaryDirectory);
   const root = resolveCodexMarketplaceDirectory(homeDirectory);
   const targetDirectory = resolveCodexPluginDirectory(root);
-  const paths = { targetDirectory, hostConfigPath: join(homeDirectory, '.codex', 'config.toml') };
   const recordPath = join(targetDirectory, '.praxis-install.json');
   const marketplace = {
     name: 'praxis-local',
@@ -27,19 +26,14 @@ async function setupInstall(t: TestContext) {
     marketplaceSource: { sourceType: 'local', source: root },
   };
   let registered = false;
-  async function preview(targetOwned = false) {
-    const result = await previewInstall({ client: 'codex' }, paths, async () => ({
-      targetOwned,
-      source: registered ? 'owned' : 'absent',
-      limitations: [],
-    }));
-    assert.ok(result.ok);
-    return result.value;
-  }
-
+  let installedVersion: string | undefined;
   const calls: string[][] = [];
   async function runCodex(args: readonly string[]): Promise<string> {
     calls.push([...args]);
+    if (args.join(' ') === 'plugin marketplace add --help') {
+      return 'Usage: codex plugin marketplace add <SOURCE>\n  --json\n';
+    }
+    if (args.join(' ') === 'plugin add --help') return 'Usage: codex plugin add <PLUGIN>\n';
     if (args[1] === 'marketplace' && args[2] === 'list') {
       return JSON.stringify({ marketplaces: registered ? [marketplace] : [] });
     }
@@ -47,18 +41,45 @@ async function setupInstall(t: TestContext) {
       registered = true;
       return JSON.stringify({ marketplaceName: marketplace.name, installedRoot: root });
     }
+    if (args[1] === 'list') {
+      return JSON.stringify({
+        installed: installedVersion
+          ? [
+              {
+                pluginId: 'praxis@praxis-local',
+                installed: true,
+                enabled: true,
+                version: installedVersion,
+                source: { source: 'local', path: targetDirectory },
+              },
+            ]
+          : [],
+      });
+    }
     assert.deepEqual(args, ['plugin', 'add', 'praxis@praxis-local']);
+    const manifest: unknown = JSON.parse(
+      await readFile(join(targetDirectory, 'plugin.json'), 'utf8'),
+    );
+    assert.ok(
+      typeof manifest === 'object' &&
+        manifest !== null &&
+        'version' in manifest &&
+        typeof manifest.version === 'string',
+    );
+    installedVersion = manifest.version;
     return '';
   }
 
-  return {
-    root,
-    targetDirectory,
-    recordPath,
-    preview,
-    calls,
-    options: { homeDirectory, packageDirectory: PACKAGE_DIRECTORY, runCodex },
-  };
+  const options = { homeDirectory, packageDirectory: PACKAGE_DIRECTORY, runCodex };
+  async function preview(installOptions = options) {
+    const result = await previewLocalInstall({ client: 'codex' }, installOptions);
+    assert.ok(result.ok);
+    assert.deepEqual(result.value.conflicts, []);
+    assert.deepEqual(result.value.limitations, []);
+    calls.length = 0;
+    return result.value;
+  }
+  return { root, targetDirectory, recordPath, preview, calls, options };
 }
 
 test('reports the published files and retry step when Codex registration fails', async (t) => {
@@ -81,6 +102,7 @@ test('reports the published files and retry step when Codex registration fails',
       action: 'add-source',
       step: 'attach',
       remaining: { deployment: 'pending', targetDirectory },
+      host: { state: 'unregistered' },
       nextAction: 'retry-install',
     },
   );
@@ -90,8 +112,9 @@ test('reports the published files and retry step when Codex registration fails',
   assert.deepEqual(pending.host, { state: 'unregistered' });
   const before = await stat(targetDirectory);
 
-  calls.length = 0;
-  await applyInstall(await preview(true), options);
+  const retry = await preview();
+  assert.equal(retry.maintenance, 'retry-attachment');
+  await applyInstall(retry, options);
 
   assert.equal((await stat(targetDirectory)).ino, before.ino);
   const record: unknown = JSON.parse(await readFile(recordPath, 'utf8'));
@@ -118,26 +141,25 @@ test('keeps the previous plugin when validation of the staged package fails', as
   const skill = join(targetDirectory, 'skills', 'develop', 'SKILL.md');
   await writeFile(skill, '# Preserve my edits\n');
   const originalRecord = await readFile(recordPath, 'utf8');
-  const invalidPackage = await mkdtemp(join(options.homeDirectory, 'invalid-package-'));
-  await cp(join(PACKAGE_DIRECTORY, 'content'), join(invalidPackage, 'content'), {
+  const packageDirectory = await mkdtemp(join(options.homeDirectory, 'candidate-'));
+  await cp(join(PACKAGE_DIRECTORY, 'content'), join(packageDirectory, 'content'), {
     recursive: true,
   });
-  await writeFile(join(invalidPackage, 'package.json'), '{"version":"2.0.0"}');
+  await writeFile(join(packageDirectory, 'package.json'), '{"version":"2.0.0"}');
+  const upgraded = { ...options, packageDirectory };
+  const confirmed = await preview(upgraded);
+  assert.equal(confirmed.maintenance, 'replace-version');
   await writeFile(
-    join(invalidPackage, 'content', 'skills', 'develop', 'SKILL.md'),
-    '[Broken reference](../../guidance/missing.md)',
+    join(packageDirectory, 'content', 'workflows', 'develop.md'),
+    '[Broken reference](../guidance/missing.md)',
   );
-  calls.length = 0;
 
-  await assert.rejects(
-    applyInstall(await preview(true), { ...options, packageDirectory: invalidPackage }),
-    {
-      code: 'INVALID_PLUGIN_REFERENCE',
-      step: 'generate',
-      remaining: { deployment: 'previous', targetDirectory },
-      nextAction: 'retry-install',
-    },
-  );
+  await assert.rejects(applyInstall(confirmed, upgraded), {
+    code: 'INVALID_PLUGIN_REFERENCE',
+    step: 'generate',
+    remaining: { deployment: 'previous', targetDirectory },
+    nextAction: 'retry-install',
+  });
 
   assert.equal(await readFile(skill, 'utf8'), '# Preserve my edits\n');
   assert.equal(await readFile(recordPath, 'utf8'), originalRecord);
@@ -148,14 +170,15 @@ test('keeps the previous plugin when validation of the staged package fails', as
 test('reports the restored plugin when publishing the staged replacement fails', async (t) => {
   const { root, targetDirectory, recordPath, preview, options, calls } = await setupInstall(t);
   await applyInstall(await preview(), options);
-  const index = join(targetDirectory, 'references', 'guidance', 'README.md');
-  await rm(index);
+  const workflow = join(targetDirectory, 'references', 'workflows', 'develop.md');
+  await rm(workflow);
   const original = await stat(targetDirectory);
   const originalRecord = await readFile(recordPath, 'utf8');
-  calls.length = 0;
+  const confirmed = await preview();
+  assert.equal(confirmed.maintenance, 'repair-files');
 
   await assert.rejects(
-    applyInstall(await preview(true), {
+    applyInstall(confirmed, {
       ...options,
       async runCodex(args) {
         if (calls.length === 1) {
@@ -179,7 +202,7 @@ test('reports the restored plugin when publishing the staged replacement fails',
 
   assert.equal((await stat(targetDirectory)).ino, original.ino);
   assert.equal(await readFile(recordPath, 'utf8'), originalRecord);
-  await assert.rejects(stat(index), { code: 'ENOENT' });
+  await assert.rejects(stat(workflow), { code: 'ENOENT' });
   assert.deepEqual(
     calls,
     Array.from({ length: 2 }, () => ['plugin', 'marketplace', 'list', '--json']),
@@ -187,38 +210,61 @@ test('reports the restored plugin when publishing the staged replacement fails',
   assert.deepEqual(await readdir(dirname(root)), ['marketplace']);
 });
 
-test('retries a pending same-version refresh without accepting the old Codex registration', async (t) => {
-  const { targetDirectory, preview, options, calls } = await setupInstall(t);
+test('reports the old Codex version after a denied upgrade and retries only attachment', async (t) => {
+  const { targetDirectory, recordPath, preview, options, calls } = await setupInstall(t);
   await applyInstall(await preview(), options);
-  await rm(join(targetDirectory, 'references', 'guidance', 'README.md'));
+  const previous = await getInstallStatus(options);
+  assert.equal(previous.host.state, 'enabled');
+  const packageDirectory = await mkdtemp(join(options.homeDirectory, 'upgrade-'));
+  await cp(join(PACKAGE_DIRECTORY, 'content'), join(packageDirectory, 'content'), {
+    recursive: true,
+  });
+  await writeFile(join(packageDirectory, 'package.json'), '{"version":"2.0.0"}');
+  const upgraded = { ...options, packageDirectory };
+  const confirmed = await preview(upgraded);
+  assert.equal(confirmed.maintenance, 'replace-version');
 
   await assert.rejects(
-    applyInstall(await preview(true), {
-      ...options,
+    applyInstall(confirmed, {
+      ...upgraded,
       async runCodex(args) {
         if (args[1] === 'add') {
-          throw new Error('Refresh failed');
+          throw Object.assign(new Error('Refresh failed'), { stderr: 'Denied by policy' });
         }
         return options.runCodex(args);
       },
     }),
     {
-      code: 'CODEX_COMMAND_FAILED',
+      code: 'POLICY_DENIED',
       action: 'refresh-plugin',
       step: 'attach',
       remaining: { deployment: 'pending', targetDirectory },
+      host: previous.host,
       nextAction: 'retry-install',
     },
   );
+  const published = await getInstallStatus(upgraded);
+  assert.equal(published.version, '2.0.0');
+  assert.equal(published.publication, 'pending');
+  assert.deepEqual(published.host, previous.host);
   const pending = await stat(targetDirectory);
-  assert.ok((await stat(join(targetDirectory, 'references', 'guidance', 'README.md'))).isFile());
-  calls.length = 0;
-
-  await applyInstall(await preview(true), options);
+  const workflow = join(targetDirectory, 'references', 'workflows', 'verify.md');
+  const generated = await stat(workflow);
+  const retry = await preview(upgraded);
+  assert.partialDeepStrictEqual(retry, {
+    maintenance: 'retry-attachment',
+    deployment: 'none',
+    clearsLocalFiles: false,
+    hostActions: ['refresh-plugin'],
+  });
+  await applyInstall(retry, upgraded);
 
   assert.equal((await stat(targetDirectory)).ino, pending.ino);
+  assert.equal((await stat(workflow)).ino, generated.ino);
+  assert.match(await readFile(recordPath, 'utf8'), /"status": "attached"/);
   assert.deepEqual(
     calls.filter((args) => args[2] !== 'list'),
     [['plugin', 'add', 'praxis@praxis-local']],
   );
+  assert.deepEqual((await getInstallStatus(upgraded)).host, { state: 'enabled', version: '2.0.0' });
 });
