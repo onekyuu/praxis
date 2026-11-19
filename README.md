@@ -57,7 +57,7 @@ praxis status
 
 ### Codex App、CLI 与重载
 
-使用同一 Codex 用户配置的桌面 App 和 CLI 共用一次接入。Praxis 在 `~/.local/share/praxis/codex/marketplace/` 生成本地来源 `praxis-local`，其清单位于 `.agents/plugins/marketplace.json`。插件 `praxis@praxis-local` 位于该来源的 `plugins/praxis/`，其中有 `plugin.json`、三个 `skills/*/SKILL.md`、`references/guidance/` 和 `.praxis-install.json` 归属记录。
+使用同一 Codex 用户配置的桌面 App 和 CLI 共用一次接入。Praxis 在 `~/.local/share/praxis/codex/marketplace/` 生成本地来源 `praxis-local`，其清单位于 `.agents/plugins/marketplace.json`。当前源码生成的插件 `praxis@praxis-local` 位于该来源的 `plugins/praxis/`，其中有 `plugin.json`、五个 `skills/*/SKILL.md`、`references/guidance/`、`references/workflows/` 和 `.praxis-install.json` 归属记录。
 
 安装或升级后，Codex App 可退出并重新打开，再新建会话。Codex CLI 可结束旧会话，再运行 `codex` 启动新会话。插件缓存由 Codex 管理，更新时由 Praxis 调用宿主刷新。需要确认启用状态时，可运行以下命令。
 
@@ -86,7 +86,7 @@ codex plugin list --marketplace praxis-local --json
 | [investigate](content/skills/investigate/SKILL.md) | 只读调查源码位置、调用链、行为或故障     | 可核实的事实、推断及待确认事项             |
 | [verify](content/skills/verify/SKILL.md)           | 验收已有补丁、版本或产物                 | 实际检查、被检对象、结果、证据和未验证项   |
 
-在已部署对应 Skill 的 Codex 插件中，可直接用普通请求匹配入口，也可在输入框键入 `$` 显式选择。显式选择优先，写入仍需用户授权。当前发布包部署 `develop`、`debug`、`review`。工作流及 `investigate`、`verify` 当前可在源码中查阅，随第二阶段插件整套分发后可在安装版中调用。[验证范围](#验证范围)
+在已部署对应 Skill 的 Codex 插件中，可直接用普通请求匹配入口，也可在输入框键入 `$` 显式选择。显式选择优先，写入仍需用户授权。从当前源码打包的插件会同时部署五个入口和对应的工作流。[验证范围](#验证范围)
 
 - 「只查清这条调用链」对应 `investigate`，交付有位置和证据的结论。
 - 「核对当前补丁是否满足验收条件」对应 `verify`，执行已有检查并报告结果。
@@ -108,7 +108,7 @@ codex plugin list --marketplace praxis-local --json
 
 接口、权限和后台任务按需读取[后端服务](content/guidance/backend.md)。涉及查询、事务、表结构或迁移时读取[关系型数据库](content/guidance/database.md)。
 
-安装方案以客户端为选择单位。第一阶段只支持 Codex，安装同一套 `develop`、`debug`、`review` 入口，以及完整规范和统一索引。
+安装方案以客户端为选择单位。当前支持 Codex，整套插件包含五个入口、对应工作流、完整规范及索引。
 
 执行任务时，入口根据实际改动读取相关正文。例如，React 页面改动涉及布局时读取前端通用与 React 专项，涉及 TypeScript 类型契约时再读 TypeScript。Python 后端任务按需读取 Python、Backend，以及涉及关系型数据库时的 Database。其余规范文件仅随包存放。[规范索引](content/guidance/README.md)
 
@@ -156,7 +156,7 @@ pnpm test tests/installation/reapply.test.js tests/installation/recovery.test.js
 pnpm test tests/packaging/package.test.js
 ```
 
-打包机安装开发依赖后，可以从源码目录之外执行以下命令。打包时会清理并重新生成 `dist/`，归档包含 CLI、三个 Skills、14 份规范及统一索引。
+打包机安装开发依赖后，可以从源码目录之外执行以下命令。打包时会清理并重新生成 `dist/`，归档包含 CLI、五个 Skills、五份工作流、14 份规范及两个索引。
 
 ```sh
 npm pack /absolute/path/to/praxis --pack-destination /absolute/path/to/output
@@ -182,14 +182,14 @@ npm pack /absolute/path/to/praxis --pack-destination /absolute/path/to/output
 
 ## 安装预览
 
-安装时用户选择目标客户端。第一阶段支持 Codex，选中后将部署 `develop`、`debug`、`review` 三个 Skills，以及一份完整的 14 个规范主题和统一索引。Codex 插件的规范正文和索引都位于 `references/guidance/`，任务运行时按需读取。
+安装时用户选择目标客户端。选中 Codex 后，当前版本会部署五个 Skills、对应的工作流和 14 个规范主题。工作流及其索引位于 `references/workflows/`，规范正文及其索引位于 `references/guidance/`，任务运行时按需读取。
 
 摘要在确认前展示以下信息。
 
 | 字段                        | 含义                                                                       |
 | --------------------------- | -------------------------------------------------------------------------- |
 | `client`、`targetDirectory` | 目标客户端和本机插件目录                                                   |
-| `entries`、`resources`      | 三个任务入口及它们与规范正文的完整资源清单                                 |
+| `entries`、`resources`      | 安装计划包含五个入口、工作流和规范，CLI 摘要列出入口和规范                 |
 | `deployment`、`hostActions` | 拟创建、替换或移除的产物，以及拟执行的 Codex 来源和插件操作                |
 | `limitations`、`conflicts`  | 宿主兼容性限制及归属冲突，例如目标目录归属不明、同名来源冲突或共享来源占用 |
 | `clearsLocalFiles`          | 替换或移除专用插件目录会清除其中的手工修改和额外文件                       |

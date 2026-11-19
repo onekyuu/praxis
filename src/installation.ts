@@ -12,7 +12,7 @@ import {
 } from 'node:fs/promises';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 
-import { GUIDANCE_RESOURCES, SKILL_RESOURCES } from './catalog.js';
+import { GUIDANCE_RESOURCES, SKILL_RESOURCES, workflowResources } from './catalog.js';
 import type {
   ClientId,
   EntryId,
@@ -61,7 +61,7 @@ export const selectResources: SelectResources = (selection) => {
     value: {
       selection,
       entries,
-      resources: [...GUIDANCE_RESOURCES, ...skillResources],
+      resources: [...GUIDANCE_RESOURCES, ...skillResources, ...workflowResources(entries)],
     },
   };
 };

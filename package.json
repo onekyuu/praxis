@@ -13,8 +13,11 @@
     "dist/**/*.js",
     "content/skills/debug/SKILL.md",
     "content/skills/develop/SKILL.md",
+    "content/skills/investigate/SKILL.md",
     "content/skills/review/SKILL.md",
-    "content/guidance/*.md"
+    "content/skills/verify/SKILL.md",
+    "content/guidance/*.md",
+    "content/workflows/*.md"
   ],
   "scripts": {
     "test": "pnpm run test:build && cd .test-dist && node --test",

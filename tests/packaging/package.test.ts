@@ -95,12 +95,20 @@ test('packs the scoped package for the private GitHub registry at the repository
   assert.equal(manifest.publishConfig.registry, 'https://npm.pkg.github.com');
 });
 
-test('includes three Skills, all guidance topics, and the guidance index', async (t) => {
+test('includes all five Skills, workflows, guidance, and their indexes', async (t) => {
   const { entries } = await packFixture(t);
   const expected = [
     'skills/debug/SKILL.md',
     'skills/develop/SKILL.md',
+    'skills/investigate/SKILL.md',
     'skills/review/SKILL.md',
+    'skills/verify/SKILL.md',
+    'workflows/README.md',
+    'workflows/debug.md',
+    'workflows/develop.md',
+    'workflows/investigate.md',
+    'workflows/review.md',
+    'workflows/verify.md',
     'guidance/README.md',
     'guidance/backend.md',
     'guidance/boundaries.md',
@@ -129,6 +137,12 @@ test('leaves out unlisted files and obsolete build output', async (t) => {
     await mkdir(join(source, 'dist'));
     await writeFile(join(source, 'dist', 'obsolete.js'), 'export {};\n');
     await writeFile(join(source, 'notes.txt'), 'Not part of the release.\n');
+    const runDirectory = join(source, 'experiments', 'runs', 'local');
+    await mkdir(runDirectory, { recursive: true });
+    await writeFile(join(runDirectory, 'session-events.jsonl'), '{}\n');
+    const planningDirectory = join(source, 'openspec', 'changes', 'local');
+    await mkdir(planningDirectory, { recursive: true });
+    await writeFile(join(planningDirectory, 'tasks.md'), '# Local planning\n');
   });
 
   const unexpected = entries.filter(

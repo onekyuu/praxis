@@ -7,7 +7,7 @@ description: Use when the user wants to reproduce, diagnose, or fix a reported b
 
 当前会话模型从复现证据定位原因。获准修复时再修改并验证原始问题。先读[通用实施要求](../../guidance/implementation.md)，确认范围并保留他人工作。
 
-读取同包的 `../../workflows/debug.md` 并执行其中的步骤。如果所用插件尚未部署工作流，依次确认症状和失败后契约、沿真实调用路径验证根因。获准修复时再按 TDD 策略建立回归证据、修复共享原因并从相关入口复验。交付根因证据、实际检查和限制。
+读取[缺陷修复工作流](../../workflows/debug.md)并执行其中的步骤。
 
 ## 按需读取规范
 

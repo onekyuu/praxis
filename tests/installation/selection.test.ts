@@ -2,15 +2,15 @@ import assert from 'node:assert/strict';
 import { statSync } from 'node:fs';
 import test from 'node:test';
 
-import type { ResolvedSelection, Selection } from '../../src/contracts.js';
+import type { Selection } from '../../src/contracts.js';
 import { selectResources } from '../../src/installation.js';
 
-test('resolves all Codex entries and bundled guidance', () => {
+test('resolves the complete Codex resource set in stable order', () => {
   const selection: Selection = { client: 'codex' };
 
-  const expected: ResolvedSelection = {
+  const expected = {
     selection: { client: 'codex' },
-    entries: ['debug', 'develop', 'review'],
+    entries: ['debug', 'develop', 'investigate', 'review', 'verify'],
     resources: [
       {
         kind: 'guidance',
@@ -110,9 +110,57 @@ test('resolves all Codex entries and bundled guidance', () => {
       },
       {
         kind: 'skill',
+        id: 'skill:investigate',
+        entry: 'investigate',
+        source: 'content/skills/investigate/SKILL.md',
+      },
+      {
+        kind: 'skill',
         id: 'skill:review',
         entry: 'review',
         source: 'content/skills/review/SKILL.md',
+      },
+      {
+        kind: 'skill',
+        id: 'skill:verify',
+        entry: 'verify',
+        source: 'content/skills/verify/SKILL.md',
+      },
+      {
+        kind: 'workflow',
+        id: 'workflow:index',
+        workflow: 'index',
+        source: 'content/workflows/README.md',
+      },
+      {
+        kind: 'workflow',
+        id: 'workflow:debug',
+        workflow: 'debug',
+        source: 'content/workflows/debug.md',
+      },
+      {
+        kind: 'workflow',
+        id: 'workflow:develop',
+        workflow: 'develop',
+        source: 'content/workflows/develop.md',
+      },
+      {
+        kind: 'workflow',
+        id: 'workflow:investigate',
+        workflow: 'investigate',
+        source: 'content/workflows/investigate.md',
+      },
+      {
+        kind: 'workflow',
+        id: 'workflow:review',
+        workflow: 'review',
+        source: 'content/workflows/review.md',
+      },
+      {
+        kind: 'workflow',
+        id: 'workflow:verify',
+        workflow: 'verify',
+        source: 'content/workflows/verify.md',
       },
     ],
   };

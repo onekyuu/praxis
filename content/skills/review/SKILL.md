@@ -7,7 +7,7 @@ description: Use when the user wants findings from reviewing a diff, branch, com
 
 当前会话模型在指定范围内核实问题并交付证据。先读[通用实施要求](../../guidance/implementation.md)。默认只读，只有用户已授权时才修复。
 
-读取同包的 `../../workflows/review.md` 并执行其中的步骤。如果所用插件尚未部署工作流，依次锁定审查范围、核实调用链及问题影响，然后交付按影响排序的报告，列出位置、触发条件、证据及限制。获准修复时，仅处理授权范围内的问题并复验。
+读取[代码审查工作流](../../workflows/review.md)并执行其中的步骤。
 
 ## 按需读取规范
 

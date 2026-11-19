@@ -36,7 +36,7 @@ test('previews a Codex install without changing the target or host config', asyn
   assert.ok(result.ok);
   assert.equal(result.value.client, 'codex');
   assert.equal(result.value.targetDirectory, paths.targetDirectory);
-  assert.deepEqual(result.value.entries, ['debug', 'develop', 'review']);
+  assert.deepEqual(result.value.entries, ['debug', 'develop', 'investigate', 'review', 'verify']);
   assert.deepEqual(
     result.value.resources.map(({ id }) => id),
     [
@@ -56,7 +56,15 @@ test('previews a Codex install without changing the target or host config', asyn
       'guidance:writing',
       'skill:debug',
       'skill:develop',
+      'skill:investigate',
       'skill:review',
+      'skill:verify',
+      'workflow:index',
+      'workflow:debug',
+      'workflow:develop',
+      'workflow:investigate',
+      'workflow:review',
+      'workflow:verify',
     ],
   );
   assert.equal(result.value.deployment, 'create');

@@ -226,7 +226,17 @@ test('publishes a complete plugin and pending ownership record before host regis
       assert.deepEqual((await readdir(join(targetDirectory, 'skills'))).sort(), [
         'debug',
         'develop',
+        'investigate',
         'review',
+        'verify',
+      ]);
+      assert.deepEqual((await readdir(join(targetDirectory, 'references', 'workflows'))).sort(), [
+        'README.md',
+        'debug.md',
+        'develop.md',
+        'investigate.md',
+        'review.md',
+        'verify.md',
       ]);
       assert.equal((await readdir(join(targetDirectory, 'references', 'guidance'))).length, 15);
       assert.equal(

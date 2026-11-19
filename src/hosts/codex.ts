@@ -1,7 +1,7 @@
 import { execFile } from 'node:child_process';
 import { mkdir, readFile, realpath, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
-import { dirname, isAbsolute, join, resolve, sep } from 'node:path';
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
 
@@ -338,7 +338,6 @@ export async function readCodexPackageVersion(packageDirectory: string): Promise
 }
 
 const GUIDANCE_DIRECTORY = join('references', 'guidance');
-const GUIDANCE_INDEX = join(GUIDANCE_DIRECTORY, 'README.md');
 const PLUGIN_MANIFEST = 'plugin.json';
 const MARKETPLACE_METADATA = join('.agents', 'plugins');
 
@@ -346,11 +345,24 @@ function resolveResourcePath(resource: Resource): string {
   if (resource.kind === 'skill') {
     return join('skills', resource.entry, 'SKILL.md');
   }
+  if (resource.kind === 'workflow') {
+    return join('references', 'workflows', basename(resource.source));
+  }
   return join(GUIDANCE_DIRECTORY, `${resource.guidance}.md`);
 }
 
+function codexResourcePaths(resources: readonly Resource[]) {
+  return [
+    { source: 'content/guidance/README.md', destination: join(GUIDANCE_DIRECTORY, 'README.md') },
+    ...resources.map((resource) => ({
+      source: resource.source,
+      destination: resolveResourcePath(resource),
+    })),
+  ];
+}
+
 export function codexPluginFiles(resources: readonly Resource[]): readonly string[] {
-  return [PLUGIN_MANIFEST, GUIDANCE_INDEX, ...resources.map(resolveResourcePath)];
+  return [PLUGIN_MANIFEST, ...codexResourcePaths(resources).map(({ destination }) => destination)];
 }
 
 export function resolveCodexMarketplaceManifest(marketplaceDirectory: string): string {
@@ -444,19 +456,20 @@ export async function generateCodexPlugin(
 ): Promise<string> {
   const pluginDirectory = resolveCodexPluginDirectory(marketplaceDirectory);
   const version = await readCodexPackageVersion(packageDirectory);
-  const index = await readFile(join(packageDirectory, 'content', 'guidance', 'README.md'), 'utf8');
-  const documents = new Map([[join(pluginDirectory, GUIDANCE_INDEX), index]]);
-  for (const resource of resources) {
-    const markdown = await readFile(join(packageDirectory, resource.source), 'utf8');
+  const destinations = new Map(
+    codexResourcePaths(resources).map(({ source, destination }) => [
+      resolve(packageDirectory, source),
+      resolve(pluginDirectory, destination),
+    ]),
+  );
+  const documents = new Map<string, string>();
+  for (const [source, destination] of destinations) {
+    const markdown = await readFile(source, 'utf8');
     documents.set(
-      join(pluginDirectory, resolveResourcePath(resource)),
-      resource.kind === 'skill'
-        ? markdown.replaceAll('](../../guidance/', '](../../references/guidance/')
-        : markdown,
+      destination,
+      rewritePluginReferences(markdown, source, destination, destinations),
     );
   }
-
-  validatePluginReferences(documents);
 
   // 生成入口仅接收待创建的来源目录，已发布目录由安装流程另行处理。
   await mkdir(marketplaceDirectory);
@@ -490,25 +503,44 @@ export async function generateCodexPlugin(
   return version;
 }
 
-function validatePluginReferences(documents: ReadonlyMap<string, string>): void {
-  const outputFiles = new Set(Array.from(documents.keys(), (path) => resolve(path)));
-  for (const [path, markdown] of documents) {
-    const document = pathToFileURL(path);
-    for (const [, bracketed, unbracketed] of markdown.matchAll(/\]\(\s*(?:<([^>]+)>|([^\s)]+))/g)) {
+function rewritePluginReferences(
+  markdown: string,
+  source: string,
+  destination: string,
+  destinations: ReadonlyMap<string, string>,
+): string {
+  const sourceUrl = pathToFileURL(source);
+  return markdown.replace(
+    /(\]\(\s*)(?:<([^>]+)>|([^\s)]+))/g,
+    (match, opening: string, bracketed: string | undefined, unbracketed: string) => {
       const link = bracketed ?? unbracketed;
       if (/^(?:https?:|mailto:|#)/i.test(link)) {
-        continue;
+        return match;
       }
-      if (
-        !link.startsWith('/') &&
-        !/[:\\]/.test(link) &&
-        outputFiles.has(fileURLToPath(new URL(link, document)))
-      ) {
-        continue;
+
+      const localPath = link.split(/[?#]/, 1)[0];
+      const targetSource = sourcePathForReference(localPath, sourceUrl);
+      const target = targetSource === undefined ? undefined : destinations.get(targetSource);
+      if (target === undefined) {
+        throw Object.assign(new Error(`Invalid plugin reference in ${source}: ${link}`), {
+          code: 'INVALID_PLUGIN_REFERENCE',
+        });
       }
-      throw Object.assign(new Error(`Invalid plugin reference in ${path}: ${link}`), {
-        code: 'INVALID_PLUGIN_REFERENCE',
-      });
-    }
+
+      const rewritten =
+        relative(dirname(destination), target).split(sep).join('/') + link.slice(localPath.length);
+      return opening + (bracketed === undefined ? rewritten : `<${rewritten}>`);
+    },
+  );
+}
+
+function sourcePathForReference(path: string, sourceUrl: URL): string | undefined {
+  if (path.startsWith('/') || /[:\\]/.test(path)) {
+    return undefined;
+  }
+  try {
+    return fileURLToPath(new URL(path, sourceUrl));
+  } catch {
+    return undefined;
   }
 }

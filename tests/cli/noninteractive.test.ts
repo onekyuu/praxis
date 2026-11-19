@@ -44,7 +44,7 @@ test('prints the installation summary and installs Codex with explicit non-inter
 
   assert.match(
     stdout,
-    /Installation preview[\s\S]*Skills: debug, develop, review[\s\S]*Installation complete/,
+    /Installation preview[\s\S]*Skills: debug, develop, investigate, review, verify[\s\S]*Installation complete/,
   );
   assert.ok(stdout.includes(fixture.target));
   assert.doesNotMatch(stdout, /Language|Select a client|Apply this installation\?/);
