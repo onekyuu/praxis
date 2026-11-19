@@ -1,7 +1,14 @@
 {
-  "name": "praxis",
+  "name": "@onekyuu/praxis",
   "version": "0.1.0",
   "description": "",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/onekyuu/praxis.git"
+  },
+  "publishConfig": {
+    "registry": "https://npm.pkg.github.com"
+  },
   "files": [
     "dist/**/*.js",
     "content/skills/*/SKILL.md",

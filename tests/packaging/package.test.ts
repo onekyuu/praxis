@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
-import { cp, mkdir, mkdtemp, readdir, rm, symlink, writeFile } from 'node:fs/promises';
+import { cp, mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
@@ -81,6 +81,16 @@ test('builds and includes a Node ESM CLI entry when packing from a clean source 
   );
   assert.ok('node' in manifest.engines);
   assert.equal(manifest.engines.node, '>=24.0.0');
+});
+
+test('packs the scoped package for the private GitHub registry at the repository version', async (t) => {
+  const { archive } = await packFixture(t);
+  const manifest = JSON.parse(await readArchiveFile(archive, 'package/package.json'));
+  const source = JSON.parse(await readFile(join(REPOSITORY, 'package.json'), 'utf8'));
+  assert.equal(manifest.name, '@onekyuu/praxis');
+  assert.equal(manifest.version, source.version);
+  assert.equal(manifest.repository.url, 'https://github.com/onekyuu/praxis.git');
+  assert.equal(manifest.publishConfig.registry, 'https://npm.pkg.github.com');
 });
 
 test('includes three Skills, all guidance topics, and the guidance index', async (t) => {
