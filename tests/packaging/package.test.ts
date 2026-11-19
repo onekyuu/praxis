@@ -89,6 +89,8 @@ test('packs the scoped package for the private GitHub registry at the repository
   const source = JSON.parse(await readFile(join(REPOSITORY, 'package.json'), 'utf8'));
   assert.equal(manifest.name, '@onekyuu/praxis');
   assert.equal(manifest.version, source.version);
+  assert.match(manifest.description, /\S/u, 'Set a description to prevent fallback to README.md');
+  assert.doesNotMatch(manifest.description, /<[^>]+>/u, 'Package description must be plain text');
   assert.equal(manifest.repository.url, 'https://github.com/onekyuu/praxis.git');
   assert.equal(manifest.publishConfig.registry, 'https://npm.pkg.github.com');
 });
