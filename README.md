@@ -17,12 +17,27 @@ praxis 为当前 Coding Agent 模型提供可按任务读取的工程与代码�
 
 ## 安装与使用
 
-使用 Node.js 24 或更高版本、npm，以及已加入 `PATH` 且支持 `codex plugin` 命令的 Codex CLI。将示例路径换成收到的私人 `.tgz` 文件路径。
+使用 Node.js 24 或更高版本、npm，以及已加入 `PATH` 且支持 `codex plugin` 命令的 Codex CLI。旧版曾以无 scope 的 `praxis` 包名安装。首次迁移到 `@onekyuu/praxis` 时，请先运行 `npm uninstall --global praxis` 释放全局命令入口。
+
+从 GitHub Packages 安装时，使用有包读取权限的 GitHub 账号登录一次。在密码提示中输入带 `read:packages` 权限的经典 PAT。
 
 ```sh
-npm install --global /absolute/path/to/praxis-0.1.0.tgz
+npm login --scope=@onekyuu --auth-type=legacy --registry=https://npm.pkg.github.com
+npm install --global @onekyuu/praxis@latest
+```
+
+也可以登录 GitHub，从私有仓库的 [Releases](https://github.com/onekyuu/praxis/releases) 下载 `.tgz` 附件，将示例替换为实际文件路径。
+
+```sh
+npm install --global /absolute/path/to/onekyuu-praxis-0.1.1.tgz
+```
+
+安装 npm 包后，接入 Codex 并确认部署版本。
+
+```sh
 praxis --help
 praxis install
+praxis status
 ```
 
 `npm install` 安装命令及其运行依赖。运行 `praxis install` 并确认摘要后，才会将插件接入 Codex。使用分发包无需作者的源码目录或 pnpm。
@@ -55,11 +70,11 @@ codex plugin list --marketplace praxis-local --json
 
 ### 升级、失败恢复与卸载
 
-升级时用 npm 安装新的 `.tgz`，然后再运行 `praxis install` 应用到 Codex。版本变化或预期文件缺失时，会先生成并验证整套内容，再替换已核实归属的插件目录并刷新 Codex。相同版本已完成接入、文件齐全且宿主确认启用时，重复安装会跳过写入和注册。
+升级时运行 `npm install --global @onekyuu/praxis@latest`，也可以用 npm 安装新版 Release 附件。之后运行 `praxis install` 应用到 Codex，再用 `praxis status` 核对部署版本。版本变化或预期文件缺失时，会先生成并验证整套内容，再替换已核实归属的插件目录并刷新 Codex。相同版本已完成接入、文件齐全且宿主确认启用时，重复安装会跳过写入和注册。
 
 - 生成或引用校验失败时，旧产物会保留。若失败结果给出备份路径，先保留并核对该备份，再恢复旧产物。
 - 文件已发布但宿主注册或刷新失败时，`praxis status` 会显示当前发布待接入。解决提示中的 Codex 环境或策略问题后，重新运行 `praxis install`，复用已发布的完整文件并继续接入。归属冲突需先核对目标目录和 marketplace 来源。
-- `praxis uninstall` 确认后先由 Codex 卸载插件，再清理已核实归属的生成目录。仅注销独占来源，共享来源、其他插件和目录外的文件会保留。生成目录内的手工修改和额外文件会随目录删除。若还需卸载 npm 命令，可随后运行 `npm uninstall --global praxis`。
+- `praxis uninstall` 确认后先由 Codex 卸载插件，再清理已核实归属的生成目录。仅注销独占来源，共享来源、其他插件和目录外的文件会保留。生成目录内的手工修改和额外文件会随目录删除。若还需卸载 npm 命令，可随后运行 `npm uninstall --global @onekyuu/praxis`。
 
 ## 三个任务入口
 
@@ -132,6 +147,24 @@ pnpm test tests/packaging/package.test.js
 ```sh
 npm pack /absolute/path/to/praxis --pack-destination /absolute/path/to/output
 ```
+
+## 手动发版
+
+1. 待发布改动合入 `main` 后，从最新 `main` 创建发版分支。修复用 `npm version patch --no-git-tag-version --force`，增加兼容功能用 `npm version minor --no-git-tag-version --force`。同一版同时包含两类变更时选 `minor`。这里的 `--force` 让 npm 能在项目声明 pnpm `devEngines` 时执行升版。
+2. 在 `CHANGELOG.md` 添加 `## [X.Y.Z] - YYYY-MM-DD`，填写用户可感知的新增、修复或迁移事项。将 `package.json` 和 `CHANGELOG.md` 提交到发版 PR，合并到 `main`。
+3. 获取最新的 `main` 历史，核对发版提交的版本号和 changelog。将下方变量换成实际版本与已合入 `main` 的发版提交 SHA，只推送这次发版的 tag。
+
+   ```sh
+   git fetch origin main
+   release_version=0.1.1
+   release_commit=REPLACE_WITH_MERGED_COMMIT_SHA
+   git tag -a "v$release_version" "$release_commit" -m "Praxis $release_version"
+   git push origin "refs/tags/v$release_version"
+   ```
+
+4. 在 Actions 查看该 tag 的发布运行。成功后，GitHub Packages 提供该 npm 版本，GitHub Releases 提供同一份 `.tgz` 和对应的 changelog 说明。
+
+发布失败时，先看失败步骤，再在同一次 Actions 运行中选择 **Re-run failed jobs**。如果 npm 版本已经发布且归档一致，重试会补齐 Release。若提示同版本内容冲突，先核对两个渠道的已有产物和发版提交。需要更正已发布内容时，使用新的版本号和 tag。等当前版本完成后再推送下一版 tag。
 
 ## 安装预览
 
