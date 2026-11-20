@@ -1,0 +1,48 @@
+{
+  "schema": 1,
+  "batch": "pilot-v0-phase-2-03",
+  "suite": "pilot-v0",
+  "suiteSha256": "1a1b8153554787505bfa108336847eb96b7883471d5887e580b686022eda77a2",
+  "historicalResultsSha256": "0808395c8c338599c272ebe410418fccc3a53cf5f8428bb23878616967a4afe3",
+  "planSha256": "7c8e22c59e32127ad4ffdd46a091570c4d94e64dd1d75cdb29e36ee00e5d7a9a",
+  "orderFile": "order.csv",
+  "orderSha256": "18d74cfcf2adaaa5c10ae6e2323ffe23649ac546f650758e7bf2f4ee85843eac",
+  "runnerAdapterSha256": "e59ae32efbedf5efdf4e62f626105f18954f533cb3bfac5fbf2d13b1ca528e24",
+  "runnerSources": {
+    "run.py": "82fcd663be3085f66f15240a2ddfb9e56e27410bfbd321afa7f7e36dd3cc634d",
+    "evidence.py": "afd48484a93e65aa3c4d7234629b8021f13904e352896e11a1e524c59bcafe2f",
+    "verify_frozen.py": "a5cc3c8c27da6199a4006fe2cc45e33f6000c16cbf0d32bdcbdf70b9b5d0b1c4"
+  },
+  "seed": 20261120,
+  "maxConcurrentCandidates": 3,
+  "repeatsPerCase": 3,
+  "initialAttempts": 9,
+  "codex": {
+    "surface": "CLI",
+    "version": "0.169.1",
+    "platform": "macOS arm64",
+    "model": "gpt-6.1-sol",
+    "effort": "high"
+  },
+  "praxis": {
+    "version": "0.1.1",
+    "archive": "onekyuu-praxis-0.1.1.tgz",
+    "sha256": "8352eb8ca9f005dba180e2943205d0ee438a5e526e0402551d7b03f42e5c5bc9",
+    "sourceCommit": "ceed3b95924ad37a434c4fddffe85ca1c6531e34",
+    "workingTreeOverlays": {
+      "content/workflows/develop.md": "c2829fac6cb4d6fc091eb039d28e2e09e5f949cff59d1c47443cf41ce8f8c10a"
+    }
+  },
+  "limits": {
+    "candidateSeconds": 600,
+    "acceptanceSecondsPerCheck": 300,
+    "neutralInfrastructureRetriesPerAttempt": 1
+  },
+  "resultsDirectory": "experiments/runs/pilot-v0-phase-2-03",
+  "phaseTwoBeforeResultsSha256": "cf8f31cd62bc072846a5aee133658d14f3d75dddb1be9e4986b5e17730ac1179",
+  "scoringSources": {
+    "experiments/scoring.md": "610b330ed4be93d7e4081743882b57e842892c461a137146faa7d8c935fc369f",
+    "experiments/suites/pilot-v0/rubric.md": "1d9e22d89310564b116fc7614a521a4b89aa09abd82e746ba51af7588ab13393"
+  },
+  "phaseTwoBeforeBatch": "pilot-v0-phase-2-02"
+}
