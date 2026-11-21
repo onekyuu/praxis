@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { access, mkdir, readFile, readdir, stat, writeFile } from 'node:fs/promises';
+import { access, mkdir, readFile, readdir, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { test } from 'node:test';
@@ -73,6 +73,25 @@ test('在升级摘要后取消时不更新 npm 或 Codex', async (t) => {
   await assert.rejects(access(fixture.target), { code: 'ENOENT' });
 });
 
+test('确认升级前全局包被同版本替换时保留替换后的安装', async (t) => {
+  const fixture = await setupUpgrade(t, { newVersion: '0.2.0' });
+  const cli = launch(fixture, 'upgrade', 'en_US.UTF-8');
+  await cli.waitFor('❯ English');
+  cli.type('\n');
+  await cli.waitFor('Apply this upgrade?');
+
+  await writeFile(join(fixture.candidate, 'keep.txt'), 'replacement');
+  await rename(fixture.packageDirectory, `${fixture.packageDirectory}.before-confirmation`);
+  await rename(fixture.candidate, fixture.packageDirectory);
+  cli.type('y\n');
+
+  await assert.rejects(cli.execution, { code: 1, stderr: /UPGRADE_PREVIEW_CHANGED/ });
+  assert.deepEqual(await npmWrites(fixture.npmLog), []);
+  assert.equal(await readFile(join(fixture.packageDirectory, 'keep.txt'), 'utf8'), 'replacement');
+  assert.equal(await readFile(fixture.config, 'utf8'), fixture.originalConfig);
+  await assert.rejects(access(fixture.target), { code: 'ENOENT' });
+});
+
 test('cancels at confirmation with exit code 0 and leaves the installation and host untouched', async (t) => {
   const fixture = await setupCli(t);
   const cli = launch(fixture, 'install', 'en_US.UTF-8');
@@ -126,6 +145,27 @@ test('shows the complete installation preview and publishes only after confirmat
     /"status": "attached"/,
   );
   assert.match(await readFile(fixture.config, 'utf8'), /"enabled":true/);
+});
+
+test('blocks interactive installation before confirmation if the package lacks orchestration', async (t) => {
+  const fixture = await setupCli(t);
+  const candidate = await copyCliPackage(fixture.home);
+  await rm(join(candidate.packageDirectory, 'content', 'workflows', 'orchestration.md'));
+  const cli = launch({ ...fixture, ...candidate }, 'install', 'en_US.UTF-8');
+  await cli.waitFor('Language');
+  cli.type('\n');
+  await cli.waitFor('Select a client');
+  cli.type('\n');
+
+  await assert.rejects(cli.execution, (error: Error & { code?: number; stdout?: string }) => {
+    assert.equal(error.code, 1);
+    assert.match(error.stdout ?? '', /PACKAGE_RESOURCE_MISSING[\s\S]*orchestration\.md/);
+    assert.doesNotMatch(error.stdout ?? '', /Apply this installation\?/);
+    return true;
+  });
+  assert.equal(await readFile(fixture.config, 'utf8'), fixture.originalConfig);
+  await assert.rejects(access(fixture.marketplace), { code: 'ENOENT' });
+  assert.doesNotMatch(await readFile(fixture.hostLog, 'utf8'), /^plugin (?:marketplace )?add\b/m);
 });
 
 test('asks for a new preview when an unowned target appears at confirmation', async (t) => {

@@ -280,10 +280,10 @@ test('upgrades a phase-one installation to the complete workflow plugin and refr
   );
 });
 
-test('rebuilds the same version and refreshes Codex when a workflow file is missing', async (t) => {
+test('rebuilds the same version and refreshes Codex when orchestration is missing', async (t) => {
   const { calls, options, previewCandidate, root, targetDirectory, hostVersion } =
     await installFixture(t);
-  const workflow = join(targetDirectory, 'references', 'workflows', 'verify.md');
+  const workflow = join(targetDirectory, 'references', 'workflows', 'orchestration.md');
   const expectedWorkflow = await readFile(workflow, 'utf8');
   const skill = join(targetDirectory, 'skills', 'review', 'SKILL.md');
   const extra = join(targetDirectory, 'extra.md');

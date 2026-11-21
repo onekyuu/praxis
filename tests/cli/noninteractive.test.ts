@@ -60,17 +60,17 @@ test('prints the installation summary and installs Codex with explicit non-inter
   assert.match(await readFile(fixture.config, 'utf8'), /"enabled":true/);
 });
 
-test('reports a missing packaged workflow in the preview even with --yes', async (t) => {
+test('blocks installation when the package lacks orchestration even with --yes', async (t) => {
   const fixture = await setupCli(t);
   const candidate = await copyCliPackage(fixture.home);
-  await rm(join(candidate.packageDirectory, 'content', 'workflows', 'verify.md'));
+  await rm(join(candidate.packageDirectory, 'content', 'workflows', 'orchestration.md'));
 
   await assert.rejects(
     runWithoutTerminal({ ...fixture, ...candidate }, ['install', '--client', 'codex', '--yes']),
     {
       code: 1,
       stdout:
-        /Installation preview[\s\S]*A required package resource is missing\. \(PACKAGE_RESOURCE_MISSING\)[\s\S]*verify\.md/,
+        /Installation preview[\s\S]*A required package resource is missing\. \(PACKAGE_RESOURCE_MISSING\)[\s\S]*orchestration\.md/,
     },
   );
   assert.equal(await readFile(fixture.config, 'utf8'), fixture.originalConfig);
