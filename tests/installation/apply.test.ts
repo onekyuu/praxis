@@ -400,6 +400,7 @@ test('publishes a complete plugin and pending ownership record before host regis
         'debug.md',
         'develop.md',
         'investigate.md',
+        'orchestration.md',
         'review.md',
         'verify.md',
       ]);

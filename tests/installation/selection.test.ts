@@ -134,6 +134,12 @@ test('resolves the complete Codex resource set in stable order', () => {
       },
       {
         kind: 'workflow',
+        id: 'workflow:orchestration',
+        workflow: 'orchestration',
+        source: 'content/workflows/orchestration.md',
+      },
+      {
+        kind: 'workflow',
         id: 'workflow:debug',
         workflow: 'debug',
         source: 'content/workflows/debug.md',

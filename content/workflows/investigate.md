@@ -2,7 +2,7 @@
 
 ## 适用范围
 
-用户想知道行为在哪里实现、调用如何发生或某种现象为何出现，且只要求查证时，使用 [investigate](../skills/investigate/SKILL.md)。显式选择及混合意图按[工作流索引](README.md)处理。
+用户想知道行为在哪里实现、调用如何发生或某种现象为何出现，且只要求查证时，使用 [investigate](../skills/investigate/SKILL.md)。显式选择及混合意图按[工作流索引](README.md)处理。有可分离的只读调查时，按[编排工作流](orchestration.md)判断是否委派。
 
 ## 输入
 

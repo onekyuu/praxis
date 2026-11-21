@@ -7,7 +7,7 @@ description: Use when the user wants findings from reviewing a diff, branch, com
 
 当前会话模型在指定范围内核实问题并交付证据。先读[通用实施要求](../../guidance/implementation.md)。默认只读，只有用户已授权时才修复。
 
-读取[代码审查工作流](../../workflows/review.md)并执行其中的步骤。
+读取[代码审查工作流](../../workflows/review.md)，确认独立审查要求及只读报告或获准修复的步骤。
 
 ## 按需读取规范
 

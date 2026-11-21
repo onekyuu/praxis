@@ -107,6 +107,7 @@ test('includes all five Skills, workflows, guidance, and their indexes', async (
     'workflows/debug.md',
     'workflows/develop.md',
     'workflows/investigate.md',
+    'workflows/orchestration.md',
     'workflows/review.md',
     'workflows/verify.md',
     'guidance/README.md',
