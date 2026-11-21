@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.2.2] - 2026-11-21
+
+### 新增
+
+- 新增 `praxis upgrade`。在确认版本与写入范围后，一次更新 npm 全局 CLI，并用新版包同步已接入的 Codex 插件。仅安装 CLI 时只更新 CLI。
+- 升级结果分别报告 CLI、本地插件和 Codex 的版本。部分失败后可重新运行升级命令，继续尚未完成的步骤。
+
+### 迁移
+
+- 旧版用户首次使用升级命令前，先运行 `npm install --global @onekyuu/praxis@0.2.2`。需要同步已有 Codex 插件时，再运行 `praxis install`。
+
 ## [0.2.1] - 2026-11-21
 
 ### 改进
