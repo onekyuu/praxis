@@ -23,6 +23,7 @@ export interface ApplyInstallOptions {
   readonly homeDirectory: string;
   readonly packageDirectory: string;
   readonly runCodex?: (args: readonly string[]) => Promise<string>;
+  readonly verifyAttachment?: boolean;
 }
 
 export type StatusOptions = Pick<ApplyInstallOptions, 'homeDirectory' | 'runCodex'>;

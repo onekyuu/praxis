@@ -7,6 +7,7 @@ import {
   CODEX_MARKETPLACE_NAME,
   CodexHostError,
   generateCodexPlugin,
+  isCodexPluginAttached,
   isCodexMarketplaceRegistered,
   readCodexPackageVersion,
   resolveCodexPluginDirectory,
@@ -57,8 +58,11 @@ export async function applyInstall(
       ? await readOwnedInstall(home, targetDirectory)
       : undefined;
   if (
-    preview.candidateVersion !== undefined &&
-    preview.installedVersion !== existing?.record.version
+    (preview.candidateVersion !== undefined &&
+      preview.installedVersion !== existing?.record.version) ||
+    (preview.targetIdentity &&
+      (preview.targetIdentity.dev !== existing?.target.dev ||
+        preview.targetIdentity.ino !== existing?.target.ino))
   ) {
     throw new InstallApplyError('INSTALL_PREVIEW_CHANGED', 'Preview installation again.');
   }
@@ -108,6 +112,7 @@ export async function applyInstall(
         await applyCodexHostActions(root, hostActions, options.runCodex, async () => {
           await checkPublicationTarget(home, root, existing);
         });
+        await verifyAttachedVersion(root, version, options);
         if (existing.record.status === 'pending') {
           step = 'record-attachment';
           await checkSameInstall(home, targetDirectory, existing);
@@ -173,6 +178,7 @@ export async function applyInstall(
     await applyCodexHostActions(root, hostActions, options.runCodex, async () => {
       await checkPublicationTarget(home, root, current);
     });
+    await verifyAttachedVersion(root, version, options);
     step = 'record-attachment';
     await checkSameInstall(home, targetDirectory, current);
     await markInstallAttached(targetDirectory, record, stagingDirectory);
@@ -195,6 +201,16 @@ export async function applyInstall(
     ) {
       await rm(stagingDirectory, { recursive: true, force: true });
     }
+  }
+}
+
+async function verifyAttachedVersion(root: string, version: string, options: ApplyInstallOptions) {
+  if (options.verifyAttachment && !(await isCodexPluginAttached(root, version, options.runCodex))) {
+    throw new CodexHostError(
+      'INVALID_HOST_RESPONSE',
+      'list-plugins',
+      'Codex did not report the enabled candidate plugin version.',
+    );
   }
 }
 

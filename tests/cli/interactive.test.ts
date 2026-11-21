@@ -5,6 +5,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { test } from 'node:test';
 
 import { copyCliPackage, setupCli, startCli } from './codex-fixture.js';
+import { installedVersion, npmWrites, setupUpgrade } from './upgrade-fixture.js';
 
 const TERMINAL_INPUT =
   'data:text/javascript,Object.defineProperty(process.stdin,"isTTY",{value:true});Object.defineProperty(process.stdout,"isTTY",{value:true})';
@@ -38,6 +39,39 @@ function launch(fixture: Awaited<ReturnType<typeof setupCli>>, command: string, 
   }
   return { execution, waitFor, type };
 }
+
+test('在语言菜单取消升级后保留安装和宿主状态', async (t) => {
+  const fixture = await setupCli(t);
+  const cli = launch(fixture, 'upgrade', 'en_US.UTF-8');
+  await cli.waitFor('❯ English');
+  cli.type('\u001b[B');
+  await cli.waitFor('❯ 取消 / キャンセル / Cancel');
+  cli.type('\n');
+
+  const { stdout, stderr } = await cli.execution;
+  assert.match(stdout, /Upgrade cancelled/);
+  assert.equal(stderr, '');
+  assert.equal(await readFile(fixture.config, 'utf8'), fixture.originalConfig);
+  assert.deepEqual((await readdir(fixture.home)).sort(), ['.codex', 'bin']);
+});
+
+test('在升级摘要后取消时不更新 npm 或 Codex', async (t) => {
+  const fixture = await setupUpgrade(t);
+  const cli = launch(fixture, 'upgrade', 'en_US.UTF-8');
+  await cli.waitFor('❯ English');
+  cli.type('\n');
+  await cli.waitFor('Target version: 0.3.0');
+  await cli.waitFor('Apply this upgrade?');
+  cli.type('n\n');
+
+  const { stdout, stderr } = await cli.execution;
+  assert.match(stdout, /Upgrade cancelled/);
+  assert.equal(stderr, '');
+  assert.equal(await installedVersion(fixture.packageDirectory), '0.2.0');
+  assert.deepEqual(await npmWrites(fixture.npmLog), []);
+  assert.equal(await readFile(fixture.config, 'utf8'), fixture.originalConfig);
+  await assert.rejects(access(fixture.target), { code: 'ENOENT' });
+});
 
 test('cancels at confirmation with exit code 0 and leaves the installation and host untouched', async (t) => {
   const fixture = await setupCli(t);
