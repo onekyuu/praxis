@@ -2,7 +2,7 @@
 
 ## 适用范围
 
-用户只要求检查当前版本、已有补丁或产物是否满足验收条件时，使用 [verify](../skills/verify/SKILL.md)。实施任务附带的检查由主流程处理，见[工作流索引](README.md)。
+用户只要求检查当前版本、已有补丁或产物是否满足验收条件时，使用 [verify](../skills/verify/SKILL.md)。实施任务附带的检查由主流程处理，独立审查由 [review](review.md) 承接。入口选择见[工作流索引](README.md)。
 
 ## 输入
 

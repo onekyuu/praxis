@@ -70,6 +70,7 @@ test('generates a complete Codex plugin with links between skills, workflows, an
     'debug.md',
     'develop.md',
     'investigate.md',
+    'orchestration.md',
     'review.md',
     'verify.md',
   ];
@@ -84,6 +85,7 @@ test('generates a complete Codex plugin with links between skills, workflows, an
     assert.ok(skillLinks.includes(`../../references/workflows/${entry}.md`), entry);
     assert.ok(workflowLinks.includes(`../../skills/${entry}/SKILL.md`), entry);
     assert.ok(workflowLinks.includes('README.md#步骤状态与证据'), entry);
+    assert.equal(workflowLinks.includes('orchestration.md'), entry !== 'verify', entry);
   }
   const workflowIndex = localLinks(await readFile(join(workflowDirectory, 'README.md'), 'utf8'));
   assert.deepEqual(workflowIndex.toSorted(), workflows.slice(1));
@@ -108,7 +110,7 @@ test('generates a complete Codex plugin with links between skills, workflows, an
 });
 
 for (const link of ['missing.md', '../../../outside.md']) {
-  test(`rejects a workflow reference to ${link} before writing the plugin`, async (t) => {
+  test(`rejects an orchestration reference to ${link} before writing the plugin`, async (t) => {
     const { directory, marketplaceDirectory, resources } = await fixture(t);
     const packageFixture = join(directory, 'package');
     await mkdir(packageFixture);
@@ -118,7 +120,7 @@ for (const link of ['missing.md', '../../../outside.md']) {
     await writeFile(join(packageFixture, 'package.json'), JSON.stringify({ version: '2.0.0' }));
     await writeFile(join(directory, 'outside.md'), '# Outside the package\n');
     await writeFile(
-      join(packageFixture, 'content', 'workflows', 'develop.md'),
+      join(packageFixture, 'content', 'workflows', 'orchestration.md'),
       `# Workflow\n\n[Broken reference](${link})\n`,
     );
 

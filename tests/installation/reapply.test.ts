@@ -200,6 +200,7 @@ async function assertCompleteResources(targetDirectory: string, packageDirectory
     'debug.md',
     'develop.md',
     'investigate.md',
+    'orchestration.md',
     'review.md',
     'verify.md',
   ]);
