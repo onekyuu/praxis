@@ -55,6 +55,21 @@ for (const failure of ['E401', 'ENOTFOUND', 'install'] as const) {
   });
 }
 
+for (const latest of [[], ['0.2.1', '0.3.0'], 'invalid', '0.3.0-rc.1'] as const) {
+  test(`npm latest 返回 ${JSON.stringify(latest)} 时停止升级且不写入`, async (t) => {
+    const fixture = await setupUpgrade(t, { latest });
+    await assert.rejects(runCommand(fixture), {
+      code: 1,
+      stderr: /Registry query failed\. \(INVALID_VERSION\)/,
+    });
+    assert.equal(await installedVersion(fixture.packageDirectory), '0.2.0');
+    assert.deepEqual(await npmWrites(fixture.npmLog), []);
+    assert.equal(await readFile(fixture.config, 'utf8'), fixture.originalConfig);
+    await assert.rejects(access(fixture.marketplace), { code: 'ENOENT' });
+    assert.doesNotMatch(await readFile(fixture.hostLog, 'utf8'), /^plugin (?:marketplace )?add\b/m);
+  });
+}
+
 test('npm 成功退出但回读版本不符时报告实际版本和更新失败', async (t) => {
   const fixture = await setupUpgrade(t, { newVersion: '0.4.0' });
   await assert.rejects(runCommand(fixture), {

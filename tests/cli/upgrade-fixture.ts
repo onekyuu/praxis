@@ -7,7 +7,7 @@ import { copyCliPackage, setupCli, startCli } from './codex-fixture.js';
 export async function setupUpgrade(
   t: TestContext,
   options: {
-    latest?: string | [string];
+    latest?: string | readonly string[];
     oldVersion?: string;
     newVersion?: string;
     failure?: 'E401' | 'ENOTFOUND' | 'install';
@@ -35,9 +35,11 @@ export async function setupUpgrade(
   const entrySource = await readFile(newEntry, 'utf8');
   await writeFile(
     newEntry,
+    // Keep the emitted lines aligned with the source map when the CLI is copied for coverage.
     entrySource.replace(
-      '\n',
-      `\nimport { appendFileSync } from 'node:fs';\nappendFileSync(${JSON.stringify(newEntryLog)}, 'started\\n');\n`,
+      /^#![^\n]*\n[^\n]*/,
+      (header) =>
+        `${header} import { appendFileSync } from 'node:fs'; appendFileSync(${JSON.stringify(newEntryLog)}, 'started\\n');`,
     ),
   );
   await mkdir(join(prefix, 'bin'));

@@ -335,9 +335,9 @@ test('reports no installation when both the local target and marketplace are abs
   assert.deepEqual(await readdir(homeDirectory), ['.codex']);
 });
 
-test('reports a missing current-version workflow as a repair even when Codex is enabled', async (t) => {
+test('reports missing current-version orchestration as a repair even when Codex is enabled', async (t) => {
   const { homeDirectory, targetDirectory, marketplaces, plugin } = await installFixture(t);
-  const missing = join(targetDirectory, 'references', 'workflows', 'debug.md');
+  const missing = join(targetDirectory, 'references', 'workflows', 'orchestration.md');
   await rm(missing);
 
   const result = await getInstallStatus({
