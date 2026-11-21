@@ -44,16 +44,17 @@ praxis status
 
 ### 命令与语言
 
-| 用途         | 交互或只读命令     | 非交互示例                                      |
-| ------------ | ------------------ | ----------------------------------------------- |
-| 安装插件     | `praxis install`   | `praxis install --client codex --yes --lang ja` |
-| 查看安装状态 | `praxis status`    | `praxis status --lang en`                       |
-| 卸载插件     | `praxis uninstall` | `praxis uninstall --yes --lang zh`              |
-| 查看用法     | `praxis --help`    | `praxis --help --lang zh`                       |
+| 用途            | 交互或只读命令     | 非交互示例                                      |
+| --------------- | ------------------ | ----------------------------------------------- |
+| 安装插件        | `praxis install`   | `praxis install --client codex --yes --lang ja` |
+| 查看安装状态    | `praxis status`    | `praxis status --lang en`                       |
+| 卸载插件        | `praxis uninstall` | `praxis uninstall --yes --lang zh`              |
+| 升级 CLI 和插件 | `praxis upgrade`   | `praxis upgrade --yes --lang en`                |
+| 查看用法        | `praxis --help`    | `praxis --help --lang zh`                       |
 
-交互式安装和卸载先提供「中文」「日本語」「English」，按系统语言默认高亮，无法匹配时高亮英语。改选后，本次提示、摘要、结果和错误都使用所选语言。语言菜单和操作确认处均可取消，退出码为 `0`。按 Ctrl-C 中断返回 `130`。
+交互式安装、升级和卸载先提供「中文」「日本語」「English」，按系统语言默认高亮，无法匹配时高亮英语。改选后，本次提示、摘要、结果和错误都使用所选语言。语言菜单和操作确认处均可取消，退出码为 `0`。按 Ctrl-C 中断返回 `130`。
 
-非交互安装需要 `--client codex --yes`，卸载需要 `--yes`。两者都会展示摘要和归属检查结果。`--lang zh|ja|en` 优先于系统语言，省略时按系统语言选择，无法匹配时回退到英语。缺少必要参数或传入无效值会在写入前返回非零。若 `--lang` 缺值或无效，错误使用系统默认语言。
+非交互安装需要 `--client codex --yes`，升级和卸载需要 `--yes`。这三个命令都会展示摘要和归属检查结果。`--lang zh|ja|en` 优先于系统语言，省略时按系统语言选择，无法匹配时回退到英语。缺少必要参数或传入无效值会在写入前返回非零。若 `--lang` 缺值或无效，错误使用系统默认语言。
 
 ### Codex App、CLI 与重载
 
@@ -70,12 +71,13 @@ codex plugin list --marketplace praxis-local --json
 
 ### 升级、失败恢复与卸载
 
-- **从第一阶段升级。** 运行 `npm install --global @onekyuu/praxis@latest`，也可以用 npm 安装新版 Release 附件。`praxis status` 会显示新旧版本并提示升级。运行 `praxis install`，确认版本、资源和清除提示。Praxis 会复用已核实的安装归属，先生成并验证整套插件，再替换该目录并刷新 Codex。
-- **修复同版本缺件。** `praxis status` 显示候选和本地版本相同、文件缺失时，运行 `praxis install`，确认「修复缺失文件」。修复会替换整套生成内容，目录内的手工修改和额外文件也会清除。同版本文件齐全且宿主已接入时，重复安装无需写入或注册。
-- **仅重试宿主接入。** 发布成功后，Codex 仍可能因环境或策略拒绝注册或刷新。失败结果会报告保留的文件和可核实的宿主状态。`praxis status` 可看到本地文件待接入，以及 Codex 仍报告的旧版本。解决阻塞后运行 `praxis install`，确认「仅重试 Codex 接入」，复用已发布的完整文件。接入成功后再用 `praxis status` 核对版本。
+- **一键升级。** npm 全局安装的用户可运行 `praxis upgrade`。命令从已配置的 npm registry 读取稳定的 `latest`，展示当前与目标版本、全局前缀以及 Codex 插件的拟执行动作。确认后先更新并核实 CLI，再用新版包同步归属明确的现有插件。只有 CLI 时只更新 CLI，无需 Codex 可用。目标比当前 CLI 或插件更旧时跳过降级。
+- **首次迁移。** 旧版没有 `upgrade` 命令时，先运行 `npm install --global @onekyuu/praxis@latest` 安装包含该命令的版本。需要同步已有 Codex 插件时运行 `praxis install`，核对版本、资源和清除提示。后续可用 `praxis upgrade` 完成这两步。
+- **使用 Release 归档。** 从 [GitHub Releases](https://github.com/onekyuu/praxis/releases) 下载所需版本的 `.tgz` 后，按上方示例用 npm 安装本地文件。离线安装需在本地缓存运行依赖。按需运行 `praxis install` 同步 Codex，再用 `praxis status` 核对版本。
+- **重试升级。** 先根据输出处理 registry 认证、npm 或 Codex 失败。CLI 已达到目标版本时，再次运行 `praxis upgrade` 会跳过 npm 重装。插件文件仍旧或同版本缺件时，经确认替换整套生成内容。新版文件已发布但仍待接入时，只重试宿主步骤。插件文件齐全且 Codex 已确认目标版本时，重复执行无需写入或注册。手动安装 Release 归档的用户可用 `praxis install` 执行相同的插件维护操作。
 - **安全卸载。** 运行 `praxis uninstall` 并确认清除范围。Praxis 先通过 Codex 卸载，再清理已核实归属的插件目录及其中的工作流、手工修改和额外文件。仅注销独占来源，共享来源、其他插件、业务仓库和目录外文件会保留。需要移除 npm 命令时，可随后运行 `npm uninstall --global @onekyuu/praxis`。
 
-如果确认后版本、来源或归属发生变化，或操作范围扩大，请重新运行 `praxis install` 查看摘要。有归属冲突时，先核对目标目录和 marketplace 来源。生成失败会保留旧产物。发布失败时按报告核对仍在原位的旧产物或保留的备份路径，再重试或恢复。
+如果确认后版本、来源或归属发生变化，或操作范围扩大，重新运行原命令查看摘要。有归属冲突时，先核对目标目录和 marketplace 来源。生成失败会保留旧产物。发布失败时按报告核对仍在原位的旧产物或保留的备份路径，再重试或恢复。
 
 ## 单模型任务入口
 

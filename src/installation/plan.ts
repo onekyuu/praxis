@@ -57,6 +57,7 @@ export interface InstallPreview {
   readonly removesMarketplace?: boolean;
   readonly candidateVersion?: string;
   readonly installedVersion?: string;
+  readonly targetIdentity?: { readonly dev: number; readonly ino: number };
   readonly maintenance?: InstallMaintenance;
   readonly dependencyDetail?: string;
 }
@@ -149,6 +150,7 @@ export function planInstallHostActions(
 export async function previewLocalInstall(
   selection: Selection,
   options: ApplyInstallOptions,
+  projectedVersion?: string,
 ): Promise<Result<InstallPreview>> {
   const resolved = selectResources(selection);
   if (!resolved.ok) {
@@ -181,8 +183,11 @@ export async function previewLocalInstall(
     } else {
       await checkNewMarketplace(home, root);
     }
-    candidateVersion = await readCodexPackageVersion(options.packageDirectory);
-    await validateCodexPackageResources(resolved.value.resources, options.packageDirectory);
+    candidateVersion =
+      projectedVersion ?? (await readCodexPackageVersion(options.packageDirectory));
+    if (projectedVersion === undefined) {
+      await validateCodexPackageResources(resolved.value.resources, options.packageDirectory);
+    }
     const registered = await isCodexMarketplaceRegistered(root, options.runCodex);
     if (!existing && registered) {
       throw new InstallApplyError(
@@ -213,6 +218,7 @@ export async function previewLocalInstall(
       ...base,
       candidateVersion,
       installedVersion,
+      targetIdentity: existing && { dev: existing.target.dev, ino: existing.target.ino },
       maintenance,
       deployment: retainsFiles ? 'none' : base.deployment,
       hostActions: maintenance === 'unchanged' ? [] : base.hostActions,

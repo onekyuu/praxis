@@ -41,6 +41,11 @@ const state = JSON.parse(fs.readFileSync(config, 'utf8'));
 if (args.join(' ') === 'plugin marketplace add --help') {
   console.log('Usage: codex plugin marketplace add [OPTIONS] <SOURCE>\\n      --json');
 } else if (args.join(' ') === 'plugin add --help') {
+  if (state.removeResource && fs.existsSync(state.removeAfter)) {
+    fs.rmSync(state.removeResource);
+    delete state.removeResource;
+    fs.writeFileSync(config, JSON.stringify(state) + '\\n');
+  }
   console.log('Usage: codex plugin add [OPTIONS] <PLUGIN[@MARKETPLACE]>');
 } else if (args[1] === 'marketplace' && args[2] === 'list') {
   if (state.invalidMarketplaceList) {
@@ -56,7 +61,7 @@ if (args.join(' ') === 'plugin marketplace add --help') {
     const target = path.join(state.root, 'plugins', 'praxis');
     const { version } = JSON.parse(fs.readFileSync(path.join(target, 'plugin.json'), 'utf8'));
     installed.push({
-      pluginId: 'praxis@praxis-local', installed: true, enabled: true, version,
+      pluginId: 'praxis@praxis-local', installed: true, enabled: true, version: state.hostVersion ?? version,
       source: { source: 'local', path: target },
     });
   }
@@ -73,7 +78,15 @@ if (args.join(' ') === 'plugin marketplace add --help') {
   delete state.root;
   fs.writeFileSync(config, JSON.stringify(state) + '\\n');
 } else if (args[1] === 'add' || args[1] === 'remove') {
+  if (args[1] === 'add' && state.rejectPluginAdd) {
+    console.error('Denied by policy');
+    process.exit(1);
+  }
+  if (args[1] === 'add' && state.deferPluginAdd) process.exit(0);
   state.enabled = args[1] === 'add';
+  if (state.enabled) {
+    state.hostVersion = JSON.parse(fs.readFileSync(path.join(state.root, 'plugins', 'praxis', 'plugin.json'), 'utf8')).version;
+  }
   fs.writeFileSync(config, JSON.stringify(state) + '\\n');
 } else {
   throw new Error('Unexpected command ' + args.join(' '));

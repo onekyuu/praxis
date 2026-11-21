@@ -2,9 +2,10 @@ import { findPackageJSON } from 'node:module';
 import { homedir } from 'node:os';
 import { basename, dirname } from 'node:path';
 
-import { confirm, select } from '@inquirer/prompts';
+import { select } from '@inquirer/prompts';
 
 import { CLI_MESSAGES, type CliMessages, type Language } from './cli-messages.js';
+import { confirmOperation, selectLanguage } from './cli-prompts.js';
 import type { ClientId } from './contracts.js';
 import {
   applyInstall,
@@ -28,18 +29,7 @@ export async function runInstallation(
   initialLanguage: Language,
 ): Promise<void> {
   const language =
-    command.confirmation === 'prompt'
-      ? await select<Language | 'cancel'>({
-          message: '语言 / 言語 / Language',
-          choices: [
-            { name: '中文', value: 'zh' },
-            { name: '日本語', value: 'ja' },
-            { name: 'English', value: 'en' },
-            { name: '取消 / キャンセル / Cancel', value: 'cancel' },
-          ],
-          default: initialLanguage,
-        })
-      : initialLanguage;
+    command.confirmation === 'prompt' ? await selectLanguage(initialLanguage) : initialLanguage;
   if (language === 'cancel') {
     const messages = CLI_MESSAGES[initialLanguage];
     console.log(
@@ -126,13 +116,10 @@ async function applyCommand(command: InstallationCommand, messages: CliMessages)
   }
   if (
     command.confirmation === 'prompt' &&
-    !(await confirm({
-      message: installing ? messages.installConfirm : messages.uninstallConfirm,
-      default: false,
-      theme: {
-        keywords: { yes: messages.yes, no: messages.no, error: () => messages.confirmAnswer },
-      },
-    }))
+    !(await confirmOperation(
+      installing ? messages.installConfirm : messages.uninstallConfirm,
+      messages,
+    ))
   ) {
     console.log(installing ? messages.installCancelled : messages.uninstallCancelled);
     return;
@@ -174,7 +161,11 @@ async function previewForInstall(
   return previewLocalInstall({ client: selectedClient }, options);
 }
 
-function printPreview(preview: InstallPreview, messages: CliMessages, installing: boolean): void {
+export function printPreview(
+  preview: InstallPreview,
+  messages: CliMessages,
+  installing: boolean,
+): void {
   const guidance = preview.resources.flatMap((resource) =>
     resource.kind === 'guidance' ? [resource.guidance] : [],
   );
@@ -228,7 +219,7 @@ function formatIssue(code: string, messages: CliMessages): string {
   return Object.hasOwn(issues, code) ? `${issues[code]} (${code})` : code;
 }
 
-function formatFailure(error: unknown, messages: CliMessages): string[] {
+export function formatFailure(error: unknown, messages: CliMessages): string[] {
   if (error instanceof InstallationFailure) {
     const { deployment, targetDirectory, backupDirectory } = error.remaining;
     const lines = [

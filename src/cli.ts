@@ -2,12 +2,14 @@ import { parseArgs } from 'node:util';
 
 import { runInstallation, runStatus } from './cli-installation.js';
 import { CLI_MESSAGES, defaultLanguage, type CliMessages, type Language } from './cli-messages.js';
+import { runUpgrade } from './cli-upgrade.js';
 import type { ClientId } from './contracts.js';
 
 type Command = (
   | { readonly name: 'install'; readonly client?: ClientId; readonly yes: boolean }
   | { readonly name: 'status' }
   | { readonly name: 'uninstall'; readonly yes: boolean }
+  | { readonly name: 'upgrade'; readonly yes: boolean }
 ) & { readonly lang?: Language };
 
 type ExecuteCommand = (command: Command) => Promise<void>;
@@ -42,11 +44,13 @@ function printUsage(messages: CliMessages): void {
       '  install [--client codex] [--yes] [--lang zh|ja|en]',
       '  status [--lang zh|ja|en]',
       '  uninstall [--yes] [--lang zh|ja|en]',
+      '  upgrade [--yes] [--lang zh|ja|en]',
       '',
       `  -h, --help  ${messages.help.showUsage}`,
       '',
       messages.input.installRequires,
       messages.input.uninstallRequires,
+      messages.input.upgradeRequires,
     ].join('\n'),
   );
 }
@@ -117,7 +121,7 @@ function parseCommand(args: readonly string[]): Command | { name: 'help'; lang: 
   ) {
     return { name: 'help', lang: lang ?? systemLanguage };
   }
-  if (name !== 'install' && name !== 'status' && name !== 'uninstall') {
+  if (name !== 'install' && name !== 'status' && name !== 'uninstall' && name !== 'upgrade') {
     throw new Error(name === undefined ? input.missingCommand : input.unknownCommand(name));
   }
   const yes = values.yes === true;
@@ -136,6 +140,7 @@ function parseCommand(args: readonly string[]): Command | { name: 'help'; lang: 
     case 'status':
       return { name, lang };
     case 'uninstall':
+    case 'upgrade':
       return { name, yes, lang };
   }
 }
@@ -157,7 +162,15 @@ async function executeCommand(command: Command): Promise<void> {
     await runStatus(language);
     return;
   }
-  if (!command.yes && process.stdin.isTTY && process.stdout.isTTY) {
+  const prompted = !command.yes && process.stdin.isTTY && process.stdout.isTTY;
+  if (command.name === 'upgrade') {
+    if (!command.yes && !prompted) {
+      throw new Error(input.upgradeRequires);
+    }
+    await runUpgrade(prompted === true, language);
+    return;
+  }
+  if (prompted) {
     await runInstallation({ ...command, confirmation: 'prompt' }, language);
     return;
   }

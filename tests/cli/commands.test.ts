@@ -48,6 +48,14 @@ test('prints formal CLI usage and exits without entering the template prompts', 
   assert.deepEqual(await readdir(directory), []);
 });
 
+test('帮助列出升级选项和非交互确认要求', async (t) => {
+  const { execution } = await runPraxis(t, ['upgrade', '--help']);
+  const { stdout, stderr } = await execution;
+  assert.match(stdout, /upgrade \[--yes\] \[--lang zh\|ja\|en\]/);
+  assert.match(stdout, /Non-interactive upgrade requires --yes/);
+  assert.equal(stderr, '');
+});
+
 const PRINT_COMMAND = `
   const { runCli } = await import(process.argv[1]);
   process.exitCode = await runCli(process.argv.slice(2), async (command) => {
@@ -66,6 +74,10 @@ for (const { args, expected } of [
     expected: { name: 'uninstall', yes: true, lang: 'zh' },
   },
   { args: ['uninstall'], expected: { name: 'uninstall', yes: false } },
+  {
+    args: ['upgrade', '--yes', '--lang=ja'],
+    expected: { name: 'upgrade', yes: true, lang: 'ja' },
+  },
 ]) {
   test(`dispatches ${args.join(' ')} with its parsed arguments`, async (t) => {
     const { execution } = await runNode(t, [
@@ -113,7 +125,10 @@ test('rejects an unsupported language even when help is requested', async (t) =>
 });
 
 for (const { args, error } of [
-  { args: ['upgrade'], error: /Unknown command: upgrade/ },
+  { args: ['upgrade'], error: /Non-interactive upgrade requires --yes/ },
+  { args: ['upgrade', '--lang', 'zh'], error: /非交互升级需要 --yes/ },
+  { args: ['upgrade', '--lang', 'ja'], error: /非対話.*--yes/ },
+  { args: ['upgrade', '--client', 'codex'], error: /--client.*upgrade/ },
   { args: ['install', '--force'], error: /Unknown option.*--force/ },
   { args: ['install', '--client'], error: /--client.*argument/ },
   { args: ['install', '--client', 'claude-code'], error: /Unsupported client: claude-code/ },
