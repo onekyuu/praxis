@@ -196,6 +196,7 @@ export function printPreview(
       `${preflight.candidateVersion}: ${preview.candidateVersion ?? notChecked}`,
       `${preflight.operation}: ${preflight.maintenance[preview.maintenance ?? 'blocked']}`,
       `${preflight.dependencies}: ${preflight.requiredDependencies}`,
+      preflight.orchestrationAvailability,
     );
   }
   lines.push(

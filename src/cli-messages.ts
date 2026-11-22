@@ -92,6 +92,7 @@ const ENGLISH = {
     operation: 'Planned operation',
     dependencies: 'Required dependencies',
     requiredDependencies: 'Codex CLI and bundled package resources',
+    orchestrationAvailability: 'Orchestration availability depends on the current Codex session.',
     maintenance: {
       'initial-install': 'First installation',
       'replace-version': 'Replace version',
@@ -256,6 +257,7 @@ const CHINESE: CliMessages = {
     operation: '计划动作',
     dependencies: '必要依赖',
     requiredDependencies: 'Codex CLI 和包内必需资源',
+    orchestrationAvailability: '编排能力取决于当前 Codex 会话。',
     maintenance: {
       'initial-install': '首次安装',
       'replace-version': '替换版本',
@@ -419,6 +421,8 @@ const JAPANESE: CliMessages = {
     operation: '計画した操作',
     dependencies: '必要な依存関係',
     requiredDependencies: 'Codex CLI とパッケージの同梱リソース',
+    orchestrationAvailability:
+      'オーケストレーションの利用可否は現在の Codex セッションによって異なります。',
     maintenance: {
       'initial-install': '初回インストール',
       'replace-version': 'バージョンの置換',
