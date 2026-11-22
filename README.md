@@ -58,7 +58,7 @@ praxis status
 
 ### Codex App、CLI 与重载
 
-使用同一 Codex 用户配置的桌面 App 和 CLI 共用一次接入。Praxis 在 `~/.local/share/praxis/codex/marketplace/` 生成本地来源 `praxis-local`，其清单位于 `.agents/plugins/marketplace.json`。当前源码生成的插件 `praxis@praxis-local` 位于该来源的 `plugins/praxis/`，其中有 `plugin.json`、五个 `skills/*/SKILL.md`、`references/guidance/`、`references/workflows/` 和 `.praxis-install.json` 归属记录。
+使用同一 Codex 用户配置的桌面 App 和 CLI 共用一次接入。Praxis 在 `~/.local/share/praxis/codex/marketplace/` 生成本地来源 `praxis-local`，其清单位于 `.agents/plugins/marketplace.json`。当前源码生成的插件 `praxis@praxis-local` 位于该来源的 `plugins/praxis/`，其中有 `plugin.json`、五个 `skills/*/SKILL.md`、`references/guidance/`、`references/workflows/` 和 `.praxis-install.json` 归属记录。共享编排工作流随插件部署到 `references/workflows/orchestration.md`。
 
 安装或升级后，Codex App 可退出并重新打开，再新建会话。Codex CLI 可结束旧会话，再运行 `codex` 启动新会话。插件缓存由 Codex 管理，更新时由 Praxis 调用宿主刷新。需要确认启用状态时，可运行以下命令。
 
@@ -73,6 +73,7 @@ codex plugin list --marketplace praxis-local --json
 
 - **一键升级。** npm 全局安装的用户可运行 `praxis upgrade`。命令从已配置的 npm registry 读取稳定的 `latest`，展示当前与目标版本、全局前缀以及 Codex 插件的拟执行动作。确认后先更新并核实 CLI，再用新版包同步归属明确的现有插件。只有 CLI 时只更新 CLI，无需 Codex 可用。目标比当前 CLI 或插件更旧时跳过降级。
 - **首次迁移。** 旧版没有 `upgrade` 命令时，先运行 `npm install --global @onekyuu/praxis@latest` 安装包含该命令的版本。需要同步已有 Codex 插件时运行 `praxis install`，核对版本、资源和清除提示。后续可用 `praxis upgrade` 完成这两步。
+- **升级工作流。** 用包含编排工作流的包升级第二阶段插件时，Praxis 会替换整套插件并刷新 Codex。若当前版本缺少 `orchestration.md`，`praxis status` 会提示修复文件。运行 `praxis install` 并确认，即可重新生成整套插件。
 - **使用 Release 归档。** 从 [GitHub Releases](https://github.com/onekyuu/praxis/releases) 下载所需版本的 `.tgz` 后，按上方示例用 npm 安装本地文件。离线安装需在本地缓存运行依赖。按需运行 `praxis install` 同步 Codex，再用 `praxis status` 核对版本。
 - **重试升级。** 先根据输出处理 registry 认证、npm 或 Codex 失败。CLI 已达到目标版本时，再次运行 `praxis upgrade` 会跳过 npm 重装。插件文件仍旧或同版本缺件时，经确认替换整套生成内容。新版文件已发布但仍待接入时，只重试宿主步骤。插件文件齐全且 Codex 已确认目标版本时，重复执行无需写入或注册。手动安装 Release 归档的用户可用 `praxis install` 执行相同的插件维护操作。
 - **安全卸载。** 运行 `praxis uninstall` 并确认清除范围。Praxis 先通过 Codex 卸载，再清理已核实归属的插件目录及其中的工作流、手工修改和额外文件。仅注销独占来源，共享来源、其他插件、业务仓库和目录外文件会保留。需要移除 npm 命令时，可随后运行 `npm uninstall --global @onekyuu/praxis`。
@@ -208,6 +209,8 @@ npm pack /absolute/path/to/praxis --pack-destination /absolute/path/to/output
 | `clearsLocalFiles`                     | 替换或移除专用插件目录会清除其中的手工修改和额外文件     |
 
 预检只读检查包内必需资源及引用、目标归属、marketplace 来源和本次所需的 Codex CLI 命令。宿主仍可在实际执行时按策略拒绝操作。预览及取消均保留已有插件文件、安装记录和宿主配置。请将需要保留的个性化配置放在生成目录之外。
+
+编排能力取决于当前 Codex 会话。会话没有子 Agent 工具时，仍可安装和维护插件。需要确认独立审查等编排能力时，请在新会话中实际运行相应工作流。
 
 如果同版本文件齐全且 Codex 已确认接入，摘要中的维护信息如下。
 

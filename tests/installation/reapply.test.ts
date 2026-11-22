@@ -27,7 +27,7 @@ const PACKAGE_DIRECTORY = fileURLToPath(new URL('../../../', import.meta.url));
 const LIST_MARKETPLACES = ['plugin', 'marketplace', 'list', '--json'];
 const LIST_PLUGINS = ['plugin', 'list', '--marketplace', 'praxis-local', '--json'];
 
-async function installFixture(t: TestContext, legacyVersion?: string) {
+async function installFixture(t: TestContext, legacyVersion?: '0.1.0' | '0.1.1') {
   const temporaryDirectory = await mkdtemp(join(tmpdir(), 'praxis-reapply-'));
   t.after(() => rm(temporaryDirectory, { recursive: true, force: true }));
   const homeDirectory = await realpath(temporaryDirectory);
@@ -105,10 +105,25 @@ async function installFixture(t: TestContext, legacyVersion?: string) {
         plugins: [{ name: 'praxis', source: { source: 'local', path: './plugins/praxis' } }],
       }),
     );
-    for (const entry of ['debug', 'develop', 'review']) {
+    const legacyWorkflows = legacyVersion === '0.1.1';
+    const entries = legacyWorkflows
+      ? ['debug', 'develop', 'investigate', 'review', 'verify']
+      : ['debug', 'develop', 'review'];
+    if (legacyWorkflows) {
+      const workflows = join(targetDirectory, 'references', 'workflows');
+      await mkdir(workflows, { recursive: true });
+      const index = entries.map((entry) => `- [${entry}](${entry}.md)`).join('\n');
+      await writeFile(join(workflows, 'README.md'), `# Workflows\n\n${index}\n`);
+      for (const entry of entries) {
+        await writeFile(join(workflows, `${entry}.md`), `# Legacy ${entry} workflow\n`);
+      }
+    }
+    for (const entry of entries) {
       const skill = join(targetDirectory, 'skills', entry, 'SKILL.md');
       await mkdir(dirname(skill), { recursive: true });
-      await writeFile(skill, `# ${entry}\n\n[Guidance](../../references/guidance/README.md)\n`);
+      const references = ['[Guidance](../../references/guidance/README.md)'];
+      if (legacyWorkflows) references.push(`[Workflow](../../references/workflows/${entry}.md)`);
+      await writeFile(skill, `# ${entry}\n\n${references.join('\n')}\n`);
     }
     await cp(
       join(PACKAGE_DIRECTORY, 'content', 'guidance'),
@@ -158,6 +173,7 @@ test('leaves an attached and complete same-version installation untouched', asyn
     skill,
     extra,
     join(targetDirectory, 'references', 'workflows', 'develop.md'),
+    join(targetDirectory, 'references', 'workflows', 'orchestration.md'),
   ];
   const timestamp = new Date('2020-01-01T00:00:00Z');
   for (const path of trackedPaths) {
@@ -217,12 +233,20 @@ async function assertCompleteResources(targetDirectory: string, packageDirectory
   }
 }
 
-test('upgrades a phase-one installation to the complete workflow plugin and refreshes Codex', async (t) => {
-  const oldVersion = '0.1.0';
+async function assertLegacyUpgrade(t: TestContext, oldVersion: '0.1.0' | '0.1.1') {
   const { calls, options, previewCandidate, root, targetDirectory, hostVersion } =
     await installFixture(t, oldVersion);
   assert.equal(hostVersion(), oldVersion);
-  await assert.rejects(stat(join(targetDirectory, 'references', 'workflows')), { code: 'ENOENT' });
+  const workflows = join(targetDirectory, 'references', 'workflows');
+  if (oldVersion === '0.1.0') {
+    await assert.rejects(stat(workflows), { code: 'ENOENT' });
+  } else {
+    assert.equal(
+      await readFile(join(workflows, 'review.md'), 'utf8'),
+      '# Legacy review workflow\n',
+    );
+  }
+  await assert.rejects(stat(join(workflows, 'orchestration.md')), { code: 'ENOENT' });
   const upgradedPackage = await mkdtemp(join(options.homeDirectory, 'upgrade-'));
   await cp(join(PACKAGE_DIRECTORY, 'content'), join(upgradedPackage, 'content'), {
     recursive: true,
@@ -257,6 +281,11 @@ test('upgrades a phase-one installation to the complete workflow plugin and refr
   await applyInstall(confirmed, upgraded);
 
   await assertCompleteResources(targetDirectory, upgradedPackage);
+  assert.match(await readFile(join(workflows, 'review.md'), 'utf8'), /\]\(orchestration\.md\)/);
+  assert.equal(
+    await readFile(join(workflows, 'orchestration.md'), 'utf8'),
+    await readFile(join(upgradedPackage, 'content', 'workflows', 'orchestration.md'), 'utf8'),
+  );
   assert.equal(hostVersion(), version);
   assert.deepEqual(
     JSON.parse(await readFile(join(targetDirectory, '.praxis-install.json'), 'utf8')),
@@ -278,7 +307,13 @@ test('upgrades a phase-one installation to the complete workflow plugin and refr
     calls.filter((args) => args[1] !== 'marketplace' || args[2] !== 'list'),
     [['plugin', 'add', 'praxis@praxis-local']],
   );
-});
+}
+
+test('upgrades a phase-one installation to the complete workflow plugin and refreshes Codex', (t) =>
+  assertLegacyUpgrade(t, '0.1.0'));
+
+test('upgrades a phase-two workflow plugin as a whole and adds orchestration', (t) =>
+  assertLegacyUpgrade(t, '0.1.1'));
 
 test('rebuilds the same version and refreshes Codex when orchestration is missing', async (t) => {
   const { calls, options, previewCandidate, root, targetDirectory, hostVersion } =

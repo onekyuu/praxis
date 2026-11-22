@@ -76,7 +76,7 @@ for (const problem of ['PACKAGE_RESOURCE_MISSING', 'INVALID_PLUGIN_REFERENCE']) 
   test(`blocks ${problem} in the package preview and preserves the old installation`, async (t) => {
     const setup = await localFixture(t);
     await setup.installLocalVersion('1.0.0', 'attached');
-    const workflow = 'content/workflows/verify.md';
+    const workflow = 'content/workflows/orchestration.md';
     if (problem === 'PACKAGE_RESOURCE_MISSING') {
       await rm(join(setup.packageDirectory, workflow));
     } else {
@@ -103,7 +103,7 @@ for (const problem of ['PACKAGE_RESOURCE_MISSING', 'INVALID_PLUGIN_REFERENCE']) 
       limitations: [problem],
     });
     assert.deepEqual(result.value.hostActions, []);
-    assert.match(JSON.stringify(result.value), /verify\.md/);
+    assert.match(JSON.stringify(result.value), /orchestration\.md/);
     if (problem === 'INVALID_PLUGIN_REFERENCE') {
       assert.match(JSON.stringify(result.value), /missing\.md/);
     }

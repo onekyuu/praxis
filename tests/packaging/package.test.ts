@@ -2,10 +2,12 @@ import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import { cp, mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
+
+import { setupCli, startCli } from '../cli/codex-fixture.js';
 
 const REPOSITORY = fileURLToPath(new URL('../../../', import.meta.url));
 const execFileAsync = promisify(execFile);
@@ -95,8 +97,8 @@ test('packs the scoped package for the private GitHub registry at the repository
   assert.equal(manifest.publishConfig.registry, 'https://npm.pkg.github.com');
 });
 
-test('includes all five Skills, workflows, guidance, and their indexes', async (t) => {
-  const { entries } = await packFixture(t);
+test('installs all five Skills, workflows, guidance, and their links from the npm tarball', async (t) => {
+  const { archive, entries } = await packFixture(t);
   const expected = [
     'skills/debug/SKILL.md',
     'skills/develop/SKILL.md',
@@ -131,6 +133,39 @@ test('includes all five Skills, workflows, guidance, and their indexes', async (
     entries.filter((path) => path.startsWith('package/content/')).sort(),
     expected.map((path) => `package/content/${path}`).sort(),
   );
+
+  const unpacked = await mkdtemp(join(dirname(archive), 'unpacked-'));
+  await execFileAsync('tar', ['-xzf', archive, '-C', unpacked], { timeout: 5_000 });
+  const packageDirectory = join(unpacked, 'package');
+  await symlink(join(REPOSITORY, 'node_modules'), join(packageDirectory, 'node_modules'), 'dir');
+  const fixture = await setupCli(t);
+  const installation = startCli(
+    { ...fixture, entry: join(packageDirectory, 'dist', 'index.js') },
+    ['install', '--client', 'codex', '--yes', '--lang', 'en'],
+    {},
+  );
+  installation.child.stdin?.end();
+  const { stdout, stderr } = await installation;
+  assert.match(stdout, /^Workflows: .*orchestration\.md/m);
+  assert.match(stdout, /Installation complete/);
+  assert.equal(stderr, '');
+  assert.deepEqual((await readdir(join(fixture.target, 'skills'))).sort(), [
+    'debug',
+    'develop',
+    'investigate',
+    'review',
+    'verify',
+  ]);
+  const workflows = join(fixture.target, 'references', 'workflows');
+  assert.match(
+    await readFile(join(fixture.target, 'skills', 'review', 'SKILL.md'), 'utf8'),
+    /\]\(\.\.\/\.\.\/references\/workflows\/review\.md\)/,
+  );
+  assert.match(await readFile(join(workflows, 'review.md'), 'utf8'), /\]\(orchestration\.md\)/);
+  assert.equal(
+    await readFile(join(workflows, 'orchestration.md'), 'utf8'),
+    await readArchiveFile(archive, 'package/content/workflows/orchestration.md'),
+  );
 });
 
 test('leaves out unlisted files and obsolete build output', async (t) => {
@@ -144,6 +179,9 @@ test('leaves out unlisted files and obsolete build output', async (t) => {
     const planningDirectory = join(source, 'openspec', 'changes', 'local');
     await mkdir(planningDirectory, { recursive: true });
     await writeFile(join(planningDirectory, 'tasks.md'), '# Local planning\n');
+    const evidenceDirectory = join(planningDirectory, 'evidence');
+    await mkdir(evidenceDirectory);
+    await writeFile(join(evidenceDirectory, 'session.log'), 'Local verification results.\n');
   });
 
   const unexpected = entries.filter(

@@ -130,6 +130,7 @@ test('shows the complete installation preview and publishes only after confirmat
   await cli.waitFor('Installation preview');
   await cli.waitFor('Skills: debug, develop, investigate, review, verify');
   await cli.waitFor('README.md');
+  await cli.waitFor('Orchestration availability depends on the current Codex session.');
   await cli.waitFor(fixture.target);
   await cli.waitFor('Apply this installation?');
 

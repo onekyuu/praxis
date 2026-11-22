@@ -51,6 +51,7 @@ test('prints the installation summary and installs Codex with explicit non-inter
   assert.match(stdout, /^Planned operation: First installation/m);
   assert.match(stdout, /^Workflows: .*verify\.md/m);
   assert.match(stdout, /^Required dependencies: Codex CLI/m);
+  assert.match(stdout, /^Orchestration availability depends on the current Codex session\.$/m);
   assert.doesNotMatch(stdout, /Language|Select a client|Apply this installation\?/);
   assert.equal(stderr, '');
   assert.match(
@@ -98,6 +99,10 @@ test('uses Japanese for a confirmed same-version installation with no changes', 
   assert.match(stdout, /^計画した操作: 変更なし/m);
   assert.match(stdout, /^ワークフロー: .*verify\.md/m);
   assert.match(stdout, /^必要な依存関係: Codex CLI/m);
+  assert.match(
+    stdout,
+    /^オーケストレーションの利用可否は現在の Codex セッションによって異なります。$/m,
+  );
   assert.match(stdout, /^変更は不要です。$/m);
   assert.doesNotMatch(stdout, /追加ファイルは削除されます|Apply this installation/);
   assert.equal(stderr, '');

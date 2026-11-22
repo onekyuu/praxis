@@ -355,6 +355,7 @@ test('reports missing current-version orchestration as a repair even when Codex 
   assert.equal(result.candidateVersion, plugin.version);
   assert.deepEqual(result.host, { state: 'enabled', version: plugin.version });
   assert.equal(result.nextAction, 'repair-files');
+  assert.equal(result.taskVerification, 'unverified');
   await assert.rejects(stat(missing), { code: 'ENOENT' });
 });
 
