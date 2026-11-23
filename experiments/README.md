@@ -18,6 +18,8 @@
 
 ## 题库与验收
 
+定向编排验收包含[购物篮件数与并行调查](suites/orchestration/cases/develop-parallel-investigation/README.md)、[修改空购物篮提示](suites/orchestration/cases/develop-short-flow/README.md)和[缺陷修复后的独立审查](suites/orchestration/cases/debug-independent-review/README.md)。分别验证并行调查、由主 Agent 执行的短流程及必需独立审查。
+
 用[首轮试点题库](suites/pilot-v0/README.md)的七道题评估代码质量和实际交付。React／TypeScript 和 Python 各覆盖开发、修复、审查，再加一道纯 JavaScript 修复。下表和 12 道题的规模适用于扩样。
 
 扩样建议选 12 道新题，`develop`、`debug`、`review` 各 4 道，来自至少两个具备真实项目约定的代码库，覆盖简单和中等任务。优先选可归档的历史工单，并导出修复前的起始快照。每题 A、B 各跑 3 次，共 72 次新会话。C 的题目和重复次数在运行前冻结。结合试点中观察到的任务差异和期望判定的最小收益调整规模。

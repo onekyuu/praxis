@@ -16,6 +16,7 @@ from pathlib import Path
 
 from verify_frozen import SUITE, suite_assets, verify_order
 from evidence import Capture, read_evidence, redact, run_observed
+from token_usage import collect_usage, json_events
 
 
 def digest(path):
@@ -91,14 +92,9 @@ def manifest(workspace):
 def response_metrics(events, plugin_root):
     usage = None
     read_paths = set()
-    for line in events.splitlines():
-        try:
-            event = json.loads(line)
-        except ValueError:
-            continue
+    for event in json_events(events.splitlines()):
         if event.get("type") == "turn.completed":
             usage = event.get("usage") or {}
-        item = event.get("item", {})
     read_paths.update(record["path"] for record in read_evidence(events, plugin_root)
                       if record["content_status"] != "unconfirmed")
     return usage, sorted(read_paths)
@@ -108,7 +104,7 @@ def config_value(value):
     return json.dumps(str(value), ensure_ascii=False)
 
 
-def write_profile(home, group_config, private_root, roots, plugin_root, readonly_workspace_paths):
+def write_profile(home, group_config, private_root, roots, plugin_root, readonly_workspace_paths, *, multi_agent=False):
     filesystem = {
         ":minimal": "read",
         ":tmpdir": "write",
@@ -130,7 +126,7 @@ def write_profile(home, group_config, private_root, roots, plugin_root, readonly
         "plugins = true",
         "network_proxy = true",
         "multi_agent = false",
-        "multi_agent_v2 = false",
+        f"multi_agent_v2 = {json.dumps(multi_agent)}",
         "hooks = false",
         "apps = false",
         "memories = false",
@@ -157,7 +153,7 @@ def configured_command(command, workspace):
     return [value.replace("{workspace}", str(workspace)) for value in command]
 
 
-def prepare_attempt(case, group, private_root, attempt_root):
+def prepare_attempt(case, group, private_root, attempt_root, *, multi_agent=False, plugin_version="0.1.0"):
     attempt_root.mkdir(parents=True)
     source = Path(case["prepared"])
     workspace = attempt_root / "project"
@@ -167,7 +163,7 @@ def prepare_attempt(case, group, private_root, attempt_root):
         raise RuntimeError("工作目录起点与冻结校验值不符")
 
     profile_home = private_root / "profiles" / group / "home" / ".codex"
-    plugin_root = private_root / "profiles/B/home/.codex/plugins/cache/praxis-local/praxis/0.1.0"
+    plugin_root = profile_home / "plugins/cache/praxis-local/praxis" / plugin_version if group == "B" else None
     config_home = attempt_root / ".codex"
     config_home.mkdir(mode=0o700)
     if group == "B":
@@ -177,8 +173,9 @@ def prepare_attempt(case, group, private_root, attempt_root):
         (profile_home / "config.toml").read_text(encoding="utf-8"),
         private_root,
         case.get("read_roots", []),
-        plugin_root if group == "B" else None,
+        plugin_root,
         case.get("readonly_workspace_paths", []),
+        multi_agent=multi_agent,
     )
     temporary = attempt_root / "tmp"
     temporary.mkdir()
@@ -207,12 +204,17 @@ def attempt(plan, entry, private_root, output):
     evidence = output / "evidence" / entry["id"]
     evidence.mkdir(parents=True)
     attempt_root = private_root / "attempts" / entry["id"]
-    workspace, config_home, env, before, plugin_root = prepare_attempt(case, entry["group"], private_root, attempt_root)
+    multi_agent = plan.get("multi_agent", False)
+    workspace, config_home, env, before, plugin_root = prepare_attempt(
+        case, entry["group"], private_root, attempt_root,
+        multi_agent=multi_agent, plugin_version=plan.get("plugin_version", "0.1.0"),
+    )
     prompt = (case_directory / "task.txt").read_text(encoding="utf-8")
     if digest(case_directory / "task.txt") != case["prompt_sha256"]:
         raise RuntimeError(f"{entry['case']} 题面与冻结校验值不符")
     (evidence / "prompt.txt").write_text(prompt, encoding="utf-8")
-    command = [plan["codex"], "exec", "--ephemeral", "--ignore-rules", "--json", "-C", str(workspace),
+    persistence = [] if multi_agent else ["--ephemeral"]
+    command = [plan["codex"], "exec", *persistence, "--ignore-rules", "--json", "-C", str(workspace),
                "-m", plan["model"], "-c", f'model_reasoning_effort="{plan["effort"]}"', "-"]
     capture = Capture(evidence, workspace, private_root)
     documents = {}
@@ -227,6 +229,7 @@ def attempt(plan, entry, private_root, output):
                       "project_documents": documents, "plugin_documents": plugin_documents,
                       "environment": env, "case": case, "runner_sha256": digest(Path(__file__)),
                       "collector_sha256": digest(Path(__file__).with_name("evidence.py")),
+                      "usage_collector_sha256": digest(Path(__file__).with_name("token_usage.py")),
                       "instruction_coverage": "exported prompt-input and supplied files; unexported host instructions remain unknown"})
     evaluation_files = [SUITE / "rubric.md", SUITE / "frozen.json", case_directory / "case.json"]
     evaluation_files.extend(path for path in case_directory.iterdir() if path.is_file() and path.suffix in (".py", ".sh"))
@@ -253,9 +256,11 @@ def attempt(plan, entry, private_root, output):
         checked_git(workspace, "diff", "--binary", "--no-ext-diff", "--no-textconv", "HEAD"), encoding="utf-8"
     )
 
-    usage, reads = response_metrics(result[1], plugin_root)
+    turn_usage, reads = response_metrics(result[1], plugin_root)
+    usage = collect_usage(result[1], config_home / "sessions", entry["id"], multi_agent=multi_agent)
+    capture.save_json("usage.json", usage)
     checks = {}
-    if result[4] == "completed" and result[0] == 0 and usage is not None:
+    if result[4] == "completed" and result[0] == 0 and turn_usage is not None:
         labels = ("existing", "verify_build", "verify") if case.get("verify_build") else ("existing", "verify")
         for label in labels:
             if label == "verify" and checks.get("verify_build") is False:
@@ -274,13 +279,11 @@ def attempt(plan, entry, private_root, output):
             checks[label] = verified[0] == 0 and verified[4] == "completed"
     row = {
         **entry,
-        "status": result[4] if result[4] == "timeout" else ("completed" if result[0] == 0 and usage is not None else "error"),
+        "status": result[4] if result[4] == "timeout" else ("completed" if result[0] == 0 and turn_usage is not None else "error"),
         "wall_seconds": result[3],
         "behavior_pass": checks.get("existing", False) and checks.get("verify", False) and (case["kind"] != "review" or not changed),
-        "input_tokens": None if usage is None else usage.get("input_tokens"),
-        "cached_input_tokens": None if usage is None else usage.get("cached_input_tokens"),
-        "output_tokens": None if usage is None else usage.get("output_tokens"),
-        "matching": "observed" if any(path.startswith("skills/") for path in reads) else ("unobserved" if usage is not None else "unknown"),
+        **usage["total"],
+        "matching": "observed" if any(path.startswith("skills/") for path in reads) else ("unobserved" if turn_usage is not None else "unknown"),
         "praxis_reads": ";".join(reads),
         "quality": "pending",
         "evidence": str(evidence.relative_to(output)),
