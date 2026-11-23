@@ -140,6 +140,18 @@ test('resolves the complete Codex resource set in stable order', () => {
       },
       {
         kind: 'workflow',
+        id: 'workflow:codex-models',
+        workflow: 'codex-models',
+        source: 'content/workflows/codex-models.md',
+      },
+      {
+        kind: 'workflow',
+        id: 'workflow:multi-model',
+        workflow: 'multi-model',
+        source: 'content/workflows/multi-model.md',
+      },
+      {
+        kind: 'workflow',
         id: 'workflow:debug',
         workflow: 'debug',
         source: 'content/workflows/debug.md',

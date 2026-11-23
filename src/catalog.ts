@@ -68,7 +68,13 @@ export const GUIDANCE_RESOURCES: readonly Resource[] = GUIDANCE_IDS.toSorted().m
 );
 
 export function workflowResources(entries: readonly EntryId[]): readonly Resource[] {
-  const workflows: readonly WorkflowId[] = ['index', 'orchestration', ...entries];
+  const workflows: readonly WorkflowId[] = [
+    'index',
+    'orchestration',
+    'codex-models',
+    'multi-model',
+    ...entries,
+  ];
   return workflows.map((workflow) => ({
     kind: 'workflow',
     id: `workflow:${workflow}`,

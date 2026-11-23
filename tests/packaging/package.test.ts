@@ -106,9 +106,11 @@ test('installs all five Skills, workflows, guidance, and their links from the np
     'skills/review/SKILL.md',
     'skills/verify/SKILL.md',
     'workflows/README.md',
+    'workflows/codex-models.md',
     'workflows/debug.md',
     'workflows/develop.md',
     'workflows/investigate.md',
+    'workflows/multi-model.md',
     'workflows/orchestration.md',
     'workflows/review.md',
     'workflows/verify.md',
@@ -162,10 +164,13 @@ test('installs all five Skills, workflows, guidance, and their links from the np
     /\]\(\.\.\/\.\.\/references\/workflows\/review\.md\)/,
   );
   assert.match(await readFile(join(workflows, 'review.md'), 'utf8'), /\]\(orchestration\.md\)/);
-  assert.equal(
-    await readFile(join(workflows, 'orchestration.md'), 'utf8'),
-    await readArchiveFile(archive, 'package/content/workflows/orchestration.md'),
-  );
+  for (const file of ['codex-models.md', 'multi-model.md', 'orchestration.md']) {
+    assert.equal(
+      await readFile(join(workflows, file), 'utf8'),
+      await readArchiveFile(archive, `package/content/workflows/${file}`),
+      file,
+    );
+  }
 });
 
 test('leaves out unlisted files and obsolete build output', async (t) => {

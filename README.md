@@ -69,6 +69,10 @@ codex plugin list --marketplace praxis-local --json
 
 `praxis status` 分别报告候选包版本、本地已安装版本和 Codex 报告的插件版本。它按候选包的资源清单检查插件文件（含工作流），同时显示本地发布状态、冲突和下一步。状态查询只读。Codex 确认启用了当前版本后，按提示重载或启动新会话，再验证 Skill 加载和实际任务执行。
 
+### 配置 Codex 角色模型
+
+按配置说明检查当前会话可用的模型与推理档位，在 Codex 用户目录中配置所需角色。保存后新建会话，在请求里写明本次希望使用的角色和模型，例如「用 `praxis-review` 角色做独立只读审查」。返回后核对宿主记录中的实际执行模型。角色配置由 Codex 加载并由用户管理，Praxis 的安装、升级和卸载保留角色文件。[Codex 角色模型配置](content/workflows/codex-models.md)
+
 ### 升级、失败恢复与卸载
 
 - **一键升级。** npm 全局安装的用户可运行 `praxis upgrade`。命令从已配置的 npm registry 读取稳定的 `latest`，展示当前与目标版本、全局前缀以及 Codex 插件的拟执行动作。确认后先更新并核实 CLI，再用新版包同步归属明确的现有插件。只有 CLI 时只更新 CLI，无需 Codex 可用。目标比当前 CLI 或插件更旧时跳过降级。
@@ -168,7 +172,7 @@ pnpm test tests/installation/reapply.test.js tests/installation/recovery.test.js
 pnpm test tests/packaging/package.test.js
 ```
 
-打包机安装开发依赖后，可以从源码目录之外执行以下命令。打包时会清理并重新生成 `dist/`，归档包含 CLI、五个 Skills、六份工作流、14 份规范及两个索引。
+打包机安装开发依赖后，可以从源码目录之外执行以下命令。打包时会清理并重新生成 `dist/`，归档包含 CLI、五个 Skills、工作流及模型配置说明、14 份规范及两个索引。
 
 ```sh
 npm pack /absolute/path/to/praxis --pack-destination /absolute/path/to/output
