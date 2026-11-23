@@ -67,9 +67,11 @@ test('generates a complete Codex plugin with links between skills, workflows, an
   const workflowDirectory = join(pluginDirectory, 'references', 'workflows');
   const workflows = [
     'README.md',
+    'codex-models.md',
     'debug.md',
     'develop.md',
     'investigate.md',
+    'multi-model.md',
     'orchestration.md',
     'review.md',
     'verify.md',

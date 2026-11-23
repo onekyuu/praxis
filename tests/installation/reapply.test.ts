@@ -213,9 +213,11 @@ async function assertCompleteResources(targetDirectory: string, packageDirectory
   }
   assert.deepEqual((await readdir(join(targetDirectory, 'references', 'workflows'))).sort(), [
     'README.md',
+    'codex-models.md',
     'debug.md',
     'develop.md',
     'investigate.md',
+    'multi-model.md',
     'orchestration.md',
     'review.md',
     'verify.md',

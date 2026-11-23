@@ -397,9 +397,11 @@ test('publishes a complete plugin and pending ownership record before host regis
       ]);
       assert.deepEqual((await readdir(join(targetDirectory, 'references', 'workflows'))).sort(), [
         'README.md',
+        'codex-models.md',
         'debug.md',
         'develop.md',
         'investigate.md',
+        'multi-model.md',
         'orchestration.md',
         'review.md',
         'verify.md',
