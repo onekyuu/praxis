@@ -1,11 +1,11 @@
 ---
 name: develop
-description: Use when the user wants code changes for a feature, planned behavior change, or refactor, including 新增功能、实现需求、修改行为和重构。
+description: Use when the user requests a feature design or design comparison, or wants code changes for a feature, planned behavior change, or refactor, including 功能设计、方案比较、新增功能、实现需求、修改行为和重构。
 ---
 
 # 功能开发
 
-当前会话模型交付授权范围内的代码和实际验证证据。先读[通用实施要求](../../guidance/implementation.md)，确认项目约定、正确性和授权边界。
+当前会话模型按任务范围交付设计或代码及实际验证证据。先读[通用实施要求](../../guidance/implementation.md)，确认项目约定、正确性和授权边界。
 
 读取[功能开发工作流](../../workflows/develop.md)，确认短流程或展开步骤，以及独立审查要求。准备修改明显偏长或职责混杂的文件时，先按[文件职责检查](../../guidance/modules.md#修改前的文件职责检查)确定改动落点，再写测试或实现。
 
