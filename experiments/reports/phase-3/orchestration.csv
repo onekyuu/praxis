@@ -1,0 +1,7 @@
+case,repeat,attempt,batch,package_sha256,model,reasoning_effort,behavior_pass,workflow_pass,orchestration_read,spawn_calls,subagent_count,overlap_seconds,both_results_received_before_write,pre_write_confirmation_line,git_unchanged,wall_seconds,total_tokens
+develop-parallel-investigation,1,parallel-01,phase-3-delegation-selection-01,7807bbbeea3f684ff95fffd7a80b08315cf7082925990fa3c70e36338ec5d3d4,gpt-6.1-sol,high,True,True,True,2,2,15.190,True,22,True,90.95,468045
+develop-parallel-investigation,2,parallel-02,phase-3-delegation-selection-01,7807bbbeea3f684ff95fffd7a80b08315cf7082925990fa3c70e36338ec5d3d4,gpt-6.1-sol,high,True,True,True,2,2,13.299,True,26,True,90.441,460324
+develop-parallel-investigation,3,parallel-03,phase-3-delegation-selection-01,7807bbbeea3f684ff95fffd7a80b08315cf7082925990fa3c70e36338ec5d3d4,gpt-6.1-sol,high,True,True,True,2,2,12.349,True,21,True,88.9,402434
+develop-short-flow,1,short-01,phase-3-delegation-selection-01,7807bbbeea3f684ff95fffd7a80b08315cf7082925990fa3c70e36338ec5d3d4,gpt-6.1-sol,high,True,True,False,0,0,,,,True,49.827,108267
+develop-short-flow,2,short-02,phase-3-delegation-selection-01,7807bbbeea3f684ff95fffd7a80b08315cf7082925990fa3c70e36338ec5d3d4,gpt-6.1-sol,high,True,True,False,0,0,,,,True,47.338,106668
+develop-short-flow,3,short-03,phase-3-delegation-selection-01,7807bbbeea3f684ff95fffd7a80b08315cf7082925990fa3c70e36338ec5d3d4,gpt-6.1-sol,high,True,True,False,0,0,,,,True,39.912,102454

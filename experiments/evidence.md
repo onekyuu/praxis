@@ -14,6 +14,14 @@
 
 自本协议更新后的实验起生效。复核历史交付时使用该次冻结题面、快照和实际证据，无法补齐的信息标为未知。同批各实验条件使用同一采集器。宿主侧采集发生变化时，记录采集器摘要和耗时。
 
+### 主会话与子会话用量
+
+本机批次配置启用 `multi_agent: true` 时，运行器启用原生子 Agent，并在隔离尝试目录临时保留会话 rollout。B 组的 `plugin_version` 对应本机配置中安装的候选包版本。历史单会话配置沿用原来的临时会话方式和 stdout 口径。
+
+`usage.json` 以尝试标识为单位，保存会话标识、父会话、宿主报告的角色与任务路径、对应累计用量的实际模型，以及输入、缓存输入和输出 token。宿主未披露细分角色时，分别记为主会话或子会话。模型不可归属时使用 `null`。每个会话只取一次已结束的累计用量。派生会话复制的祖先元数据和历史事件不参与统计。
+
+在 Codex CLI 0.171.0-alpha.13 的真实多 Agent 会话中，stdout 的 `turn.completed.usage` 与主会话的最终累计值一致，子会话另有各自的累计值。此时整任务用量按会话相加。已明确标记 `usage_scope: "task"` 的整任务汇总直接使用一次。若用量范围、子会话身份或所需的最终计数无法确认，受影响的明细或总量标为 `null`。同一会话的副本用量冲突时也标为未知。CSV 沿用原列，写入整任务口径，未知字段留空。总 token 为输入与输出之和，缓存输入已包含在输入中。
+
 ## 每次运行必须留下的证据
 
 | 内容           | 保留要求                                                                                                                                                                                                                                   |
@@ -27,7 +35,7 @@
 
 ## 本机存放与清理
 
-`runs/<批次>/evidence/<尝试>/` 保留 `inputs.json`、`prompt.txt`、`prompt-input.*`、`evaluation-inputs.json`、`session-events.jsonl`、`session-stderr.txt`、`observations.jsonl`、`states.jsonl`、`objects/`、`capture.json`、`reads.json`、首次交付补丁和验收输出。`objects/` 保存按摘要去重的文本；元数据同时保留原始摘要、脱敏后摘要及是否脱敏。二进制中间版本不采集，最终二进制改动依赖 Git 补丁。
+`runs/<批次>/evidence/<尝试>/` 保留 `inputs.json`、`prompt.txt`、`prompt-input.*`、`evaluation-inputs.json`、`session-events.jsonl`、`session-stderr.txt`、`observations.jsonl`、`states.jsonl`、`objects/`、`capture.json`、`reads.json`、`usage.json`、首次交付补丁和验收输出。`objects/` 保存按摘要去重的文本；元数据同时保留原始摘要、脱敏后摘要及是否脱敏。二进制中间版本不采集，最终二进制改动依赖 Git 补丁。
 
 源码观察由宿主收到事件时触发，不是原子执行钩子。存在并发修改、输出截断、丢失开始事件或命令内修改时，红绿和决策时序结论应限定到实际可见的范围。采集开销保存在 `capture.json`，不从候选预算中暗中扣除。
 
