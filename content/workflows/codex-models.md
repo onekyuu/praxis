@@ -1,36 +1,28 @@
 # Codex 角色模型配置
 
-本说明适用于 Codex App 和 CLI。模型选择以当前会话开放的原生子 Agent 工具和用户授权为准。
+模型选择以当前 Codex 会话开放的原生子 Agent 工具和用户授权为准。用户明确要求保存、更新或清除长期选择时，使用[角色模型配置工作流](setup-models.md)。
 
 ## 查看能力与当前选择
 
 1. 在目标会话查看原生子 Agent 工具说明，确认能用的角色和模型选择参数。宿主若提供模型列表，可用它查看账号可选模型及推理档位。确认角色可执行时，以当前子 Agent 工具的能力和已获授权的原生调用结果为依据。账户目录里的条目只作为候选。宿主未提供可核实的选择时，保留已知设置并说明缺口。
-2. 查看本次涉及的原生角色文件。用户级角色放在 `$CODEX_HOME/agents/`，默认是 `~/.codex/agents/`。读已有角色名、`model`、`model_reasoning_effort` 和适用的 `[agents]` 默认设置。Codex 先按显式调用值、宿主子 Agent 默认值、父会话值解析，再应用角色文件中设定的值。显式选了模型但没给档位时，Codex 可以使用该模型的默认档位。为避免档位不适配，给设定模型的角色一并选择宿主支持的档位。[Codex 子 Agent 配置](https://learn.chatgpt.com/docs/agent-configuration/subagents#custom-agents) · [Codex 模型列表](https://learn.chatgpt.com/docs/app-server#list-models-modellist)
+2. 用户级偏好在 `~/.local/share/praxis/role-models.json`，原生角色在 `$CODEX_HOME/agents/`，默认是 `~/.codex/agents/`。读取对应角色的 `model`、`model_reasoning_effort` 和适用的 `[agents]` 默认设置。Codex 先按显式调用值、宿主子 Agent 默认值、父会话值解析，再应用角色文件中设定的值。只指定模型时，以宿主解析的推理档位为准。要指定档位时，核实模型和档位的组合。[Codex 子 Agent 配置](https://learn.chatgpt.com/docs/agent-configuration/subagents#custom-agents) · [Codex 模型列表](https://learn.chatgpt.com/docs/app-server#list-models-modellist)
 
-## 选择角色并确认变更
+## 席位与原生角色
 
-| 任务角色 | 角色名示例                                 | 任务职责                   |
-| -------- | ------------------------------------------ | -------------------------- |
-| 实施     | `praxis-implement`                         | 在获准的文件范围内实施     |
-| 调查     | `praxis-investigate`                       | 只读核对项目事实与调用契约 |
-| 设计     | `praxis-design`、`praxis-design-alternate` | 分别交付设计和理由         |
-| 审查     | `praxis-review`、`praxis-review-alternate` | 分别核对差异及证据         |
+| 任务角色      | `primary`            | `alternate`               |
+| ------------- | -------------------- | ------------------------- |
+| `implement`   | `praxis-implement`   | 仅有主席位                |
+| `investigate` | `praxis-investigate` | 仅有主席位                |
+| `design`      | `praxis-design`      | `praxis-design-alternate` |
+| `review`      | `praxis-review`      | `praxis-review-alternate` |
 
-每个原生角色单独定义一个 TOML 文件。以下示例需先把模型和档位占位值换成当前宿主接受的值。用户使用自定义角色名时，在任务里写出角色的对应关系。需要多名设计者或审查者时，分别列出已配置的角色。使用宿主默认设置时可省略相应字段，实际解析仍遵守宿主优先级。
+设计和审查可添加更多席位，其原生名称为 `praxis-<role>-<seat>`。席位按保存顺序选择，以 `inspect` 返回的 `nativeRole` 为准。每个原生角色对应一个 TOML 文件。
 
-```toml
-name = "praxis-review"
-description = "只读审查指定差异并提交可复核的发现。"
-developer_instructions = "保持业务文件、Git 索引和外部状态只读，按给定范围提交证据。"
-model = "<模型标识>"
-model_reasoning_effort = "<推理档位>"
-```
-
-把当前值、拟选值、涉及文件和无法确认的选项列给用户。待核实的模型保留为未验证。用户确认后，才应用获准且已校验的变更。只更新指定文件和字段，同样的选择无需重写。用户取消时保留现有配置。只对本次任务选模型时，可指定已加载的角色，或在工具接受显式模型且角色配置允许时指定模型及档位。
+现有原生角色可继续使用。用户使用自定义角色名时，可在任务里指定对应的已加载角色。只对本次任务选模型时，也可在工具接受显式模型且角色配置允许时指定模型及档位。
 
 ## 新会话验证
 
-启动使用该用户配置的新 Codex 会话，确认预期角色可用。用户授权委派后，用需要该角色的小任务验证宿主接受调用并返回结果。若角色文件覆盖了请求模型，核对配置，使用另一适用且获准的角色，或报告这个请求的缺口。
+启动使用该用户配置的新 Codex 会话，确认预期角色已加载。用户授权后，可用普通请求验证对应席位，例如「独立审查这份差异，只交付报告」。核对宿主接受调用、实际模型及返回的结果。若角色文件覆盖了请求模型，使用另一适用且获准的角色，或报告本次请求的缺口。
 
 记录操作系统、宿主形态和版本，以及本次角色、请求模型、宿主可证实的实际模型与档位、父子会话标识、结果和依据。用当前任务可访问的宿主模型生效记录核对已完成的子会话。CLI 可对照该子会话的 rollout，核对回退事件和模型对应的实际输出或用量。App 使用此会话可访问的宿主记录。只看到调用参数、角色配置或完成消息时，把实际模型记为未知。调整推理强度或服务档位不改变模型身份。
 

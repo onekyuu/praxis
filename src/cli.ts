@@ -2,6 +2,7 @@ import { parseArgs } from 'node:util';
 
 import { runInstallation, runStatus } from './cli-installation.js';
 import { CLI_MESSAGES, defaultLanguage, type CliMessages, type Language } from './cli-messages.js';
+import { runRoleModels, type RoleModelAction } from './cli-role-models.js';
 import { runUpgrade } from './cli-upgrade.js';
 import type { ClientId } from './contracts.js';
 
@@ -10,6 +11,7 @@ type Command = (
   | { readonly name: 'status' }
   | { readonly name: 'uninstall'; readonly yes: boolean }
   | { readonly name: 'upgrade'; readonly yes: boolean }
+  | { readonly name: 'role-models'; readonly action: RoleModelAction; readonly client: ClientId }
 ) & { readonly lang?: Language };
 
 type ExecuteCommand = (command: Command) => Promise<void>;
@@ -45,6 +47,7 @@ function printUsage(messages: CliMessages): void {
       '  status [--lang zh|ja|en]',
       '  uninstall [--yes] [--lang zh|ja|en]',
       '  upgrade [--yes] [--lang zh|ja|en]',
+      '  role-models <inspect|preview|apply> --client codex',
       '',
       `  -h, --help  ${messages.help.showUsage}`,
       '',
@@ -109,7 +112,17 @@ function parseCommand(args: readonly string[]): Command | { name: 'help'; lang: 
         throw new Error(input.unknownOption(token.rawName));
     }
   }
-  const [name, extra] = positionals;
+  const [name, extra, trailing] = positionals;
+  if (name === 'role-models') {
+    if (trailing !== undefined) throw new Error(input.unexpectedArgument(trailing));
+    if (values.yes) throw new Error(input.commandOption('--yes', name));
+    if (values.help) return { name: 'help', lang: lang ?? systemLanguage };
+    if (extra !== 'inspect' && extra !== 'preview' && extra !== 'apply') {
+      throw new Error('Expected role-models inspect, preview, or apply.');
+    }
+    if (!client) throw new Error('Specify the role model client with --client.');
+    return { name, action: extra, client, lang };
+  }
   if (extra !== undefined) {
     throw new Error(input.unexpectedArgument(extra));
   }
@@ -158,6 +171,10 @@ function readOptionValue(
 async function executeCommand(command: Command): Promise<void> {
   const language = command.lang ?? defaultLanguage();
   const { input } = CLI_MESSAGES[language];
+  if (command.name === 'role-models') {
+    await runRoleModels(command.action, command.client);
+    return;
+  }
   if (command.name === 'status') {
     await runStatus(language);
     return;

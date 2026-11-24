@@ -7,7 +7,7 @@ import { test, type TestContext } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 
-import { setupCli, startCli } from '../cli/codex-fixture.js';
+import { seedRoleModelFiles, setupCli, startCli } from '../cli/codex-fixture.js';
 
 const REPOSITORY = fileURLToPath(new URL('../../../', import.meta.url));
 const execFileAsync = promisify(execFile);
@@ -97,13 +97,14 @@ test('packs the scoped package for the private GitHub registry at the repository
   assert.equal(manifest.publishConfig.registry, 'https://npm.pkg.github.com');
 });
 
-test('installs all five Skills, workflows, guidance, and their links from the npm tarball', async (t) => {
+test('installs all six Skills, workflows, guidance, and their links from the npm tarball', async (t) => {
   const { archive, entries } = await packFixture(t);
   const expected = [
     'skills/debug/SKILL.md',
     'skills/develop/SKILL.md',
     'skills/investigate/SKILL.md',
     'skills/review/SKILL.md',
+    'skills/setup-models/SKILL.md',
     'skills/verify/SKILL.md',
     'workflows/README.md',
     'workflows/codex-models.md',
@@ -113,6 +114,7 @@ test('installs all five Skills, workflows, guidance, and their links from the np
     'workflows/multi-model.md',
     'workflows/orchestration.md',
     'workflows/review.md',
+    'workflows/setup-models.md',
     'workflows/verify.md',
     'guidance/README.md',
     'guidance/backend.md',
@@ -141,6 +143,7 @@ test('installs all five Skills, workflows, guidance, and their links from the np
   const packageDirectory = join(unpacked, 'package');
   await symlink(join(REPOSITORY, 'node_modules'), join(packageDirectory, 'node_modules'), 'dir');
   const fixture = await setupCli(t);
+  const assertRoleModelFilesUnchanged = await seedRoleModelFiles(fixture.home);
   const installation = startCli(
     { ...fixture, entry: join(packageDirectory, 'dist', 'index.js') },
     ['install', '--client', 'codex', '--yes', '--lang', 'en'],
@@ -156,6 +159,7 @@ test('installs all five Skills, workflows, guidance, and their links from the np
     'develop',
     'investigate',
     'review',
+    'setup-models',
     'verify',
   ]);
   const workflows = join(fixture.target, 'references', 'workflows');
@@ -164,6 +168,18 @@ test('installs all five Skills, workflows, guidance, and their links from the np
     /\]\(\.\.\/\.\.\/references\/workflows\/review\.md\)/,
   );
   assert.match(await readFile(join(workflows, 'review.md'), 'utf8'), /\]\(orchestration\.md\)/);
+  assert.match(
+    await readFile(join(fixture.target, 'skills', 'setup-models', 'SKILL.md'), 'utf8'),
+    /\]\(\.\.\/\.\.\/references\/workflows\/setup-models\.md\)/,
+  );
+  const setupWorkflow = await readArchiveFile(archive, 'package/content/workflows/setup-models.md');
+  assert.equal(
+    await readFile(join(workflows, 'setup-models.md'), 'utf8'),
+    setupWorkflow.replace(
+      '](../skills/setup-models/SKILL.md)',
+      '](../../skills/setup-models/SKILL.md)',
+    ),
+  );
   for (const file of ['codex-models.md', 'multi-model.md', 'orchestration.md']) {
     assert.equal(
       await readFile(join(workflows, file), 'utf8'),
@@ -171,6 +187,7 @@ test('installs all five Skills, workflows, guidance, and their links from the np
       file,
     );
   }
+  await assertRoleModelFilesUnchanged();
 });
 
 test('leaves out unlisted files and obsolete build output', async (t) => {

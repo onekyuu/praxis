@@ -1,5 +1,5 @@
 export type ClientId = 'codex';
-export type EntryId = 'debug' | 'develop' | 'investigate' | 'review' | 'verify';
+export type EntryId = 'debug' | 'develop' | 'investigate' | 'review' | 'setup-models' | 'verify';
 export type WorkflowId = EntryId | 'index' | 'orchestration' | 'codex-models' | 'multi-model';
 
 export type GuidanceId =

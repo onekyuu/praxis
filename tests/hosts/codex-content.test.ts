@@ -39,7 +39,7 @@ test('generates a complete Codex plugin with links between skills, workflows, an
   await generateCodexPlugin(resources, marketplaceDirectory, packageDirectory);
 
   assert.ok(existsSync(pluginDirectory), '应生成 Codex 插件目录');
-  const skills = ['debug', 'develop', 'investigate', 'review', 'verify'];
+  const skills = ['debug', 'develop', 'investigate', 'review', 'setup-models', 'verify'];
   assert.deepEqual((await readdir(join(pluginDirectory, 'skills'))).sort(), skills);
   for (const entry of skills) {
     assert.deepEqual(await readdir(join(pluginDirectory, 'skills', entry)), ['SKILL.md']);
@@ -74,6 +74,7 @@ test('generates a complete Codex plugin with links between skills, workflows, an
     'multi-model.md',
     'orchestration.md',
     'review.md',
+    'setup-models.md',
     'verify.md',
   ];
   assert.deepEqual((await readdir(workflowDirectory)).sort(), workflows);
@@ -83,11 +84,15 @@ test('generates a complete Codex plugin with links between skills, workflows, an
     const workflowFile = join(workflowDirectory, `${entry}.md`);
     const skillLinks = localLinks(await readFile(skillFile, 'utf8'));
     const workflowLinks = localLinks(await readFile(workflowFile, 'utf8'));
-    assert.ok(skillLinks.includes('../../references/guidance/README.md'), entry);
     assert.ok(skillLinks.includes(`../../references/workflows/${entry}.md`), entry);
     assert.ok(workflowLinks.includes(`../../skills/${entry}/SKILL.md`), entry);
     assert.ok(workflowLinks.includes('README.md#步骤状态与证据'), entry);
-    assert.equal(workflowLinks.includes('orchestration.md'), entry !== 'verify', entry);
+    if (entry === 'setup-models') {
+      assert.ok(workflowLinks.includes('codex-models.md'), entry);
+    } else {
+      assert.ok(skillLinks.includes('../../references/guidance/README.md'), entry);
+      assert.equal(workflowLinks.includes('orchestration.md'), entry !== 'verify', entry);
+    }
   }
   const workflowIndex = localLinks(await readFile(join(workflowDirectory, 'README.md'), 'utf8'));
   assert.deepEqual(workflowIndex.toSorted(), workflows.slice(1));
