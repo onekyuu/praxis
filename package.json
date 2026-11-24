@@ -1,6 +1,6 @@
 {
   "name": "@onekyuu/praxis",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "A plugin for multiple coding agent clients that helps produce high-quality code.",
   "repository": {
     "type": "git",
