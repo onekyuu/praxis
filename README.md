@@ -58,7 +58,7 @@ praxis status
 
 ### Codex App、CLI 与重载
 
-使用同一 Codex 用户配置的桌面 App 和 CLI 共用一次接入。Praxis 在 `~/.local/share/praxis/codex/marketplace/` 生成本地来源 `praxis-local`，其清单位于 `.agents/plugins/marketplace.json`。当前源码生成的插件 `praxis@praxis-local` 位于该来源的 `plugins/praxis/`，其中有 `plugin.json`、五个 `skills/*/SKILL.md`、`references/guidance/`、`references/workflows/` 和 `.praxis-install.json` 归属记录。共享编排工作流随插件部署到 `references/workflows/orchestration.md`。
+使用同一 Codex 用户配置的桌面 App 和 CLI 共用一次接入。Praxis 在 `~/.local/share/praxis/codex/marketplace/` 生成本地来源 `praxis-local`，其清单位于 `.agents/plugins/marketplace.json`。当前源码生成的插件 `praxis@praxis-local` 位于该来源的 `plugins/praxis/`，其中有 `plugin.json`、六个 `skills/*/SKILL.md`、`references/guidance/`、`references/workflows/` 和 `.praxis-install.json` 归属记录。共享编排工作流随插件部署到 `references/workflows/orchestration.md`。
 
 安装或升级后，Codex App 可退出并重新打开，再新建会话。Codex CLI 可结束旧会话，再运行 `codex` 启动新会话。插件缓存由 Codex 管理，更新时由 Praxis 调用宿主刷新。需要确认启用状态时，可运行以下命令。
 
@@ -71,7 +71,11 @@ codex plugin list --marketplace praxis-local --json
 
 ### 配置 Codex 角色模型
 
-按配置说明检查当前会话可用的模型与推理档位，在 Codex 用户目录中配置所需角色。保存后新建会话，在请求里写明本次希望使用的角色和模型，例如「用 `praxis-review` 角色做独立只读审查」。返回后核对宿主记录中的实际执行模型。角色配置由 Codex 加载并由用户管理，Praxis 的安装、升级和卸载保留角色文件。[Codex 角色模型配置](content/workflows/codex-models.md)
+在 Codex 中用 `$` 选择 `setup-models`，或明确请求「配置 Praxis 的长期审查模型」。选择角色、席位及当前会话支持的模型和推理档位。核对拟修改的字段和文件，再确认保存。恢复宿主默认也通过该入口。运行 `praxis role-models inspect --client codex` 可只读查看席位和原生角色状态。[角色模型配置工作流](content/workflows/setup-models.md)
+
+保存后新建会话，可以直接请求「独立审查这份差异，只交付报告」。当委派已获准且对应角色已加载时，工作流优先采用适用的长期选择。只为本次任务指定角色或模型时，设置仅用于该次委派。配置应用与实际模型分别按宿主证据核实，Codex App 和 CLI 的验证结果以[验证范围](#验证范围)为准。[Codex 角色模型配置](content/workflows/codex-models.md)
+
+Praxis 的安装、升级和卸载都保留 `~/.local/share/praxis/role-models.json` 与 `$CODEX_HOME/agents/` 下的角色文件。
 
 ### 升级、失败恢复与卸载
 
@@ -86,15 +90,16 @@ codex plugin list --marketplace praxis-local --json
 
 ## 任务入口
 
-| 入口                                               | 适用请求                                 | 交付                                       |
-| -------------------------------------------------- | ---------------------------------------- | ------------------------------------------ |
-| [develop](content/skills/develop/SKILL.md)         | 功能设计、方案比较、实现需求或重构       | 设计依据或授权范围内的代码改动与验证       |
-| [debug](content/skills/debug/SKILL.md)             | 复现、诊断或修复已报告的异常、回归或变慢 | 症状和根因证据。获准修复时附差异及回归结果 |
-| [review](content/skills/review/SKILL.md)           | 审查提交、分支、PR 或工作区改动          | 按影响排序、附位置和触发条件的问题报告     |
-| [investigate](content/skills/investigate/SKILL.md) | 只读调查源码位置、调用链、行为或故障     | 可核实的事实、推断及待确认事项             |
-| [verify](content/skills/verify/SKILL.md)           | 验收已有补丁、版本或产物                 | 实际检查、被检对象、结果、证据和未验证项   |
+| 入口                                                 | 适用请求                                 | 交付                                       |
+| ---------------------------------------------------- | ---------------------------------------- | ------------------------------------------ |
+| [develop](content/skills/develop/SKILL.md)           | 功能设计、方案比较、实现需求或重构       | 设计依据或授权范围内的代码改动与验证       |
+| [debug](content/skills/debug/SKILL.md)               | 复现、诊断或修复已报告的异常、回归或变慢 | 症状和根因证据。获准修复时附差异及回归结果 |
+| [review](content/skills/review/SKILL.md)             | 审查提交、分支、PR 或工作区改动          | 按影响排序、附位置和触发条件的问题报告     |
+| [investigate](content/skills/investigate/SKILL.md)   | 只读调查源码位置、调用链、行为或故障     | 可核实的事实、推断及待确认事项             |
+| [verify](content/skills/verify/SKILL.md)             | 验收已有补丁、版本或产物                 | 实际检查、被检对象、结果、证据和未验证项   |
+| [setup-models](content/skills/setup-models/SKILL.md) | 明确要求设置、更新或清除长期角色模型     | 拟改差异、确认后的配置结果及运行验证状态   |
 
-在已部署对应 Skill 的 Codex 插件中，可直接用普通请求匹配入口，也可在输入框键入 `$` 显式选择。显式选择优先，写入仍需用户授权。从当前源码打包的插件会同时部署五个入口和对应的工作流。[验证范围](#验证范围)
+在已部署对应 Skill 的 Codex 插件中，可直接用普通请求匹配入口，也可在输入框键入 `$` 显式选择。显式选择优先，写入仍需用户授权。[验证范围](#验证范围)
 
 - 「只查清这条调用链」对应 `investigate`，交付有位置和证据的结论。
 - 「比较两个功能设计，只交付方案」对应 `develop`，交付取舍、综合设计及核验依据。[设计比较流程](content/workflows/multi-model.md#设计比较)
@@ -127,7 +132,7 @@ codex plugin list --marketplace praxis-local --json
 
 接口、权限和后台任务按需读取[后端服务](content/guidance/backend.md)。涉及查询、事务、表结构或迁移时读取[关系型数据库](content/guidance/database.md)。
 
-安装方案以客户端为选择单位。当前支持 Codex，整套插件包含五个入口、对应工作流、完整规范及索引。
+安装方案以客户端为选择单位。当前支持 Codex，整套插件包含六个入口、对应工作流、完整规范及索引。
 
 执行任务时，入口根据实际改动读取相关正文。例如，React 页面改动涉及布局时读取前端通用与 React 专项，涉及 TypeScript 类型契约时再读 TypeScript。Python 后端任务按需读取 Python、Backend，以及涉及关系型数据库时的 Database。其余规范文件仅随包存放。[规范索引](content/guidance/README.md)
 
@@ -175,7 +180,7 @@ pnpm test tests/installation/reapply.test.js tests/installation/recovery.test.js
 pnpm test tests/packaging/package.test.js
 ```
 
-打包机安装开发依赖后，可以从源码目录之外执行以下命令。打包时会清理并重新生成 `dist/`，归档包含 CLI、五个 Skills、工作流及模型配置说明、14 份规范及两个索引。
+打包机安装开发依赖后，可以从源码目录之外执行以下命令。打包时会清理并重新生成 `dist/`，归档包含 CLI、六个 Skills、工作流及模型配置说明、14 份规范及两个索引。
 
 ```sh
 npm pack /absolute/path/to/praxis --pack-destination /absolute/path/to/output
@@ -201,7 +206,7 @@ npm pack /absolute/path/to/praxis --pack-destination /absolute/path/to/output
 
 ## 安装预览
 
-安装时用户选择目标客户端。选中 Codex 后，当前版本会部署五个 Skills、对应的工作流和 14 个规范主题。工作流及其索引位于 `references/workflows/`，规范正文及其索引位于 `references/guidance/`，任务运行时按需读取。
+安装时用户选择目标客户端。选中 Codex 后，当前版本会部署六个 Skills、对应的工作流和 14 个规范主题。工作流及其索引位于 `references/workflows/`，规范正文及其索引位于 `references/guidance/`，任务运行时按需读取。
 
 运行 `praxis install` 查看摘要并确认。使用 `praxis install --client codex --yes --lang zh` 进行非交互安装时，仍会显示摘要并执行同一预检。必需依赖缺失或出现归属冲突时，两种方式都会停止安装。
 
@@ -236,6 +241,10 @@ pnpm test tests/installation/selection.test.js tests/installation/plan.test.js
 ```
 
 ## 验证范围
+
+在 macOS 27.2 arm64 的 Codex CLI `0.171.0-alpha.13` 上，已使用同一候选包验证 `setup-models` 的预览、确认、取消及不可用模型提示。新会话的普通独立审查使用已配置的主席位；双席位审查使用了两个不同的实际模型；单次覆盖保留长期配置。短流程完成验证，原生委派次数为零。
+
+同版本的本地 Codex App Server 能发现 `praxis:setup-models`，并在未指定角色或模型的只读审查中实际使用已配置的主席位。用户已确认 Codex App `26.1117.41037` 桌面端能看到该 Skill。桌面端的自定义角色加载和实际执行仍待验证。
 
 | 环境                                            | 已验证                                                                                                                                                                                                                                            | 未验证                                                |
 | ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------- |
