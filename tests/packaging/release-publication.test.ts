@@ -40,7 +40,7 @@ const state = JSON.parse(fs.readFileSync(process.env.REMOTE_STATE, 'utf8'));
 const save = () => fs.writeFileSync(process.env.REMOTE_STATE, JSON.stringify(state));
 const log = (call) => fs.appendFileSync(process.env.CALL_LOG, JSON.stringify(call) + '\\n');
 const releaseTag = 'v0.1.1';
-const registry = '--registry=https://npm.pkg.github.com';
+const registry = '--registry=https://registry.npmjs.org';
 const asset = (archive) => ({
   name: 'onekyuu-praxis-0.1.1.tgz',
   state: 'uploaded',
@@ -126,14 +126,14 @@ log(call);
   };
 }
 
-test('publishes one archive to GitHub Packages and then Releases with the prepared notes', (t) => {
+test('publishes one archive to npm registry and then Releases with the prepared notes', (t) => {
   const release = releaseFixture(t);
   const result = release.run();
   assert.equal(result.status, 0, result.stderr);
   assert.deepEqual(release.calls(), [
     {
       command: 'npm',
-      args: ['publish', release.archive, '--registry=https://npm.pkg.github.com'],
+      args: ['publish', release.archive, '--registry=https://registry.npmjs.org'],
       archive: 'example archive bytes',
     },
     {
@@ -184,7 +184,7 @@ for (const { name, remote, error } of [
   {
     name: 'registry content differs',
     remote: { integrity: 'sha512-conflicting' },
-    error: /GitHub Packages.*conflict/iu,
+    error: /npm registry.*conflict/iu,
   },
   {
     name: 'Release attachment differs',
@@ -199,7 +199,7 @@ for (const { name, remote, error } of [
     },
     error: /GitHub Release.*conflict/iu,
   },
-  { name: 'registry lookup fails', remote: { npmError: 'E503' }, error: /GitHub Packages.*E503/u },
+  { name: 'registry lookup fails', remote: { npmError: 'E503' }, error: /npm registry.*E503/u },
   {
     name: 'Release lookup fails',
     remote: { githubError: true },

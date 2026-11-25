@@ -1,13 +1,14 @@
 {
   "name": "@onekyuu/praxis",
   "version": "0.4.2",
-  "description": "A plugin for multiple coding agent clients that helps produce high-quality code.",
+  "description": "Codex workflows for feature development, debugging, code review, and verification.",
   "repository": {
     "type": "git",
     "url": "https://github.com/onekyuu/praxis.git"
   },
   "publishConfig": {
-    "registry": "https://npm.pkg.github.com"
+    "registry": "https://registry.npmjs.org",
+    "access": "public"
   },
   "files": [
     "dist/**/*.js",
