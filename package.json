@@ -16,6 +16,7 @@
     "content/skills/investigate/SKILL.md",
     "content/skills/review/SKILL.md",
     "content/skills/setup-models/SKILL.md",
+    "content/skills/setup-project/SKILL.md",
     "content/skills/verify/SKILL.md",
     "content/guidance/*.md",
     "content/workflows/*.md"

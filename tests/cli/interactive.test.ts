@@ -128,7 +128,9 @@ test('shows the complete installation preview and publishes only after confirmat
   await cli.waitFor('Select a client');
   cli.type('\n');
   await cli.waitFor('Installation preview');
-  await cli.waitFor('Skills: debug, develop, investigate, review, setup-models, verify');
+  await cli.waitFor(
+    'Skills: debug, develop, investigate, review, setup-models, setup-project, verify',
+  );
   await cli.waitFor('README.md');
   await cli.waitFor('Orchestration availability depends on the current Codex session.');
   await cli.waitFor(fixture.target);

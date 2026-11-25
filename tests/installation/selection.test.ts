@@ -10,7 +10,15 @@ test('resolves the complete Codex resource set in stable order', () => {
 
   const expected = {
     selection: { client: 'codex' },
-    entries: ['debug', 'develop', 'investigate', 'review', 'setup-models', 'verify'],
+    entries: [
+      'debug',
+      'develop',
+      'investigate',
+      'review',
+      'setup-models',
+      'setup-project',
+      'verify',
+    ],
     resources: [
       {
         kind: 'guidance',
@@ -128,6 +136,12 @@ test('resolves the complete Codex resource set in stable order', () => {
       },
       {
         kind: 'skill',
+        id: 'skill:setup-project',
+        entry: 'setup-project',
+        source: 'content/skills/setup-project/SKILL.md',
+      },
+      {
+        kind: 'skill',
         id: 'skill:verify',
         entry: 'verify',
         source: 'content/skills/verify/SKILL.md',
@@ -185,6 +199,12 @@ test('resolves the complete Codex resource set in stable order', () => {
         id: 'workflow:setup-models',
         workflow: 'setup-models',
         source: 'content/workflows/setup-models.md',
+      },
+      {
+        kind: 'workflow',
+        id: 'workflow:setup-project',
+        workflow: 'setup-project',
+        source: 'content/workflows/setup-project.md',
       },
       {
         kind: 'workflow',

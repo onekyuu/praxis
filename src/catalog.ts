@@ -39,6 +39,12 @@ export const SKILL_RESOURCES = {
     entry: 'setup-models',
     source: 'content/skills/setup-models/SKILL.md',
   },
+  'setup-project': {
+    kind: 'skill',
+    id: 'skill:setup-project',
+    entry: 'setup-project',
+    source: 'content/skills/setup-project/SKILL.md',
+  },
   verify: {
     kind: 'skill',
     id: 'skill:verify',
