@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
-const REGISTRY = '--registry=https://npm.pkg.github.com';
+const REGISTRY = '--registry=https://registry.npmjs.org';
 const [, , tag, output] = process.argv;
 const repo = process.env.GITHUB_REPOSITORY;
 let stage = 'read release bundle';
@@ -55,13 +55,13 @@ try {
   const { name, version } = JSON.parse(readFileSync('package.json', 'utf8'));
   const packageVersion = name + '@' + version;
 
-  stage = 'check GitHub Packages';
+  stage = 'check npm registry';
   const integrity = registryIntegrity(packageVersion, directory);
   if (
     integrity !== null &&
     integrity !== 'sha512-' + createHash('sha512').update(archiveBytes).digest('base64')
   ) {
-    throw new Error('GitHub Packages content conflict for ' + packageVersion);
+    throw new Error('npm registry content conflict for ' + packageVersion);
   }
 
   stage = 'find GitHub Release';
@@ -83,7 +83,7 @@ try {
   }
 
   if (integrity === null) {
-    stage = 'publish to GitHub Packages';
+    stage = 'publish to npm registry';
     execFileSync('npm', ['publish', archive, REGISTRY], { cwd: directory, stdio: 'inherit' });
   }
   stage = 'publish GitHub Release';

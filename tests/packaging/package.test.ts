@@ -85,7 +85,7 @@ test('builds and includes a Node ESM CLI entry when packing from a clean source 
   assert.equal(manifest.engines.node, '>=24.0.0');
 });
 
-test('packs the scoped package for the private GitHub registry at the repository version', async (t) => {
+test('packs the scoped package for the public npm registry at the repository version', async (t) => {
   const { archive } = await packFixture(t);
   const manifest = JSON.parse(await readArchiveFile(archive, 'package/package.json'));
   const source = JSON.parse(await readFile(join(REPOSITORY, 'package.json'), 'utf8'));
@@ -94,7 +94,8 @@ test('packs the scoped package for the private GitHub registry at the repository
   assert.match(manifest.description, /\S/u, 'Set a description to prevent fallback to README.md');
   assert.doesNotMatch(manifest.description, /<[^>]+>/u, 'Package description must be plain text');
   assert.equal(manifest.repository.url, 'https://github.com/onekyuu/praxis.git');
-  assert.equal(manifest.publishConfig.registry, 'https://npm.pkg.github.com');
+  assert.equal(manifest.publishConfig.registry, 'https://registry.npmjs.org');
+  assert.equal(manifest.publishConfig.access, 'public');
 });
 
 test('installs all bundled Skills, workflows, guidance, and their links from the npm tarball', async (t) => {

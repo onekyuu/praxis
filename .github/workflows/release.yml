@@ -45,7 +45,7 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
-      packages: write
+      id-token: write
     steps:
       - uses: actions/checkout@v7
         with:
@@ -54,14 +54,11 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: '24'
-          registry-url: 'https://npm.pkg.github.com'
-          scope: '@onekyuu'
       - uses: actions/download-artifact@v8
         with:
           artifact-ids: ${{ needs.prepare.outputs.bundle }}
           path: ${{ runner.temp }}/praxis-release/
-      - name: Publish to GitHub Packages and Releases
+      - name: Publish to npm and GitHub Releases
         env:
-          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: node .github/scripts/publish-release.mjs "$GITHUB_REF_NAME" "$RUNNER_TEMP/praxis-release"
