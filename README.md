@@ -1,4 +1,15 @@
-# Praxis
+<h1 align="center">Praxis</h1>
+
+<p align="center"><em>/ˈpræk.sɪs/</em></p>
+
+<div align="center">
+
+[![CI](https://github.com/onekyuu/praxis/actions/workflows/ci.yml/badge.svg?branch=main&event=push)](https://github.com/onekyuu/praxis/actions/workflows/ci.yml)
+[![codecov](https://codecov.io/github/onekyuu/praxis/graph/badge.svg?token=YG383ZZQT4)](https://codecov.io/github/onekyuu/praxis)
+[![Node.js 24+](https://img.shields.io/badge/Node.js-24%2B-339933?logo=nodedotjs&logoColor=white)](#快速安装)
+[![License MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+
+</div>
 
 Praxis 为 Codex 提供开发、调试、审查和验收工作流。它按任务读取工程规范，沿用项目已有的约定，并在交付时说明改了什么、运行了哪些检查。
 
