@@ -115,6 +115,7 @@ test('generates a complete Codex plugin with links between skills, workflows, an
     'develop',
     'investigate',
     'review',
+    'setup-git',
     'setup-models',
     'setup-project',
     'verify',
@@ -153,6 +154,7 @@ test('generates a complete Codex plugin with links between skills, workflows, an
     'multi-model.md',
     'orchestration.md',
     'review.md',
+    'setup-git.md',
     'setup-models.md',
     'setup-project.md',
     'verify.md',
@@ -166,6 +168,12 @@ test('generates a complete Codex plugin with links between skills, workflows, an
     const workflowLinks = localLinks(await readFile(workflowFile, 'utf8'));
     assert.ok(skillLinks.includes(`../../references/workflows/${entry}.md`), entry);
     assert.ok(workflowLinks.includes(`../../skills/${entry}/SKILL.md`), entry);
+    if (entry === 'setup-git') {
+      const implementation = await readFile(join(guidanceDirectory, 'implementation.md'), 'utf8');
+      assert.ok(localLinks(implementation).includes('../workflows/setup-git.md#读取生效模式'));
+      assert.ok(workflowLinks.includes('../guidance/implementation.md#git-分支与提交'));
+      continue;
+    }
     if (entry === 'setup-project') {
       assert.ok(workflowLinks.includes('develop.md'), entry);
       continue;

@@ -50,7 +50,7 @@ test('prints the installation summary and installs Codex with explicit non-inter
 
   assert.match(
     stdout,
-    /Installation preview[\s\S]*Skills: debug, develop, investigate, review, setup-models, setup-project, verify[\s\S]*Installation complete/,
+    /Installation preview[\s\S]*Skills: debug, develop, investigate, review, setup-git, setup-models, setup-project, verify[\s\S]*Installation complete/,
   );
   assert.ok(stdout.includes(fixture.target));
   assert.match(stdout, /^Candidate version: \d/m);

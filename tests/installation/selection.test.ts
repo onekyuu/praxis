@@ -15,6 +15,7 @@ test('resolves the complete Codex resource set in stable order', () => {
       'develop',
       'investigate',
       'review',
+      'setup-git',
       'setup-models',
       'setup-project',
       'verify',
@@ -130,6 +131,12 @@ test('resolves the complete Codex resource set in stable order', () => {
       },
       {
         kind: 'skill',
+        id: 'skill:setup-git',
+        entry: 'setup-git',
+        source: 'content/skills/setup-git/SKILL.md',
+      },
+      {
+        kind: 'skill',
         id: 'skill:setup-models',
         entry: 'setup-models',
         source: 'content/skills/setup-models/SKILL.md',
@@ -193,6 +200,12 @@ test('resolves the complete Codex resource set in stable order', () => {
         id: 'workflow:review',
         workflow: 'review',
         source: 'content/workflows/review.md',
+      },
+      {
+        kind: 'workflow',
+        id: 'workflow:setup-git',
+        workflow: 'setup-git',
+        source: 'content/workflows/setup-git.md',
       },
       {
         kind: 'workflow',
