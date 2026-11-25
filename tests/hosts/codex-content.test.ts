@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
-import { cp, mkdir, mkdtemp, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
+import { cp, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { homedir, tmpdir } from 'node:os';
 import { join, relative, resolve } from 'node:path';
 import test, { type TestContext } from 'node:test';
@@ -27,10 +27,81 @@ async function fixture(t: TestContext) {
   return { directory, marketplaceDirectory, pluginDirectory, resources: selected.value.resources };
 }
 
-function localLinks(markdown: string): string[] {
-  return [...markdown.matchAll(/\]\(([^)\s]+)\)/g)]
-    .map(([, link]) => link)
-    .filter((link) => !/^(?:https?:|mailto:|#)/i.test(link));
+// The bundled documents use ATX headings and inline Markdown links.
+function proseOutsideFences(markdown: string): string {
+  const lines: string[] = [];
+  let fence = '';
+  for (const line of markdown.split('\n')) {
+    const marker = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line);
+    if (fence) {
+      if (marker?.[1].startsWith(fence) && !marker[2].trim()) fence = '';
+    } else if (marker) {
+      fence = marker[1];
+    } else {
+      lines.push(line);
+    }
+  }
+  return lines.join('\n');
+}
+
+function localLinks(prose: string): string[] {
+  return [...prose.matchAll(/\]\(\s*(?:<([^>]+)>|([^\s)]+))/g)]
+    .map(([, bracketed, plain]) => bracketed ?? plain)
+    .filter((link) => !/^(?:https?:|mailto:)/i.test(link));
+}
+
+function headingIds(prose: string): Set<string> {
+  const ids = new Set<string>();
+  for (const [, heading] of prose.matchAll(/^ {0,3}#{1,6}[ \t]+(.+)$/gm)) {
+    const base = heading
+      .trim()
+      .replace(/\s+#+$/, '')
+      .toLowerCase()
+      .replace(/[^\p{L}\p{M}\p{N}_ -]/gu, '')
+      .replaceAll(' ', '-');
+    let id = base;
+    for (let suffix = 1; ids.has(id); suffix++) id = `${base}-${suffix}`;
+    ids.add(id);
+  }
+  return ids;
+}
+
+async function assertDocumentLinks(documents: string[]) {
+  const links = new Map<string, string[]>();
+  const headings = new Map<string, Set<string>>();
+  for (const document of documents) {
+    const prose = proseOutsideFences(await readFile(document, 'utf8'));
+    links.set(document, localLinks(prose));
+    headings.set(document, headingIds(prose));
+  }
+
+  for (const [document, references] of links) {
+    for (const link of references) {
+      const url = new URL(link, pathToFileURL(document));
+      const target = headings.get(fileURLToPath(url));
+      assert.ok(target, `${document}: ${link}`);
+      if (url.hash) {
+        assert.ok(target.has(decodeURIComponent(url.hash.slice(1))), `${document}: ${link}`);
+      }
+    }
+  }
+}
+
+for (const sameDocument of [true, false]) {
+  test(`detects a renamed heading in a ${sameDocument ? 'same-document' : 'cross-document'} link`, async (t) => {
+    const { directory } = await fixture(t);
+    const source = join(directory, 'source.md');
+    const target = sameDocument ? source : join(directory, 'target.md');
+    const link = `[See section](${sameDocument ? '' : 'target.md'}#git-%E7%BA%A6%E5%AE%9A-1)`;
+    const documents = sameDocument ? [source] : [source, target];
+    if (!sameDocument) await writeFile(source, link);
+    const intro = sameDocument ? link : '';
+    await writeFile(target, `${intro}\n\n## Git 约定\n\n## Git 约定\n`);
+    await assertDocumentLinks(documents);
+
+    await writeFile(target, `${intro}\n\n## Git 约定\n\n## 新标题\n\n~~~md\n## Git 约定\n~~~\n`);
+    await assert.rejects(assertDocumentLinks(documents), /git-%E7%BA%A6%E5%AE%9A-1/);
+  });
 }
 
 test('generates a complete Codex plugin with links between skills, workflows, and guidance', async (t) => {
@@ -107,13 +178,7 @@ test('generates a complete Codex plugin with links between skills, workflows, an
     ['plugin.json', ...documents.map((file) => relative(pluginDirectory, file))].sort(),
   );
 
-  for (const document of documents) {
-    for (const link of localLinks(await readFile(document, 'utf8'))) {
-      const target = fileURLToPath(new URL(link, pathToFileURL(document)));
-      assert.ok(documents.includes(target), link);
-      assert.ok((await stat(target)).isFile(), link);
-    }
-  }
+  await assertDocumentLinks(documents);
 });
 
 for (const link of ['missing.md', '../../../outside.md']) {
