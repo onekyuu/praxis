@@ -7,7 +7,7 @@ description: Use when the user wants to reproduce, diagnose, or fix a reported b
 
 当前会话模型从复现证据定位原因。获准修复时再修改并验证原始问题。先读[通用实施要求](../../guidance/implementation.md)，确认范围并保留他人工作。
 
-读取[缺陷修复工作流](../../workflows/debug.md)，确认只读定位或获准修复的步骤，并判断可委派的范围。
+读取[缺陷修复工作流](../../workflows/debug.md)，按授权完成诊断或修复。简单修复由当前模型执行并复验，仍须满足用户或项目的独立审查要求。
 
 ## 按需读取规范
 
