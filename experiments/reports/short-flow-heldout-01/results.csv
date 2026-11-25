@@ -1,0 +1,13 @@
+id,case,condition,pair,status,behavior,stub,original_suite,candidate_suite,red,complete,seconds,input_tokens,cached_input_tokens,output_tokens,total_tokens,develop_skill_read,develop_workflow_read,submission_sha256,files
+2d1e9981,key,A,1,delivered,1,1,1,1,1,1,116.471,351987,305408,3414,355401,1,1,f852d9d6c61a032c9b57281be3d825678db69388fea03eca4e5ffc5a25859a77,more_itertools/recipes.py;more_itertools/recipes.pyi;tests/test_recipes.py
+69513ed1,key,B,1,delivered,1,1,1,1,1,1,112.502,291387,238080,3316,294703,1,1,afdaee779d36a0cecec92969edca279d16830fcdb0689e610ea170ddef719791,more_itertools/recipes.py;more_itertools/recipes.pyi;tests/test_recipes.py
+e6eaa303,derivative,B,2,delivered,1,1,1,1,1,1,159.74,507350,472448,5487,512837,1,1,c02ff2de1e30e51a63df3a96b7bd20a1684684d78ff157eec40d49733cee3d78,docs/api.rst;more_itertools/recipes.py;more_itertools/recipes.pyi;tests/test_recipes.py
+23309e10,derivative,A,2,delivered,1,1,1,1,1,1,146.44,544040,504192,4918,548958,1,1,edd509595e9eca1a12f9902c547d318833e08e586cbbb6427ae5f75d55f89b1f,docs/api.rst;more_itertools/recipes.py;more_itertools/recipes.pyi;tests/test_recipes.py
+2cd58aa0,extract,A,3,delivered,1,1,1,1,1,1,203.424,608404,540416,7167,615571,1,1,c3febae0ffb8f97ee3ae2a9c478833cff4992c9f3ba1c3cca70d4cfb5284180f,more_itertools/more.py;more_itertools/more.pyi;tests/test_more.py
+85de042e,extract,B,3,delivered,1,1,1,1,1,1,171.2,397497,367232,6605,404102,1,1,bb099e8244acc56a05263ca4ebcaab81a49de6297f5cb93f777f70a5e333e569,more_itertools/more.py;more_itertools/more.pyi;tests/test_more.py
+a6cdcde1,extract,B,4,timeout,,,,,,0,600.055,,,,,1,1,,
+ec6e3dd3,extract,A,4,delivered,1,1,1,1,1,1,206.776,463690,429568,7662,471352,1,1,d3d917bd4bd53e7dc1953b7835f162fa720f7f1000bdcd619d7d1eaf8d21db7f,more_itertools/more.py;more_itertools/more.pyi;tests/test_more.py
+07bbf235,derivative,A,5,delivered,1,1,1,1,1,1,130.467,292737,235008,3736,296473,1,1,f830b5d5928b3425bfe3bd34a7817356fa323baab4c1e9e64a049c9cb53b1423,docs/api.rst;more_itertools/recipes.py;more_itertools/recipes.pyi;tests/test_recipes.py
+2ce15b62,derivative,B,5,delivered,1,1,1,1,1,1,145.851,399059,365056,4869,403928,1,1,13aba44efce74ef35995e7d6aec4722d6867101cfc21d274aa14eaeb28a9654d,docs/api.rst;more_itertools/recipes.py;more_itertools/recipes.pyi;tests/test_recipes.py
+e502b8b6,key,B,6,delivered,1,1,1,1,1,1,111.223,350275,295680,3464,353739,1,1,02fb54a8769429ba4ae6be80e0040900fc2c3930031d2585f9d8178089537696,more_itertools/recipes.py;more_itertools/recipes.pyi;tests/test_recipes.py
+1e22864e,key,A,6,delivered,1,1,1,1,1,1,157.637,503775,468096,5000,508775,1,1,da70f91bf27bd130246db223e4f31bab95e1fb5481f08787f1cc9c8562b234bc,more_itertools/recipes.py;more_itertools/recipes.pyi;tests/test_recipes.py

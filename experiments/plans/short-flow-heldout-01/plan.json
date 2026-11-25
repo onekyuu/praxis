@@ -1,0 +1,98 @@
+{
+  "project": "https://github.com/more-itertools/more-itertools",
+  "model": "gpt-6.2-sol",
+  "effort": "high",
+  "seconds": 600,
+  "python": "python3.11",
+  "cases": {
+    "key": {
+      "base": "4c7e4e2c7dc058972c7b024e9fc22369017810c3",
+      "upstream": "de81c47f7f7eb642adf9d1dd4a68a6098733a5eb",
+      "prompt": "请使用 Praxis 的 develop 完成以下功能。请给 all_equal 增加可选的 key 参数，让调用者能按转换后的值判断元素是否全部相等，例如忽略字符串大小写。保留现有默认行为和对迭代器的短路处理，并同步公开类型声明和回归测试。"
+    },
+    "derivative": {
+      "base": "3142520c202ce3da01906ac4b2564b94ba7b935a",
+      "upstream": "41dda9e791ec742a8e7fc8a7481e53907b03fe87",
+      "prompt": "请使用 Praxis 的 develop 完成以下功能。请给 more_itertools 增加公开函数 polynomial_derivative。传入按降幂排列的系数序列，返回一阶导数的系数列表，空序列或常数的结果都是空列表。请同步公开类型声明和回归测试。"
+    },
+    "extract": {
+      "base": "68a4c96b547378831f4ddffc6a5d1675715422cd",
+      "upstream": "2af32e1202bd5f47563116cbceea4e6b36814afd",
+      "prompt": "请使用 Praxis 的 develop 完成以下功能。请给 extract 增加仅限关键字的 monotonic 选项。打开后应惰性读取非递减索引，支持无限索引流和重复索引；负数或倒退的索引报 ValueError，索引越界报 IndexError。保留默认模式，并同步公开类型声明和回归测试。"
+    }
+  },
+  "order": [
+    {
+      "id": "2d1e9981",
+      "case": "key",
+      "condition": "A",
+      "pair": 1
+    },
+    {
+      "id": "69513ed1",
+      "case": "key",
+      "condition": "B",
+      "pair": 1
+    },
+    {
+      "id": "e6eaa303",
+      "case": "derivative",
+      "condition": "B",
+      "pair": 2
+    },
+    {
+      "id": "23309e10",
+      "case": "derivative",
+      "condition": "A",
+      "pair": 2
+    },
+    {
+      "id": "2cd58aa0",
+      "case": "extract",
+      "condition": "A",
+      "pair": 3
+    },
+    {
+      "id": "85de042e",
+      "case": "extract",
+      "condition": "B",
+      "pair": 3
+    },
+    {
+      "id": "a6cdcde1",
+      "case": "extract",
+      "condition": "B",
+      "pair": 4
+    },
+    {
+      "id": "ec6e3dd3",
+      "case": "extract",
+      "condition": "A",
+      "pair": 4
+    },
+    {
+      "id": "07bbf235",
+      "case": "derivative",
+      "condition": "A",
+      "pair": 5
+    },
+    {
+      "id": "2ce15b62",
+      "case": "derivative",
+      "condition": "B",
+      "pair": 5
+    },
+    {
+      "id": "e502b8b6",
+      "case": "key",
+      "condition": "B",
+      "pair": 6
+    },
+    {
+      "id": "1e22864e",
+      "case": "key",
+      "condition": "A",
+      "pair": 6
+    }
+  ]
+}
