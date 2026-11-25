@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.5.0] - 2026-11-25
+
+### 新增
+
+- 新增 `praxis:setup-project`，可按团队模板初始化项目，先预览目录、文件和命令，再确认生成。
+- Praxis CLI 可从公共 npm 安装。运行 `npm install --global @onekyuu/praxis` 获取 CLI，再用 `praxis install` 接入 Codex。
+
+### 改进
+
+- 接手已有项目时，`investigate` 可给出启动与测试命令，并沿一个典型功能标出源码阅读顺序。
+
 ## [0.4.2] - 2026-11-25
 
 ### 改进

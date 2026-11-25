@@ -1,6 +1,6 @@
 {
   "name": "@onekyuu/praxis",
-  "version": "0.4.2",
+  "version": "0.5.0",
   "description": "Codex workflows for feature development, debugging, code review, and verification.",
   "repository": {
     "type": "git",
