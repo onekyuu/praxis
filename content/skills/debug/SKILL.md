@@ -5,7 +5,7 @@ description: Use when the user wants to reproduce, diagnose, or fix a reported b
 
 # 缺陷修复
 
-当前会话模型从复现证据定位原因。获准修复时再修改并验证原始问题。先读[通用实施要求](../../guidance/implementation.md)，确认范围并保留他人工作。
+当前会话模型从复现证据定位原因。获准修复时再修改并验证原始问题。先读[通用实施要求](../../guidance/implementation.md)，确认诊断或修复范围。获准修复时，在首次写入前选好任务分支，回归验证后按生效的本地提交偏好收尾。
 
 读取[缺陷修复工作流](../../workflows/debug.md)，按授权完成诊断或修复。简单修复由当前模型执行并复验，仍须满足用户或项目的独立审查要求。
 

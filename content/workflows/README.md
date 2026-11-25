@@ -11,6 +11,7 @@
 | 指定改动的问题报告，或审查后修复     | [review](review.md)               |
 | 项目上手说明或有证据的源码调查结论   | [investigate](investigate.md)     |
 | 当前版本、已有补丁或产物的验收结果   | [verify](verify.md)               |
+| 提交偏好或单独提交、推送已有改动     | [setup-git](setup-git.md)         |
 | 明确要求设置、更新或清除长期角色模型 | [setup-models](setup-models.md)   |
 | 新项目骨架与初始化选择               | [setup-project](setup-project.md) |
 
