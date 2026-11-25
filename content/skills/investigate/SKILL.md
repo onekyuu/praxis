@@ -1,6 +1,6 @@
 ---
 name: investigate
-description: Use when the user wants to understand source locations, call chains, observed behavior, or a fault without changing code, including 只读调查、解释调用链、仅定位故障原因。
+description: Use when the user wants an orientation to an existing project (how to run or test it, where to start reading), or a read-only investigation of source locations, call chains, observed behavior, or a fault. 包括熟悉已有项目、了解项目结构、只读调查、解释调用链和仅定位故障原因。
 ---
 
 # 只读调查

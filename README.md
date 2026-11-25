@@ -95,13 +95,14 @@ Praxis 的安装、升级和卸载都保留 `~/.local/share/praxis/role-models.j
 | [develop](content/skills/develop/SKILL.md)           | 功能设计、方案比较、实现需求或重构       | 设计依据或授权范围内的代码改动与验证       |
 | [debug](content/skills/debug/SKILL.md)               | 复现、诊断或修复已报告的异常、回归或变慢 | 症状和根因证据。获准修复时附差异及回归结果 |
 | [review](content/skills/review/SKILL.md)             | 审查提交、分支、PR 或工作区改动          | 按影响排序、附位置和触发条件的问题报告     |
-| [investigate](content/skills/investigate/SKILL.md)   | 只读调查源码位置、调用链、行为或故障     | 可核实的事实、推断及待确认事项             |
+| [investigate](content/skills/investigate/SKILL.md)   | 熟悉已有项目，查证调用链、行为或故障     | 有来源的项目上手说明或调查结论             |
 | [verify](content/skills/verify/SKILL.md)             | 验收已有补丁、版本或产物                 | 实际检查、被检对象、结果、证据和未验证项   |
 | [setup-models](content/skills/setup-models/SKILL.md) | 明确要求设置、更新或清除长期角色模型     | 拟改差异、确认后的配置结果及运行验证状态   |
 
 在已部署对应 Skill 的 Codex 插件中，可直接用普通请求匹配入口，也可在输入框键入 `$` 显式选择。显式选择优先，写入仍需用户授权。[验证范围](#验证范围)
 
 - 「只查清这条调用链」对应 `investigate`，交付有位置和证据的结论。
+- 「刚接手这个项目，怎么跑、怎么测、先读哪里？」也对应 `investigate`，会给出命令及其验证情况，并沿一个典型功能指出阅读起点。
 - 「比较两个功能设计，只交付方案」对应 `develop`，交付取舍、综合设计及核验依据。[设计比较流程](content/workflows/multi-model.md#设计比较)
 - 「核对当前补丁是否满足验收条件」对应 `verify`，执行已有检查并报告结果。
 - 「审查这份差异」对应 `review`，在问题报告处结束。「审查并修复确认的问题」可在授权范围内修复并复验。

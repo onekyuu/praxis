@@ -9,7 +9,7 @@
 | 功能设计、方案比较或授权的代码改动   | [develop](develop.md)           |
 | 已报告故障的复现、诊断或修复结果     | [debug](debug.md)               |
 | 指定改动的问题报告，或审查后修复     | [review](review.md)             |
-| 源码位置、调用关系或有证据的事实结论 | [investigate](investigate.md)   |
+| 项目上手说明或有证据的源码调查结论   | [investigate](investigate.md)   |
 | 当前版本、已有补丁或产物的验收结果   | [verify](verify.md)             |
 | 明确要求设置、更新或清除长期角色模型 | [setup-models](setup-models.md) |
 
