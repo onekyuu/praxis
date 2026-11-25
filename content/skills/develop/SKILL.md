@@ -7,7 +7,7 @@ description: Use when the user requests a feature design or design comparison, o
 
 当前会话模型按任务范围交付设计或代码及实际验证证据。先读[通用实施要求](../../guidance/implementation.md)，确认项目约定、正确性和授权边界。
 
-按[功能开发工作流](../../workflows/develop.md)确认行为、实施并验证。根据任务风险和审查要求展开相应步骤。
+开始写代码前，若要创建项目或可独立使用的子项目，而目标目录为空或只有 README、锁文件等零散资产，先按[项目初始化工作流](../../workflows/setup-project.md)展示推荐、等待选择和预览确认。单文件工具也适用。已有结构可承接需求时，直接按[功能开发工作流](../../workflows/develop.md)确认行为、实施并验证。
 
 ## 按需读取规范
 

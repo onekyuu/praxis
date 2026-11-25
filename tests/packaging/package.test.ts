@@ -97,7 +97,7 @@ test('packs the scoped package for the private GitHub registry at the repository
   assert.equal(manifest.publishConfig.registry, 'https://npm.pkg.github.com');
 });
 
-test('installs all six Skills, workflows, guidance, and their links from the npm tarball', async (t) => {
+test('installs all bundled Skills, workflows, guidance, and their links from the npm tarball', async (t) => {
   const { archive, entries } = await packFixture(t);
   const expected = [
     'skills/debug/SKILL.md',
@@ -105,6 +105,7 @@ test('installs all six Skills, workflows, guidance, and their links from the npm
     'skills/investigate/SKILL.md',
     'skills/review/SKILL.md',
     'skills/setup-models/SKILL.md',
+    'skills/setup-project/SKILL.md',
     'skills/verify/SKILL.md',
     'workflows/README.md',
     'workflows/codex-models.md',
@@ -115,6 +116,7 @@ test('installs all six Skills, workflows, guidance, and their links from the npm
     'workflows/orchestration.md',
     'workflows/review.md',
     'workflows/setup-models.md',
+    'workflows/setup-project.md',
     'workflows/verify.md',
     'guidance/README.md',
     'guidance/backend.md',
@@ -160,6 +162,7 @@ test('installs all six Skills, workflows, guidance, and their links from the npm
     'investigate',
     'review',
     'setup-models',
+    'setup-project',
     'verify',
   ]);
   const workflows = join(fixture.target, 'references', 'workflows');

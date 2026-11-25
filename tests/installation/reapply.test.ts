@@ -197,7 +197,15 @@ test('leaves an attached and complete same-version installation untouched', asyn
 });
 
 async function assertCompleteResources(targetDirectory: string, packageDirectory: string) {
-  const entries = ['debug', 'develop', 'investigate', 'review', 'setup-models', 'verify'];
+  const entries = [
+    'debug',
+    'develop',
+    'investigate',
+    'review',
+    'setup-models',
+    'setup-project',
+    'verify',
+  ];
   assert.deepEqual((await readdir(join(targetDirectory, 'skills'))).sort(), entries);
   for (const entry of entries) {
     const source = await readFile(
@@ -221,6 +229,7 @@ async function assertCompleteResources(targetDirectory: string, packageDirectory
     'orchestration.md',
     'review.md',
     'setup-models.md',
+    'setup-project.md',
     'verify.md',
   ]);
   const sourceDirectory = join(packageDirectory, 'content', 'guidance');

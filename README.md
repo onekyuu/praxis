@@ -58,7 +58,7 @@ praxis status
 
 ### Codex App、CLI 与重载
 
-使用同一 Codex 用户配置的桌面 App 和 CLI 共用一次接入。Praxis 在 `~/.local/share/praxis/codex/marketplace/` 生成本地来源 `praxis-local`，其清单位于 `.agents/plugins/marketplace.json`。当前源码生成的插件 `praxis@praxis-local` 位于该来源的 `plugins/praxis/`，其中有 `plugin.json`、六个 `skills/*/SKILL.md`、`references/guidance/`、`references/workflows/` 和 `.praxis-install.json` 归属记录。共享编排工作流随插件部署到 `references/workflows/orchestration.md`。
+使用同一 Codex 用户配置的桌面 App 和 CLI 共用一次接入。Praxis 在 `~/.local/share/praxis/codex/marketplace/` 生成本地来源 `praxis-local`，其清单位于 `.agents/plugins/marketplace.json`。当前源码生成的插件 `praxis@praxis-local` 位于该来源的 `plugins/praxis/`，其中有 `plugin.json`、七个 `skills/*/SKILL.md`、`references/guidance/`、`references/workflows/` 和 `.praxis-install.json` 归属记录。共享编排工作流随插件部署到 `references/workflows/orchestration.md`。
 
 安装或升级后，Codex App 可退出并重新打开，再新建会话。Codex CLI 可结束旧会话，再运行 `codex` 启动新会话。插件缓存由 Codex 管理，更新时由 Praxis 调用宿主刷新。需要确认启用状态时，可运行以下命令。
 
@@ -90,14 +90,15 @@ Praxis 的安装、升级和卸载都保留 `~/.local/share/praxis/role-models.j
 
 ## 任务入口
 
-| 入口                                                 | 适用请求                                 | 交付                                       |
-| ---------------------------------------------------- | ---------------------------------------- | ------------------------------------------ |
-| [develop](content/skills/develop/SKILL.md)           | 功能设计、方案比较、实现需求或重构       | 设计依据或授权范围内的代码改动与验证       |
-| [debug](content/skills/debug/SKILL.md)               | 复现、诊断或修复已报告的异常、回归或变慢 | 症状和根因证据。获准修复时附差异及回归结果 |
-| [review](content/skills/review/SKILL.md)             | 审查提交、分支、PR 或工作区改动          | 按影响排序、附位置和触发条件的问题报告     |
-| [investigate](content/skills/investigate/SKILL.md)   | 熟悉已有项目，查证调用链、行为或故障     | 有来源的项目上手说明或调查结论             |
-| [verify](content/skills/verify/SKILL.md)             | 验收已有补丁、版本或产物                 | 实际检查、被检对象、结果、证据和未验证项   |
-| [setup-models](content/skills/setup-models/SKILL.md) | 明确要求设置、更新或清除长期角色模型     | 拟改差异、确认后的配置结果及运行验证状态   |
+| 入口                                                   | 适用请求                                 | 交付                                             |
+| ------------------------------------------------------ | ---------------------------------------- | ------------------------------------------------ |
+| [develop](content/skills/develop/SKILL.md)             | 功能设计、方案比较、实现需求或重构       | 设计依据或授权范围内的代码改动与验证             |
+| [debug](content/skills/debug/SKILL.md)                 | 复现、诊断或修复已报告的异常、回归或变慢 | 症状和根因证据。获准修复时附差异及回归结果       |
+| [review](content/skills/review/SKILL.md)               | 审查提交、分支、PR 或工作区改动          | 按影响排序、附位置和触发条件的问题报告           |
+| [investigate](content/skills/investigate/SKILL.md)     | 熟悉已有项目，查证调用链、行为或故障     | 有来源的项目上手说明或调查结论                   |
+| [verify](content/skills/verify/SKILL.md)               | 验收已有补丁、版本或产物                 | 实际检查、被检对象、结果、证据和未验证项         |
+| [setup-models](content/skills/setup-models/SKILL.md)   | 明确要求设置、更新或清除长期角色模型     | 拟改差异、确认后的配置结果及运行验证状态         |
+| [setup-project](content/skills/setup-project/SKILL.md) | 新项目或子项目的初始化                   | 五项推荐、文件与命令预览、确认后的骨架和检查结果 |
 
 在已部署对应 Skill 的 Codex 插件中，可直接用普通请求匹配入口，也可在输入框键入 `$` 显式选择。显式选择优先，写入仍需用户授权。[验证范围](#验证范围)
 
@@ -106,6 +107,8 @@ Praxis 的安装、升级和卸载都保留 `~/.local/share/praxis/role-models.j
 - 「比较两个功能设计，只交付方案」对应 `develop`，交付取舍、综合设计及核验依据。[设计比较流程](content/workflows/multi-model.md#设计比较)
 - 「核对当前补丁是否满足验收条件」对应 `verify`，执行已有检查并报告结果。
 - 「审查这份差异」对应 `review`，在问题报告处结束。「审查并修复确认的问题」可在授权范围内修复并复验。
+
+「用团队模板初始化这个项目」可直接选 `setup-project`。在缺少可沿用骨架的目录请求开发功能时，`develop` 也会引导初始化。可以采用整套推荐、逐项调整或自定义；确认文件和命令预览后才开始生成。[项目初始化工作流](content/workflows/setup-project.md)
 
 低风险、范围明确且有稳定检查入口的任务可以走短流程，保留目标、必要检查和实际结果。涉及持久化、权限、失败恢复或跨调用边界的任务展开相关步骤。[工作流索引](content/workflows/README.md)
 
@@ -133,7 +136,7 @@ Praxis 的安装、升级和卸载都保留 `~/.local/share/praxis/role-models.j
 
 接口、权限和后台任务按需读取[后端服务](content/guidance/backend.md)。涉及查询、事务、表结构或迁移时读取[关系型数据库](content/guidance/database.md)。
 
-安装方案以客户端为选择单位。当前支持 Codex，整套插件包含六个入口、对应工作流、完整规范及索引。
+安装方案以客户端为选择单位。当前支持 Codex，整套插件包含七个入口、对应工作流、完整规范及索引。
 
 执行任务时，入口根据实际改动读取相关正文。例如，React 页面改动涉及布局时读取前端通用与 React 专项，涉及 TypeScript 类型契约时再读 TypeScript。Python 后端任务按需读取 Python、Backend，以及涉及关系型数据库时的 Database。其余规范文件仅随包存放。[规范索引](content/guidance/README.md)
 
@@ -181,7 +184,7 @@ pnpm test tests/installation/reapply.test.js tests/installation/recovery.test.js
 pnpm test tests/packaging/package.test.js
 ```
 
-打包机安装开发依赖后，可以从源码目录之外执行以下命令。打包时会清理并重新生成 `dist/`，归档包含 CLI、六个 Skills、工作流及模型配置说明、14 份规范及两个索引。
+打包机安装开发依赖后，可以从源码目录之外执行以下命令。打包时会清理并重新生成 `dist/`，归档包含 CLI、七个 Skills、工作流及模型配置说明、14 份规范及两个索引。
 
 ```sh
 npm pack /absolute/path/to/praxis --pack-destination /absolute/path/to/output
@@ -207,7 +210,7 @@ npm pack /absolute/path/to/praxis --pack-destination /absolute/path/to/output
 
 ## 安装预览
 
-安装时用户选择目标客户端。选中 Codex 后，当前版本会部署六个 Skills、对应的工作流和 14 个规范主题。工作流及其索引位于 `references/workflows/`，规范正文及其索引位于 `references/guidance/`，任务运行时按需读取。
+安装时用户选择目标客户端。选中 Codex 后，当前版本会部署七个 Skills、对应的工作流和 14 个规范主题。工作流及其索引位于 `references/workflows/`，规范正文及其索引位于 `references/guidance/`，任务运行时按需读取。
 
 运行 `praxis install` 查看摘要并确认。使用 `praxis install --client codex --yes --lang zh` 进行非交互安装时，仍会显示摘要并执行同一预检。必需依赖缺失或出现归属冲突时，两种方式都会停止安装。
 

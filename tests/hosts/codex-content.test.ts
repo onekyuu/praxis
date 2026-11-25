@@ -110,7 +110,15 @@ test('generates a complete Codex plugin with links between skills, workflows, an
   await generateCodexPlugin(resources, marketplaceDirectory, packageDirectory);
 
   assert.ok(existsSync(pluginDirectory), '应生成 Codex 插件目录');
-  const skills = ['debug', 'develop', 'investigate', 'review', 'setup-models', 'verify'];
+  const skills = [
+    'debug',
+    'develop',
+    'investigate',
+    'review',
+    'setup-models',
+    'setup-project',
+    'verify',
+  ];
   assert.deepEqual((await readdir(join(pluginDirectory, 'skills'))).sort(), skills);
   for (const entry of skills) {
     assert.deepEqual(await readdir(join(pluginDirectory, 'skills', entry)), ['SKILL.md']);
@@ -146,6 +154,7 @@ test('generates a complete Codex plugin with links between skills, workflows, an
     'orchestration.md',
     'review.md',
     'setup-models.md',
+    'setup-project.md',
     'verify.md',
   ];
   assert.deepEqual((await readdir(workflowDirectory)).sort(), workflows);
@@ -157,6 +166,14 @@ test('generates a complete Codex plugin with links between skills, workflows, an
     const workflowLinks = localLinks(await readFile(workflowFile, 'utf8'));
     assert.ok(skillLinks.includes(`../../references/workflows/${entry}.md`), entry);
     assert.ok(workflowLinks.includes(`../../skills/${entry}/SKILL.md`), entry);
+    if (entry === 'setup-project') {
+      assert.ok(workflowLinks.includes('develop.md'), entry);
+      continue;
+    }
+    if (entry === 'develop') {
+      assert.ok(skillLinks.includes('../../references/workflows/setup-project.md'), entry);
+      assert.ok(workflowLinks.includes('setup-project.md'), entry);
+    }
     assert.ok(workflowLinks.includes('README.md#步骤状态与证据'), entry);
     if (entry === 'setup-models') {
       assert.ok(workflowLinks.includes('codex-models.md'), entry);

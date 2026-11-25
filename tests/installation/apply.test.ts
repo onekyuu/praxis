@@ -394,6 +394,7 @@ test('publishes a complete plugin and pending ownership record before host regis
         'investigate',
         'review',
         'setup-models',
+        'setup-project',
         'verify',
       ]);
       assert.deepEqual((await readdir(join(targetDirectory, 'references', 'workflows'))).sort(), [
@@ -406,6 +407,7 @@ test('publishes a complete plugin and pending ownership record before host regis
         'orchestration.md',
         'review.md',
         'setup-models.md',
+        'setup-project.md',
         'verify.md',
       ]);
       assert.equal((await readdir(join(targetDirectory, 'references', 'guidance'))).length, 15);
