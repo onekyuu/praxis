@@ -13,7 +13,7 @@ import {
   unlink,
   writeFile,
 } from 'node:fs/promises';
-import { dirname, join, resolve } from 'node:path';
+import { dirname, isAbsolute, join, parse, relative, resolve, sep } from 'node:path';
 
 export interface ConfigTarget {
   readonly root: string;
@@ -138,5 +138,38 @@ export async function withConfigLock<T>(target: ConfigTarget, apply: () => Promi
     return await apply();
   } finally {
     await rmdir(lock);
+  }
+}
+
+export function absoluteTarget(homeDirectory: string, path: string, label: string): ConfigTarget {
+  if (!isAbsolute(path) || path.split(sep).some((part) => part === '.' || part === '..'))
+    throw new Error(`${label} must be an absolute path without dot components.`);
+  const absolute = resolve(path);
+  const fromHome = relative(homeDirectory, absolute);
+  if (isAbsolute(fromHome)) {
+    const { root } = parse(absolute);
+    return { root, segments: absolute.slice(root.length).split(sep).filter(Boolean) };
+  }
+  // Preserve a trusted home ancestor's platform alias (/var on macOS), but
+  // check every component beyond it through the shared no-symlink file layer.
+  let root = resolve(homeDirectory);
+  const segments = fromHome.split(sep).filter(Boolean);
+  while (segments[0] === '..') {
+    root = dirname(root);
+    segments.shift();
+  }
+  return { root, segments };
+}
+
+export function childTarget(directory: ConfigTarget, name: string): ConfigTarget {
+  return { ...directory, segments: [...directory.segments, name] };
+}
+
+export function withRolePath<T>(file: ConfigTarget, read: () => T): T {
+  try {
+    return read();
+  } catch (cause) {
+    const reason = cause instanceof Error ? cause.message : String(cause);
+    throw new Error(`${configPath(file)}: ${reason}`, { cause });
   }
 }

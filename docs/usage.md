@@ -14,9 +14,21 @@
 
 ## 独立审查与角色模型
 
-可以要求「请独立审查这份差异，只交付报告」，也可以指定「请两个不同模型分别审查」。能否委派取决于当前 Codex 会话提供的工具、模型和名额。
+可以要求「请独立审查这份差异，只交付报告」，也可以指定「请两个不同模型分别审查」。能否委派取决于当前客户端的权限、工具和可用模型。Claude 的独立审查使用只读子代理；修复后重新提供最新差异。若宿主拒绝必需的委派，工作流会暂停等待。
 
-要为以后保存选择，用 `praxis:setup-models` 选择角色、模型及推理档位，核对配置差异后保存，再启动新会话。用同一入口可以恢复默认配置。只想在本次使用指定模型时，在任务请求中说明即可。[角色配置](../content/workflows/setup-models.md) · [多模型协作](../content/workflows/multi-model.md)
+在 Claude Code 输入 `/praxis:setup-models`，选择需要配置的角色。实施和调查各有一个主席位，设计和审查按保存顺序使用多个席位。先核对模型、档位和文件差异，确认后才会写入。仅本次任务需要调整时，在请求中指定；非 fork 子代理可以单次覆盖档位。Codex 使用 `praxis:setup-models`。[角色配置工作流](../content/workflows/setup-models.md) · [Claude 席位与模型规则](../content/workflows/claude-code-models.md)
+
+从目标项目目录运行以下命令可查看当前配置。输出中的 `path` 指向共享偏好文件，`agentsDirectory` 指向有效的 Claude 用户角色目录，默认在 `~/.claude/agents/`。设置了 `CLAUDE_CONFIG_DIR` 时，预览、应用和验证应使用同一个配置根。
+
+```sh
+praxis role-models inspect --client claude-code
+praxis role-models preview --client claude-code < request.json
+praxis role-models apply --client claude-code < confirmed-request.json
+```
+
+`request.json` 包含所选席位的 `changes` 和当前会话核实的 `capabilities`。预览会列出字段原值和拟写值。确认后，将返回的 `digest` 加到同一请求中再执行 `apply`。取消可在预览后直接结束。清除选定席位时将 `model` 设为 `null`，按新的预览确认。角色文件被其他程序修改或出现同名遮蔽时，先核对报出的路径，再生成新预览。
+
+新开 Claude 会话后，用 `/agents` 检查角色来源与工具权限。需要验证实际执行模型时，用 `/tasks` 将子任务和产物对应起来。CLI 的 `matched` 表示保存的偏好与原生文件一致；会话的策略、模型替换和环境变量仍可能改变执行结果。
 
 ## 维护安装
 
@@ -41,7 +53,7 @@ praxis role-models preview --client codex < request.json
 praxis role-models apply --client codex < confirmed-request.json
 ```
 
-`role-models` 的 `inspect`、`preview` 和 `apply` 都要求显式客户端；预览和应用请求通过标准输入传入 JSON，应用请求包含预览生成的确认摘要。Claude 角色配置适配另行交付；当前安装支持并不等于角色模型配置已可用。
+`role-models` 的 `inspect`、`preview` 和 `apply` 都要求显式客户端；预览和应用请求通过标准输入传入 JSON，应用请求包含预览生成的确认摘要。
 
 升级摘要分别展示共享 CLI 更新和所选插件同步；未安装所选插件时不会顺带安装。若共享 CLI 已更新、插件同步失败，用同一个 `--client` 重试。旧版升级续跑缺少目标客户端时会停止插件同步；Codex 用户运行 `praxis upgrade --client codex` 重新开始。
 
@@ -51,4 +63,4 @@ praxis role-models apply --client codex < confirmed-request.json
 
 仓库记录了 macOS arm64 上 Codex CLI 与桌面 App 的实际使用结果。Linux CI 覆盖项目自动化检查，Linux 和 Windows 上的完整 Codex 接入仍待实机验证。各版本验证过的具体组合见[宿主验收记录](../experiments/reports/phase-4/support.md)和[实验报告](../experiments/README.md)。
 
-Claude Code 2.1.332 的真实宿主、会话编排和多模型验收仍待完成；本阶段自动化覆盖不代表这些能力已通过实机验证。
+在 macOS 的隔离用户目录中，Claude Code 2.1.332 已能在新会话初始化时识别 Praxis 生成的审查角色及其配置模型。实际委派、运行时模型与推理档位，以及双客户端共存的实机验收留待第 4 组完成。
