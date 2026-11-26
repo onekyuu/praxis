@@ -1,11 +1,17 @@
 import { execFile } from 'node:child_process';
-import { mkdir, readFile, realpath, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, realpath } from 'node:fs/promises';
 import { homedir } from 'node:os';
-import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { isAbsolute, join, resolve, sep } from 'node:path';
 import { promisify } from 'node:util';
 
 import type { HostAction, Resource } from '../contracts.js';
+import {
+  readPackageVersion,
+  readPluginDocuments,
+  resourcePaths,
+  writeManifest,
+  writePluginDocuments,
+} from './plugin-content.js';
 
 const PLUGIN_NAME = 'praxis';
 const PLUGIN_PATH = `plugins/${PLUGIN_NAME}`;
@@ -347,66 +353,16 @@ export function resolveCodexPluginDirectory(marketplaceDirectory: string): strin
   return join(marketplaceDirectory, PLUGIN_PATH);
 }
 
-export class CodexPackageError extends Error {
-  constructor(
-    readonly code:
-      | 'INVALID_PACKAGE_VERSION'
-      | 'PACKAGE_RESOURCE_MISSING'
-      | 'PACKAGE_RESOURCE_UNREADABLE'
-      | 'INVALID_PLUGIN_REFERENCE',
-    readonly detail: string,
-    options?: ErrorOptions,
-  ) {
-    super(`${code}: ${detail}`, options);
-    this.name = 'CodexPackageError';
-  }
-}
+export {
+  PluginPackageError as CodexPackageError,
+  readPackageVersion as readCodexPackageVersion,
+} from './plugin-content.js';
 
-export async function readCodexPackageVersion(packageDirectory: string): Promise<string> {
-  let packageJson: unknown;
-  try {
-    packageJson = JSON.parse(await readFile(join(packageDirectory, 'package.json'), 'utf8'));
-  } catch (cause) {
-    throw new CodexPackageError('INVALID_PACKAGE_VERSION', 'package.json', { cause });
-  }
-  if (
-    typeof packageJson !== 'object' ||
-    packageJson === null ||
-    !('version' in packageJson) ||
-    typeof packageJson.version !== 'string' ||
-    packageJson.version.trim().length === 0
-  ) {
-    throw new CodexPackageError('INVALID_PACKAGE_VERSION', 'package.json');
-  }
-  return packageJson.version;
-}
-
-const GUIDANCE_DIRECTORY = join('references', 'guidance');
 const PLUGIN_MANIFEST = 'plugin.json';
 const MARKETPLACE_METADATA = join('.agents', 'plugins');
 
-function resolveResourcePath(resource: Resource): string {
-  if (resource.kind === 'skill') {
-    return join('skills', resource.entry, 'SKILL.md');
-  }
-  if (resource.kind === 'workflow') {
-    return join('references', 'workflows', basename(resource.source));
-  }
-  return join(GUIDANCE_DIRECTORY, `${resource.guidance}.md`);
-}
-
-function codexResourcePaths(resources: readonly Resource[]) {
-  return [
-    { source: 'content/guidance/README.md', destination: join(GUIDANCE_DIRECTORY, 'README.md') },
-    ...resources.map((resource) => ({
-      source: resource.source,
-      destination: resolveResourcePath(resource),
-    })),
-  ];
-}
-
 export function codexPluginFiles(resources: readonly Resource[]): readonly string[] {
-  return [PLUGIN_MANIFEST, ...codexResourcePaths(resources).map(({ destination }) => destination)];
+  return [PLUGIN_MANIFEST, ...resourcePaths(resources).map(({ destination }) => destination)];
 }
 
 export function resolveCodexMarketplaceManifest(marketplaceDirectory: string): string {
@@ -499,16 +455,12 @@ export async function generateCodexPlugin(
   packageDirectory: string,
 ): Promise<string> {
   const pluginDirectory = resolveCodexPluginDirectory(marketplaceDirectory);
-  const version = await readCodexPackageVersion(packageDirectory);
-  const documents = await readCodexPluginDocuments(resources, packageDirectory);
+  const version = await readPackageVersion(packageDirectory);
+  const documents = await readPluginDocuments(resources, packageDirectory, 'codex');
 
   // 生成入口仅接收待创建的来源目录，已发布目录由安装流程另行处理。
   await mkdir(marketplaceDirectory);
-  for (const [destination, markdown] of documents) {
-    const path = join(pluginDirectory, destination);
-    await mkdir(dirname(path), { recursive: true });
-    await writeFile(path, markdown);
-  }
+  await writePluginDocuments(pluginDirectory, documents);
 
   const manifest = {
     $schema: 'https://agent-plugins.org/schemas/1.0.0/plugin.schema.json',
@@ -516,7 +468,7 @@ export async function generateCodexPlugin(
     version,
     description: '用于开发、缺陷修复和代码审查的工程规范。',
   };
-  await writeFile(join(pluginDirectory, PLUGIN_MANIFEST), JSON.stringify(manifest, null, 2) + '\n');
+  await writeManifest(join(pluginDirectory, PLUGIN_MANIFEST), manifest);
 
   const marketplace = {
     name: CODEX_MARKETPLACE_NAME,
@@ -530,8 +482,7 @@ export async function generateCodexPlugin(
     ],
   };
   const marketplaceManifest = resolveCodexMarketplaceManifest(marketplaceDirectory);
-  await mkdir(dirname(marketplaceManifest), { recursive: true });
-  await writeFile(marketplaceManifest, JSON.stringify(marketplace, null, 2) + '\n');
+  await writeManifest(marketplaceManifest, marketplace);
   return version;
 }
 
@@ -539,73 +490,5 @@ export async function validateCodexPackageResources(
   resources: readonly Resource[],
   packageDirectory: string,
 ): Promise<void> {
-  await readCodexPluginDocuments(resources, packageDirectory);
-}
-
-async function readCodexPluginDocuments(resources: readonly Resource[], packageDirectory: string) {
-  const destinations = new Map(
-    codexResourcePaths(resources).map(({ source, destination }) => [
-      resolve(packageDirectory, source),
-      destination,
-    ]),
-  );
-  const documents = new Map<string, string>();
-  for (const [source, destination] of destinations) {
-    let markdown: string;
-    try {
-      markdown = await readFile(source, 'utf8');
-    } catch (cause) {
-      const missing = cause instanceof Error && 'code' in cause && cause.code === 'ENOENT';
-      throw new CodexPackageError(
-        missing ? 'PACKAGE_RESOURCE_MISSING' : 'PACKAGE_RESOURCE_UNREADABLE',
-        relative(packageDirectory, source),
-        { cause },
-      );
-    }
-    documents.set(
-      destination,
-      rewritePluginReferences(markdown, source, destination, destinations),
-    );
-  }
-  return documents;
-}
-
-function rewritePluginReferences(
-  markdown: string,
-  source: string,
-  destination: string,
-  destinations: ReadonlyMap<string, string>,
-): string {
-  const sourceUrl = pathToFileURL(source);
-  return markdown.replace(
-    /(\]\(\s*)(?:<([^>]+)>|([^\s)]+))/g,
-    (match, opening: string, bracketed: string | undefined, unbracketed: string) => {
-      const link = bracketed ?? unbracketed;
-      if (/^(?:https?:|mailto:|#)/i.test(link)) {
-        return match;
-      }
-
-      const localPath = link.split(/[?#]/, 1)[0];
-      const targetSource = sourcePathForReference(localPath, sourceUrl);
-      const target = targetSource === undefined ? undefined : destinations.get(targetSource);
-      if (target === undefined) {
-        throw new CodexPackageError('INVALID_PLUGIN_REFERENCE', `${source}: ${link}`);
-      }
-
-      const rewritten =
-        relative(dirname(destination), target).split(sep).join('/') + link.slice(localPath.length);
-      return opening + (bracketed === undefined ? rewritten : `<${rewritten}>`);
-    },
-  );
-}
-
-function sourcePathForReference(path: string, sourceUrl: URL): string | undefined {
-  if (path.startsWith('/') || /[:\\]/.test(path)) {
-    return undefined;
-  }
-  try {
-    return fileURLToPath(new URL(path, sourceUrl));
-  } catch {
-    return undefined;
-  }
+  await readPluginDocuments(resources, packageDirectory, 'codex');
 }

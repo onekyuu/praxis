@@ -98,9 +98,11 @@ test('packs the scoped package for the public npm registry at the repository ver
   assert.equal(manifest.publishConfig.access, 'public');
 });
 
-test('installs all bundled Skills, workflows, guidance, and their links from the npm tarball', async (t) => {
+test('generates both clients with bundled Skills, workflows and guidance from the same npm tarball', async (t) => {
   const { archive, entries } = await packFixture(t);
   const expected = [
+    'hosts/claude-code/README.md',
+    'hosts/claude-code/skills/setup-models/SKILL.md',
     'skills/debug/SKILL.md',
     'skills/develop/SKILL.md',
     'skills/investigate/SKILL.md',
@@ -110,6 +112,7 @@ test('installs all bundled Skills, workflows, guidance, and their links from the
     'skills/setup-project/SKILL.md',
     'skills/verify/SKILL.md',
     'workflows/README.md',
+    'workflows/claude-code-models.md',
     'workflows/codex-models.md',
     'workflows/debug.md',
     'workflows/develop.md',
@@ -146,6 +149,23 @@ test('installs all bundled Skills, workflows, guidance, and their links from the
   const unpacked = await mkdtemp(join(dirname(archive), 'unpacked-'));
   await execFileAsync('tar', ['-xzf', archive, '-C', unpacked], { timeout: 5_000 });
   const packageDirectory = join(unpacked, 'package');
+  const claudeMarketplace = join(unpacked, 'claude-marketplace');
+  await execFileAsync(
+    process.execPath,
+    [
+      '--input-type=module',
+      '--eval',
+      `
+    import { selectResources } from './package/dist/catalog.js';
+    import { generateClaudeCodePlugin } from './package/dist/hosts/claude-code.js';
+    const selected = selectResources({ client: 'claude-code' });
+    if (!selected.ok) throw new Error(selected.error.message);
+    await generateClaudeCodePlugin(selected.value.resources, 'claude-marketplace', 'package');
+  `,
+    ],
+    { cwd: unpacked },
+  );
+
   await symlink(join(REPOSITORY, 'node_modules'), join(packageDirectory, 'node_modules'), 'dir');
   const fixture = await setupCli(t);
   const assertRoleModelFilesUnchanged = await seedRoleModelFiles(fixture.home);
@@ -182,19 +202,42 @@ test('installs all bundled Skills, workflows, guidance, and their links from the
   const setupWorkflow = await readArchiveFile(archive, 'package/content/workflows/setup-models.md');
   assert.equal(
     await readFile(join(workflows, 'setup-models.md'), 'utf8'),
-    setupWorkflow.replace(
-      '](../skills/setup-models/SKILL.md)',
-      '](../../skills/setup-models/SKILL.md)',
-    ),
+    setupWorkflow
+      .replaceAll('--client <client>', '--client codex')
+      .replace('](../skills/setup-models/SKILL.md)', '](../../skills/setup-models/SKILL.md)'),
   );
   for (const file of ['codex-models.md', 'multi-model.md', 'orchestration.md']) {
     assert.equal(
       await readFile(join(workflows, file), 'utf8'),
-      await readArchiveFile(archive, `package/content/workflows/${file}`),
+      (await readArchiveFile(archive, `package/content/workflows/${file}`)).replaceAll(
+        '--client <client>',
+        '--client codex',
+      ),
       file,
     );
   }
   await assertRoleModelFilesUnchanged();
+
+  const catalog = JSON.parse(
+    await readFile(join(claudeMarketplace, '.claude-plugin/marketplace.json'), 'utf8'),
+  );
+  const plugin = join(claudeMarketplace, catalog.plugins[0].source);
+  const readme = await readFile(join(plugin, 'README.md'), 'utf8');
+  assert.match(readme, /Claude Code/);
+  assert.match(readme, /\/praxis:review/);
+  assert.deepEqual(
+    await readFile(join(plugin, 'LICENSE')),
+    await readFile(join(REPOSITORY, 'LICENSE')),
+  );
+  assert.deepEqual(
+    (await readdir(join(plugin, 'skills'))).sort(),
+    (await readdir(join(fixture.target, 'skills'))).sort(),
+  );
+  assert.match(await readFile(join(plugin, 'skills/setup-models/SKILL.md'), 'utf8'), /Claude Code/);
+  assert.match(
+    await readFile(join(plugin, 'references/workflows/claude-code-models.md'), 'utf8'),
+    /2\.1\.332/,
+  );
 });
 
 test('leaves out unlisted files and obsolete build output', async (t) => {
