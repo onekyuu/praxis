@@ -141,7 +141,11 @@ test('generates a complete Codex plugin with links between skills, workflows, an
   ];
   assert.deepEqual(
     codexPluginFiles(resources).toSorted(),
-    ['plugin.json', ...documents.map((file) => relative(pluginDirectory, file))].sort(),
+    [
+      'plugin.json',
+      'assets/icon.png',
+      ...documents.map((file) => relative(pluginDirectory, file)),
+    ].sort(),
   );
 
   await assertDocumentLinks(documents);

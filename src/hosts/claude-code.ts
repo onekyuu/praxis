@@ -1,14 +1,15 @@
-import { mkdir, readFile } from 'node:fs/promises';
+import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import type { Resource } from '../contracts.js';
 import {
   readPackageVersion,
-  PluginPackageError,
+  PLUGIN_ICON,
+  readPackageFile,
   resourcePaths,
-  readPluginDocuments,
+  readPluginFiles,
   writeManifest,
-  writePluginDocuments,
+  writePluginFiles,
 } from './plugin-content.js';
 
 export async function generateClaudeCodePlugin(
@@ -17,14 +18,15 @@ export async function generateClaudeCodePlugin(
   packageDirectory: string,
 ): Promise<string> {
   const version = await readPackageVersion(packageDirectory);
-  const documents = await readClaudeCodeDocuments(resources, packageDirectory);
+  const files = await readClaudeCodeFiles(resources, packageDirectory);
   const pluginDirectory = join(marketplaceDirectory, 'plugins', 'praxis');
   await mkdir(marketplaceDirectory);
-  await writePluginDocuments(pluginDirectory, documents);
+  await writePluginFiles(pluginDirectory, files);
   await writeManifest(join(pluginDirectory, '.claude-plugin', 'plugin.json'), {
     name: 'praxis',
     version,
     author: { name: 'Praxis' },
+    icon: `./${PLUGIN_ICON}`,
     description: '用于开发、缺陷修复和代码审查的工程规范。',
   });
   await writeManifest(join(marketplaceDirectory, '.claude-plugin', 'marketplace.json'), {
@@ -44,27 +46,19 @@ const extraDocuments = [
 export function claudeCodePluginFiles(resources: readonly Resource[]): readonly string[] {
   return [
     '.claude-plugin/plugin.json',
+    PLUGIN_ICON,
     ...extraDocuments.map(([, destination]) => destination),
     ...resourcePaths(resources).map(({ destination }) => destination),
   ];
 }
 
-export async function readClaudeCodeDocuments(
+export async function readClaudeCodeFiles(
   resources: readonly Resource[],
   packageDirectory: string,
 ) {
-  const documents = await readPluginDocuments(resources, packageDirectory, 'claude-code');
+  const files = await readPluginFiles(resources, packageDirectory, 'claude-code');
   for (const [source, destination] of extraDocuments) {
-    try {
-      documents.set(destination, await readFile(join(packageDirectory, source), 'utf8'));
-    } catch (cause) {
-      const missing = cause instanceof Error && 'code' in cause && cause.code === 'ENOENT';
-      throw new PluginPackageError(
-        missing ? 'PACKAGE_RESOURCE_MISSING' : 'PACKAGE_RESOURCE_UNREADABLE',
-        source,
-        { cause },
-      );
-    }
+    files.set(destination, await readPackageFile(packageDirectory, source));
   }
-  return documents;
+  return files;
 }
