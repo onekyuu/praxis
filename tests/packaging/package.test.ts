@@ -101,6 +101,7 @@ test('packs the scoped package for the public npm registry at the repository ver
 test('generates both clients with bundled Skills, workflows and guidance from the same npm tarball', async (t) => {
   const { archive, entries } = await packFixture(t);
   const expected = [
+    'assets/icon.png',
     'hosts/claude-code/README.md',
     'hosts/claude-code/skills/setup-models/SKILL.md',
     'skills/debug/SKILL.md',
@@ -222,6 +223,20 @@ test('generates both clients with bundled Skills, workflows and guidance from th
     await readFile(join(claudeMarketplace, '.claude-plugin/marketplace.json'), 'utf8'),
   );
   const plugin = join(claudeMarketplace, catalog.plugins[0].source);
+  const codexManifest = JSON.parse(await readFile(join(fixture.target, 'plugin.json'), 'utf8'));
+  const claudeManifest = JSON.parse(
+    await readFile(join(plugin, '.claude-plugin/plugin.json'), 'utf8'),
+  );
+  const presentation = codexManifest.extensions['com.openai'].interface;
+  const icon = await readFile(join(REPOSITORY, 'content/assets/icon.png'));
+  for (const [root, path] of [
+    [fixture.target, presentation.composerIcon],
+    [fixture.target, presentation.logo],
+    [plugin, claudeManifest.icon],
+  ]) {
+    assert.equal(path, './assets/icon.png');
+    assert.deepEqual(await readFile(join(root, path)), icon);
+  }
   const readme = await readFile(join(plugin, 'README.md'), 'utf8');
   assert.match(readme, /Claude Code/);
   assert.match(readme, /\/praxis:review/);

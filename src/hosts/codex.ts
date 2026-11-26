@@ -8,10 +8,11 @@ import { inspectMarketplace } from './marketplace.js';
 import type { HostAction, Resource } from '../contracts.js';
 import {
   readPackageVersion,
-  readPluginDocuments,
+  PLUGIN_ICON,
+  readPluginFiles,
   resourcePaths,
   writeManifest,
-  writePluginDocuments,
+  writePluginFiles,
 } from './plugin-content.js';
 
 const PLUGIN_NAME = 'praxis';
@@ -363,7 +364,11 @@ const PLUGIN_MANIFEST = 'plugin.json';
 const MARKETPLACE_METADATA = join('.agents', 'plugins');
 
 export function codexPluginFiles(resources: readonly Resource[]): readonly string[] {
-  return [PLUGIN_MANIFEST, ...resourcePaths(resources).map(({ destination }) => destination)];
+  return [
+    PLUGIN_MANIFEST,
+    PLUGIN_ICON,
+    ...resourcePaths(resources).map(({ destination }) => destination),
+  ];
 }
 
 export function resolveCodexMarketplaceManifest(marketplaceDirectory: string): string {
@@ -392,17 +397,22 @@ export async function generateCodexPlugin(
 ): Promise<string> {
   const pluginDirectory = resolveCodexPluginDirectory(marketplaceDirectory);
   const version = await readPackageVersion(packageDirectory);
-  const documents = await readPluginDocuments(resources, packageDirectory, 'codex');
+  const files = await readPluginFiles(resources, packageDirectory, 'codex');
 
   // 生成入口仅接收待创建的来源目录，已发布目录由安装流程另行处理。
   await mkdir(marketplaceDirectory);
-  await writePluginDocuments(pluginDirectory, documents);
+  await writePluginFiles(pluginDirectory, files);
 
   const manifest = {
     $schema: 'https://agent-plugins.org/schemas/1.0.0/plugin.schema.json',
     name: PLUGIN_NAME,
     version,
     description: '用于开发、缺陷修复和代码审查的工程规范。',
+    extensions: {
+      'com.openai': {
+        interface: { composerIcon: `./${PLUGIN_ICON}`, logo: `./${PLUGIN_ICON}` },
+      },
+    },
   };
   await writeManifest(join(pluginDirectory, PLUGIN_MANIFEST), manifest);
 
@@ -426,5 +436,5 @@ export async function validateCodexPackageResources(
   resources: readonly Resource[],
   packageDirectory: string,
 ): Promise<void> {
-  await readPluginDocuments(resources, packageDirectory, 'codex');
+  await readPluginFiles(resources, packageDirectory, 'codex');
 }

@@ -39,6 +39,20 @@ export async function readPackageVersion(packageDirectory: string): Promise<stri
 }
 
 const GUIDANCE_DIRECTORY = join('references', 'guidance');
+export const PLUGIN_ICON = 'assets/icon.png';
+
+export async function readPackageFile(packageDirectory: string, source: string): Promise<Buffer> {
+  try {
+    return await readFile(join(packageDirectory, source));
+  } catch (cause) {
+    const missing = cause instanceof Error && 'code' in cause && cause.code === 'ENOENT';
+    throw new PluginPackageError(
+      missing ? 'PACKAGE_RESOURCE_MISSING' : 'PACKAGE_RESOURCE_UNREADABLE',
+      source,
+      { cause },
+    );
+  }
+}
 
 function resolveResourcePath(resource: Resource): string {
   if (resource.kind === 'skill') {
@@ -65,14 +79,14 @@ export function resourcePaths(resources: readonly Resource[]): readonly {
   ];
 }
 
-export async function writePluginDocuments(
+export async function writePluginFiles(
   pluginDirectory: string,
-  documents: ReadonlyMap<string, string>,
+  files: ReadonlyMap<string, string | Buffer>,
 ): Promise<void> {
-  for (const [destination, markdown] of documents) {
+  for (const [destination, content] of files) {
     const path = join(pluginDirectory, destination);
     await mkdir(dirname(path), { recursive: true });
-    await writeFile(path, markdown);
+    await writeFile(path, content);
   }
 }
 
@@ -81,7 +95,7 @@ export async function writeManifest(path: string, manifest: object): Promise<voi
   await writeFile(path, JSON.stringify(manifest, null, 2) + '\n');
 }
 
-export async function readPluginDocuments(
+export async function readPluginFiles(
   resources: readonly Resource[],
   packageDirectory: string,
   client: ClientId,
@@ -92,21 +106,11 @@ export async function readPluginDocuments(
     destinations.set(resolve(packageDirectory, source), destination);
     if (replacesSource) destinations.set(resolve(packageDirectory, replacesSource), destination);
   }
-  const documents = new Map<string, string>();
+  const files = new Map<string, string | Buffer>();
   for (const { source: relativeSource, destination } of paths) {
     const source = resolve(packageDirectory, relativeSource);
-    let markdown: string;
-    try {
-      markdown = await readFile(source, 'utf8');
-    } catch (cause) {
-      const missing = cause instanceof Error && 'code' in cause && cause.code === 'ENOENT';
-      throw new PluginPackageError(
-        missing ? 'PACKAGE_RESOURCE_MISSING' : 'PACKAGE_RESOURCE_UNREADABLE',
-        relative(packageDirectory, source),
-        { cause },
-      );
-    }
-    documents.set(
+    const markdown = (await readPackageFile(packageDirectory, relativeSource)).toString('utf8');
+    files.set(
       destination,
       rewritePluginReferences(
         markdown.replaceAll('--client <client>', `--client ${client}`),
@@ -116,7 +120,8 @@ export async function readPluginDocuments(
       ),
     );
   }
-  return documents;
+  files.set(PLUGIN_ICON, await readPackageFile(packageDirectory, `content/${PLUGIN_ICON}`));
+  return files;
 }
 
 function rewritePluginReferences(

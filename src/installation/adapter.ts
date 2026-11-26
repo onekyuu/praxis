@@ -4,7 +4,7 @@ import type { ClientId } from '../contracts.js';
 import {
   claudeCodePluginFiles,
   generateClaudeCodePlugin,
-  readClaudeCodeDocuments,
+  readClaudeCodeFiles,
 } from '../hosts/claude-code.js';
 import {
   ClaudeCodeHostError,
@@ -54,7 +54,7 @@ const adapters = {
     manifest: (root: string) => join(root, '.claude-plugin', 'marketplace.json'),
     generate: generateClaudeCodePlugin,
     files: claudeCodePluginFiles,
-    validatePackage: readClaudeCodeDocuments,
+    validatePackage: readClaudeCodeFiles,
     registered: isClaudeCodeMarketplaceRegistered,
     attached: isClaudeCodePluginAttached,
     installed: getClaudeCodeInstalledPlugin,
