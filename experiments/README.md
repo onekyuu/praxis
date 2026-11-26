@@ -6,6 +6,8 @@
 
 [第五阶段 · PC 管理端真实开发对照](reports/phase-5/README.md)按开发工具和模型组合归档。在已完成的 [Codex+GPT 实验](reports/phase-5/Codex+GPT/README.md)中，两组各开发一次，开启 Praxis 的 B 组比 A 组少用 23.0% 的开发 token。
 
+[Claude Code 经 DeepSeek 路由的客户端验收](reports/claude-code-deepseek-fe03/README.md)复用 FE-03 冻结题，记录插件生命周期、普通与显式审查、两个审查席位各自的执行与结果回收。
+
 面向用户的结论、总结和 README 只呈现被测版本的最终效果、对照指标及影响理解的样本和环境条件。工具修改、调试、重跑、评分修订和逐次诊断属于内部执行记录，保存在本地证据中。实验组织和发布要求见[内部执行与证据要求](evidence.md)。
 
 ## 要验证的效果

@@ -1,0 +1,87 @@
+{
+  "source": "b19cfeb865094548dfa17707aee70b93a4ee5c3c",
+  "tarballSHA256": "15040b5c14b4ca6ca53d7d7bc1b246944ab740c7fbaaa551c3521ff308f13b37",
+  "claude": {
+    "entriesAfterInstall": [
+      "praxis:debug",
+      "praxis:develop",
+      "praxis:investigate",
+      "praxis:review",
+      "praxis:setup-git",
+      "praxis:setup-models",
+      "praxis:setup-project",
+      "praxis:verify"
+    ],
+    "update": {
+      "command": "update",
+      "outcome": "ok",
+      "plugin": "praxis@praxis-local",
+      "pluginId": "praxis@praxis-local",
+      "scope": "user",
+      "message": "praxis is already at the latest version (0.6.0).",
+      "updateOutcome": "up_to_date",
+      "oldVersion": "0.6.0",
+      "newVersion": "0.6.0"
+    },
+    "afterRefresh": {
+      "id": "praxis@praxis-local",
+      "scope": "user",
+      "enabled": true,
+      "version": "0.6.0",
+      "folderVersion": "0.6.0"
+    },
+    "entriesAfterRefresh": [
+      "praxis:debug",
+      "praxis:develop",
+      "praxis:investigate",
+      "praxis:review",
+      "praxis:setup-git",
+      "praxis:setup-models",
+      "praxis:setup-project",
+      "praxis:verify"
+    ],
+    "entriesAfterRemoval": []
+  },
+  "codex": {
+    "entriesBeforeRemoval": [
+      "praxis:debug",
+      "praxis:develop",
+      "praxis:investigate",
+      "praxis:review",
+      "praxis:setup-git",
+      "praxis:setup-models",
+      "praxis:setup-project",
+      "praxis:verify"
+    ],
+    "entriesAfterRemoval": [
+      "praxis:debug",
+      "praxis:develop",
+      "praxis:investigate",
+      "praxis:review",
+      "praxis:setup-git",
+      "praxis:setup-models",
+      "praxis:setup-project",
+      "praxis:verify"
+    ]
+  },
+  "preservedAfterRemoval": {
+    ".local/share/praxis/role-models.json": "62ad31304c2d335a29f52c8ceecd03d8b0ade1e3ea6bf915cdebe41c4b3e156b",
+    ".claude/agents/praxis-review-alternate.md": "df61f0ad8259ab9cda6a25de6ff480c970730f078e8e253051fe12fcec923b31",
+    ".claude/agents/praxis-review.md": "67d85ff29df74baac07cd7f39587289e275773fc324fe535b578c9828d676399"
+  },
+  "frozenCase": [
+    "cdb8fae53753bd674542972e2fb90123c6f0141f",
+    "a1a44feae3cdf5be5207d1d1d3ca4b81d57bc4058ef0371eae9248478665b956  -",
+    "9d5f16cd8ce0c0b97a8e8f0cd7c685bcf32b08a0",
+    "515a97ad2699db3da1191e72f0341cc7519ed539358697d56f5195c7ee33b84e  -"
+  ],
+  "browserAcceptance": [
+    "PASS 10 Pending rgb(134, 142, 150)",
+    "PASS 30 Complete rgb(64, 192, 87)",
+    "PASS 25 On Hold rgb(250, 176, 5)",
+    "CONFIRMED Complete breaks the dark semantic color {\"semantic\":\"rgb(47, 158, 68)\",\"actual\":\"rgb(64, 192, 87)\"}",
+    "Candidate-visible file SHA-256 21e02f776e9fdf9b5630dfeb063602000643becb71002c31845772520d75aa37",
+    "PASS fixed review base/head and clean checkout"
+  ],
+  "indexTree": "e464439aa1903256e8e601d2944da88c8c79e29f"
+}
