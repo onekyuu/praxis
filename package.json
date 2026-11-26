@@ -1,6 +1,6 @@
 {
   "name": "@onekyuu/praxis",
-  "version": "0.7.2",
+  "version": "0.8.0",
   "description": "Codex and Claude Code workflows for feature development, debugging, code review, and verification.",
   "repository": {
     "type": "git",
