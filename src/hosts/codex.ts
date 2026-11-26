@@ -1,9 +1,10 @@
 import { execFile } from 'node:child_process';
-import { mkdir, readFile, realpath } from 'node:fs/promises';
+import { mkdir, realpath } from 'node:fs/promises';
 import { homedir } from 'node:os';
-import { isAbsolute, join, resolve, sep } from 'node:path';
+import { isAbsolute, join, resolve } from 'node:path';
 import { promisify } from 'node:util';
 
+import { inspectMarketplace } from './marketplace.js';
 import type { HostAction, Resource } from '../contracts.js';
 import {
   readPackageVersion,
@@ -369,73 +370,8 @@ export function resolveCodexMarketplaceManifest(marketplaceDirectory: string): s
   return join(marketplaceDirectory, MARKETPLACE_METADATA, 'marketplace.json');
 }
 
-export async function inspectCodexMarketplace(
-  marketplaceDirectory: string,
-  manifestPath: string,
-): Promise<'exclusive' | 'shared' | 'unverified'> {
-  const json = await readFile(manifestPath, 'utf8');
-  let manifest: unknown;
-  try {
-    manifest = JSON.parse(json);
-  } catch {
-    return 'unverified';
-  }
-  if (
-    typeof manifest !== 'object' ||
-    manifest === null ||
-    !('name' in manifest) ||
-    manifest.name !== CODEX_MARKETPLACE_NAME ||
-    !('plugins' in manifest) ||
-    !Array.isArray(manifest.plugins)
-  ) {
-    return 'unverified';
-  }
-  const plugins: readonly unknown[] = manifest.plugins;
-  const target = resolveCodexPluginDirectory(marketplaceDirectory);
-  let ownsEntry = false;
-  for (const plugin of plugins) {
-    if (
-      typeof plugin !== 'object' ||
-      plugin === null ||
-      !('name' in plugin) ||
-      typeof plugin.name !== 'string' ||
-      !('source' in plugin) ||
-      typeof plugin.source !== 'object' ||
-      plugin.source === null ||
-      !('source' in plugin.source) ||
-      typeof plugin.source.source !== 'string'
-    ) {
-      return 'unverified';
-    }
-    if (plugin.name === PLUGIN_NAME) {
-      if (ownsEntry || !isLocalPluginSource(plugin.source, `./${PLUGIN_PATH}`)) {
-        return 'unverified';
-      }
-      ownsEntry = true;
-    } else if (plugin.source.source === 'local') {
-      if (!('path' in plugin.source) || typeof plugin.source.path !== 'string') {
-        return 'unverified';
-      }
-      const otherTarget = resolve(marketplaceDirectory, plugin.source.path);
-      const resolvedTarget = await realpath(otherTarget).catch((error: unknown) => {
-        if (error instanceof Error && 'code' in error && error.code === 'ENOENT') {
-          return otherTarget;
-        }
-        throw error;
-      });
-      if (pathsOverlap(resolvedTarget, target) || pathsOverlap(otherTarget, target)) {
-        return 'unverified';
-      }
-    }
-  }
-  if (!ownsEntry) {
-    return 'unverified';
-  }
-  return plugins.length === 1 ? 'exclusive' : 'shared';
-}
-
-function pathsOverlap(path: string, other: string): boolean {
-  return path === other || path.startsWith(other + sep) || other.startsWith(path + sep);
+export function inspectCodexMarketplace(root: string, manifest: string) {
+  return inspectMarketplace(root, manifest, 'codex');
 }
 
 function isLocalPluginSource(source: unknown, path: string): boolean {

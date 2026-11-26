@@ -114,6 +114,7 @@ export async function copyCliPackage(home: string) {
     recursive: true,
   });
   await cp(join(PACKAGE_DIRECTORY, 'package.json'), join(packageDirectory, 'package.json'));
+  await cp(join(PACKAGE_DIRECTORY, 'LICENSE'), join(packageDirectory, 'LICENSE'));
   await cp(dirname(ENTRY), join(packageDirectory, 'dist'), { recursive: true });
   await symlink(
     join(PACKAGE_DIRECTORY, 'node_modules'),

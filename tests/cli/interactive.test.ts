@@ -10,8 +10,16 @@ import { installedVersion, npmWrites, setupUpgrade } from './upgrade-fixture.js'
 const TERMINAL_INPUT =
   'data:text/javascript,Object.defineProperty(process.stdin,"isTTY",{value:true});Object.defineProperty(process.stdout,"isTTY",{value:true})';
 
-function launch(fixture: Awaited<ReturnType<typeof setupCli>>, command: string, locale: string) {
-  const execution = startCli(fixture, [command], { LC_ALL: locale }, ['--import', TERMINAL_INPUT]);
+function launch(
+  fixture: Awaited<ReturnType<typeof setupCli>>,
+  command: string,
+  locale: string,
+  client = 'codex',
+) {
+  const execution = startCli(fixture, [command, '--client', client], { LC_ALL: locale }, [
+    '--import',
+    TERMINAL_INPUT,
+  ]);
   let output = '';
   let readOffset = 0;
   let finished = false;
@@ -98,8 +106,6 @@ test('cancels at confirmation with exit code 0 and leaves the installation and h
 
   await cli.waitFor('Language');
   cli.type('\n');
-  await cli.waitFor('Select a client');
-  cli.type('\n');
   await cli.waitFor('Apply this installation?');
   cli.type('n\n');
 
@@ -125,8 +131,6 @@ test('shows the complete installation preview and publishes only after confirmat
   await cli.waitFor('Language');
   cli.type('\n');
   await cli.waitFor('Current installation: Not installed');
-  await cli.waitFor('Select a client');
-  cli.type('\n');
   await cli.waitFor('Installation preview');
   await cli.waitFor(
     'Skills: debug, develop, investigate, review, setup-git, setup-models, setup-project, verify',
@@ -157,8 +161,6 @@ test('blocks interactive installation before confirmation if the package lacks o
   const cli = launch({ ...fixture, ...candidate }, 'install', 'en_US.UTF-8');
   await cli.waitFor('Language');
   cli.type('\n');
-  await cli.waitFor('Select a client');
-  cli.type('\n');
 
   await assert.rejects(cli.execution, (error: Error & { code?: number; stdout?: string }) => {
     assert.equal(error.code, 1);
@@ -175,8 +177,6 @@ test('asks for a new preview when an unowned target appears at confirmation', as
   const fixture = await setupCli(t);
   const cli = launch(fixture, 'install', 'en_US.UTF-8');
   await cli.waitFor('Language');
-  cli.type('\n');
-  await cli.waitFor('Select a client');
   cli.type('\n');
   await cli.waitFor('Apply this installation?');
   const note = join(fixture.target, 'notes.txt');
@@ -198,8 +198,6 @@ test('warns about local edits before removing an owned plugin', async (t) => {
   const fixture = await setupCli(t);
   const install = launch(fixture, 'install', 'en_US.UTF-8');
   await install.waitFor('Language');
-  install.type('\n');
-  await install.waitFor('Select a client');
   install.type('\n');
   await install.waitFor('Apply this installation?');
   install.type('y\n');
@@ -250,8 +248,6 @@ test('highlights Japanese by locale and uses Chinese throughout after changing t
   cli.type('\u001b[A');
   await cli.waitFor('❯ 中文');
   cli.type('\n');
-  await cli.waitFor('选择客户端');
-  cli.type('\n');
   await cli.waitFor('安装摘要');
   await cli.waitFor('确认执行安装？');
   cli.type('是\n');
@@ -275,8 +271,6 @@ test('blocks an invalid packaged reference before interactive confirmation', asy
   );
   const cli = launch({ ...fixture, ...candidate }, 'install', 'zh_CN.UTF-8');
   await cli.waitFor('❯ 中文');
-  cli.type('\n');
-  await cli.waitFor('选择客户端');
   cli.type('\n');
 
   await assert.rejects(cli.execution, (error: unknown) => {
@@ -322,8 +316,6 @@ test('reports a confirmed installation failure in the selected language and pres
   cli.type('\u001b[A');
   await cli.waitFor('❯ 日本語');
   cli.type('\n');
-  await cli.waitFor('クライアントを選択');
-  cli.type('\n');
   await cli.waitFor('インストールの概要');
   await cli.waitFor('インストールを実行しますか？');
   cli.type('はい\n');
@@ -350,8 +342,6 @@ test('shows the target ownership conflict in Chinese before the confirmation ste
 
   await cli.waitFor('❯ 中文');
   cli.type('\n');
-  await cli.waitFor('选择客户端');
-  cli.type('\n');
 
   await assert.rejects(cli.execution, {
     code: 1,
@@ -363,3 +353,56 @@ test('shows the target ownership conflict in Chinese before the confirmation ste
   assert.equal(await readFile(fixture.config, 'utf8'), fixture.originalConfig);
   await assert.rejects(access(fixture.hostLog), { code: 'ENOENT' });
 });
+
+for (const terminal of [false, true]) {
+  for (const command of [
+    ['install'],
+    ['status'],
+    ['upgrade'],
+    ['uninstall'],
+    ['role-models', 'inspect'],
+    ['role-models', 'preview'],
+    ['role-models', 'apply'],
+  ]) {
+    for (const suffix of [[], ['--client'], ['--client='], ['--client', 'unknown']]) {
+      test(`rejects ${command.join(' ')} ${suffix.join(' ')} with terminal=${terminal} before prompts or host access`, async (t) => {
+        const fixture = await setupCli(t);
+        const execution = startCli(
+          fixture,
+          [...command, ...suffix],
+          { LC_ALL: 'en_US.UTF-8' },
+          terminal ? ['--import', TERMINAL_INPUT] : [],
+        );
+        execution.child.stdin?.end();
+        await assert.rejects(execution, {
+          code: 1,
+          killed: false,
+          stdout: '',
+          stderr: /Usage: praxis/,
+        });
+        assert.equal(await readFile(fixture.config, 'utf8'), fixture.originalConfig);
+        await assert.rejects(access(fixture.hostLog), { code: 'ENOENT' });
+        await assert.rejects(access(fixture.marketplace), { code: 'ENOENT' });
+        assert.deepEqual((await readdir(fixture.home)).sort(), ['.codex', 'bin']);
+      });
+    }
+  }
+}
+
+for (const command of ['install', 'uninstall', 'upgrade']) {
+  test(`allows an explicit Claude target and cancels ${command} before host access`, async (t) => {
+    const fixture = await setupCli(t);
+    const cli = launch(fixture, command, 'en_US.UTF-8', 'claude-code');
+    await cli.waitFor('❯ English');
+    cli.type('\u001b[B');
+    await cli.waitFor('❯ 取消 / キャンセル / Cancel');
+    cli.type('\n');
+    const { stdout, stderr } = await cli.execution;
+    assert.match(stdout, /cancelled/);
+    assert.doesNotMatch(stdout, /Select a client/);
+    assert.equal(stderr, '');
+    assert.equal(await readFile(fixture.config, 'utf8'), fixture.originalConfig);
+    await assert.rejects(access(fixture.hostLog), { code: 'ENOENT' });
+    assert.deepEqual((await readdir(fixture.home)).sort(), ['.codex', 'bin']);
+  });
+}

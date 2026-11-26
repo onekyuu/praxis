@@ -4,9 +4,15 @@ import { dirname } from 'node:path';
 import { promisify } from 'node:util';
 
 import { formatFailure, printPreview } from './cli-installation.js';
-import { CLI_MESSAGES, type CliMessages, type Language } from './cli-messages.js';
+import {
+  CLI_MESSAGES,
+  messagesForClient,
+  type CliMessages,
+  type Language,
+} from './cli-messages.js';
 import { confirmOperation, selectLanguage } from './cli-prompts.js';
-import { readCodexPackageVersion } from './hosts/codex.js';
+import type { ClientId } from './contracts.js';
+import { readPackageVersion } from './hosts/plugin-content.js';
 import type { InstallStatus } from './installation.js';
 import {
   compareVersions,
@@ -32,13 +38,17 @@ const execFileAsync = promisify(execFile);
 
 class ReportedUpgradeFailure extends Error {}
 
-export async function runUpgrade(prompted: boolean, initialLanguage: Language): Promise<void> {
+export async function runUpgrade(
+  prompted: boolean,
+  initialLanguage: Language,
+  client: ClientId,
+): Promise<void> {
   const language = prompted ? await selectLanguage(initialLanguage) : initialLanguage;
   if (language === 'cancel') {
     console.log(CLI_MESSAGES[initialLanguage].upgrade.cancelled);
     return;
   }
-  const messages = CLI_MESSAGES[language];
+  const messages = messagesForClient(language, client);
   const labels = messages.upgrade;
   let current: GlobalPraxis | undefined;
   let target: string | undefined;
@@ -46,7 +56,12 @@ export async function runUpgrade(prompted: boolean, initialLanguage: Language): 
     current = await verifyGlobalPraxis(runningPackageDirectory());
     target = await latestPraxisVersion(current.prefix);
     const comparison = compareVersions(current.version, target);
-    const plan = await planUpgradePlugin(current.packageDirectory, target, comparison !== 0);
+    const plan = await planUpgradePlugin(
+      current.packageDirectory,
+      target,
+      comparison !== 0,
+      client,
+    );
     console.log(
       [
         labels.preview,
@@ -71,7 +86,12 @@ export async function runUpgrade(prompted: boolean, initialLanguage: Language): 
       return;
     }
     await recheckGlobalPraxis(current);
-    const confirmed = await planUpgradePlugin(current.packageDirectory, target, comparison < 0);
+    const confirmed = await planUpgradePlugin(
+      current.packageDirectory,
+      target,
+      comparison < 0,
+      client,
+    );
     if (confirmed.confirmation !== plan.confirmation) {
       throw new UpgradePluginError('INSTALL_PREVIEW_CHANGED');
     }
@@ -81,9 +101,9 @@ export async function runUpgrade(prompted: boolean, initialLanguage: Language): 
     }
     const installed = await installGlobalPraxis(current, target);
     if (confirmed.preview) {
-      await runNewEntry(installed.entry, language, target, plan.confirmation);
+      await runNewEntry(installed.entry, language, target, plan.confirmation, client);
     } else {
-      const actual = await planUpgradePlugin(installed.packageDirectory, target, false);
+      const actual = await planUpgradePlugin(installed.packageDirectory, target, false, client);
       await syncPlugin(actual, plan.confirmation, installed.packageDirectory, target, messages);
     }
   } catch (error) {
@@ -94,7 +114,7 @@ export async function runUpgrade(prompted: boolean, initialLanguage: Language): 
       throw error;
     const actual = current && (await readGlobalPraxis(current.prefix).catch(() => undefined));
     const status =
-      current && (await readUpgradePlugin(current.packageDirectory).catch(() => undefined));
+      current && (await readUpgradePlugin(current.packageDirectory, client).catch(() => undefined));
     throw new Error(failureMessage(error, messages, actual?.version, status, target), {
       cause: error,
     });
@@ -102,27 +122,35 @@ export async function runUpgrade(prompted: boolean, initialLanguage: Language): 
 }
 
 export async function continueUpgrade(args: readonly string[]): Promise<number> {
-  const [language, target, approval] = args;
+  const [language, target, approval, client] = args;
   if (
     (language !== 'zh' && language !== 'ja' && language !== 'en') ||
     !isStableVersion(target) ||
     !approval ||
-    args.length !== 3
-  )
+    (client !== 'codex' && client !== 'claude-code') ||
+    args.length !== 4
+  ) {
+    const fallback = language === 'zh' || language === 'ja' || language === 'en' ? language : 'en';
+    console.error(CLI_MESSAGES[fallback].upgrade.failed);
+    console.error(
+      messagesForClient(fallback, client === 'claude-code' ? client : 'codex').upgrade.retry,
+    );
     return 1;
-  const messages = CLI_MESSAGES[language];
+  }
+  const messages = messagesForClient(language, client);
   let packageDirectory: string | undefined;
   let version: string | undefined;
   try {
     packageDirectory = runningPackageDirectory();
-    version = await readCodexPackageVersion(packageDirectory);
+    version = await readPackageVersion(packageDirectory);
     if (version !== target) throw new NpmUpgradeError('verify');
-    const plan = await planUpgradePlugin(packageDirectory, target, false);
+    const plan = await planUpgradePlugin(packageDirectory, target, false, client);
     await syncPlugin(plan, approval, packageDirectory, target, messages);
     return 0;
   } catch (error) {
     const status =
-      packageDirectory && (await readUpgradePlugin(packageDirectory).catch(() => undefined));
+      packageDirectory &&
+      (await readUpgradePlugin(packageDirectory, client).catch(() => undefined));
     console.error(failureMessage(error, messages, version, status || undefined, target));
     return 1;
   }
@@ -134,7 +162,13 @@ function runningPackageDirectory(): string {
   return dirname(manifest);
 }
 
-async function runNewEntry(entry: string, language: Language, target: string, approval: string) {
+async function runNewEntry(
+  entry: string,
+  language: Language,
+  target: string,
+  approval: string,
+  client: ClientId,
+) {
   try {
     const { stdout } = await execFileAsync(process.execPath, [
       entry,
@@ -142,6 +176,7 @@ async function runNewEntry(entry: string, language: Language, target: string, ap
       language,
       target,
       approval,
+      client,
     ]);
     process.stdout.write(stdout);
   } catch (error) {

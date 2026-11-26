@@ -11,19 +11,28 @@
 
 </div>
 
-Praxis 为 Codex 提供开发、调试、审查和验收工作流。它按任务读取工程规范，沿用项目已有的约定，并在交付时说明改了什么、运行了哪些检查。
+Praxis 为 Codex 和 Claude Code 提供开发、调试、审查和验收工作流。它按任务读取工程规范，沿用项目已有的约定，并在交付时说明改了什么、运行了哪些检查。
 
 ## 快速安装
 
-需要 Node.js 24 或更高版本、npm，以及已加入 `PATH` 且支持 `codex plugin` 的 Codex CLI。
+需要 Node.js 24 或更高版本、npm，以及所选客户端的 CLI。Codex 需要支持 `codex plugin`；Claude Code 适配目标为 2.1.332。
 
 ```sh
 npm install --global @onekyuu/praxis
-praxis install
-praxis status
+praxis install --client codex
+praxis status --client codex
 ```
 
-第一条命令从 npm 安装 Praxis CLI。运行 `praxis install` 后，选择 Codex 并确认安装摘要。等 `praxis status` 显示 Codex 已启用插件，再新开一个 Codex 会话。
+第一条命令从 npm 安装 Praxis CLI。运行 `praxis install --client codex` 后，选择界面语言并确认安装摘要。等 `praxis status --client codex` 显示 Codex 已启用插件，再新开一个 Codex 会话。
+
+接入 Claude Code 时使用：
+
+```sh
+praxis install --client claude-code
+praxis status --client claude-code
+```
+
+所有安装、状态、升级、卸载和角色配置命令都必须显式传入 `--client codex` 或 `--client claude-code`，交互模式也不再询问客户端。两端插件使用独立目录，可同时安装；升级共享 CLI 时只同步选中的已安装插件。旧 Codex 安装继续可用，旧命令需要补上 `--client codex`。
 
 也可以把仓库链接和这句话交给能使用本机终端的 AI：
 
@@ -35,7 +44,7 @@ praxis status
 
 > 审查当前工作区的差异，只给报告。请指出每个问题的位置和触发条件。
 
-Codex 可以根据请求选择 `review`。要手动指定入口，在输入框键入 `$` 并选择 `praxis:review`。
+Codex 可以根据请求选择 `review`。要手动指定入口，在输入框键入 `$` 并选择 `praxis:review`。Claude Code 中使用 `/praxis:review`。
 
 | 任务入口        | 可以这样问                                     |
 | --------------- | ---------------------------------------------- |
@@ -50,12 +59,12 @@ Codex 可以根据请求选择 `review`。要手动指定入口，在输入框�
 
 ## 常用命令
 
-| 命令               | 用途                          |
-| ------------------ | ----------------------------- |
-| `praxis status`    | 查看插件版本和 Codex 接入状态 |
-| `praxis upgrade`   | 升级 CLI 并同步已安装的插件   |
-| `praxis uninstall` | 从 Codex 移除插件             |
-| `praxis --help`    | 查看命令与参数                |
+| 命令                              | 用途                          |
+| --------------------------------- | ----------------------------- |
+| `praxis status --client codex`    | 查看插件版本和 Codex 接入状态 |
+| `praxis upgrade --client codex`   | 升级 CLI 并同步已安装的插件   |
+| `praxis uninstall --client codex` | 从 Codex 移除插件             |
+| `praxis --help`                   | 查看命令与参数                |
 
 替换或卸载插件会清除专用插件目录中的手工修改。自定义文件请保存在该目录之外。
 

@@ -3,6 +3,7 @@ import { access, mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
 
+import { setupClaudeCodeCli } from './claude-code-fixture.js';
 import {
   type CliLocale,
   copyCliPackage,
@@ -21,22 +22,25 @@ function runWithoutTerminal(
   return execution;
 }
 
-for (const args of [
-  ['install', '--yes'],
-  ['install', '--client', 'codex'],
-]) {
-  test(`rejects ${args.join(' ')} without a terminal before checking or writing to Codex`, async (t) => {
-    const fixture = await setupCli(t);
-    await assert.rejects(runWithoutTerminal(fixture, args), {
-      code: 1,
-      killed: false,
-      stdout: '',
-      stderr: /Non-interactive installation requires --client codex and --yes/,
+for (const client of ['codex', 'claude-code']) {
+  for (const { command, error } of [
+    { command: 'install', error: /Non-interactive installation requires --yes/ },
+    { command: 'uninstall', error: /Non-interactive removal requires --yes/ },
+    { command: 'upgrade', error: /Non-interactive upgrade requires --yes/ },
+  ]) {
+    test(`requires confirmation for ${command} --client ${client} before host access`, async (t) => {
+      const fixture = await setupCli(t);
+      await assert.rejects(runWithoutTerminal(fixture, [command, '--client', client]), {
+        code: 1,
+        killed: false,
+        stdout: '',
+        stderr: error,
+      });
+      assert.equal(await readFile(fixture.config, 'utf8'), fixture.originalConfig);
+      await assert.rejects(access(fixture.marketplace), { code: 'ENOENT' });
+      await assert.rejects(access(fixture.hostLog), { code: 'ENOENT' });
     });
-    assert.equal(await readFile(fixture.config, 'utf8'), fixture.originalConfig);
-    await assert.rejects(access(fixture.marketplace), { code: 'ENOENT' });
-    await assert.rejects(access(fixture.hostLog), { code: 'ENOENT' });
-  });
+  }
 }
 
 test('prints the installation summary and installs Codex with explicit non-interactive confirmation', async (t) => {
@@ -132,9 +136,13 @@ test('reports current files, version, host state, and reload in English without 
   assert.equal(typeof manifest.version, 'string');
   await rm(fixture.hostLog);
 
-  const { stdout, stderr } = await runWithoutTerminal(fixture, ['status', '--lang', 'en'], {
-    LC_ALL: 'zh_CN.UTF-8',
-  });
+  const { stdout, stderr } = await runWithoutTerminal(
+    fixture,
+    ['status', '--client', 'codex', '--lang', 'en'],
+    {
+      LC_ALL: 'zh_CN.UTF-8',
+    },
+  );
 
   assert.match(stdout, /Installation status[\s\S]*Client: Codex[\s\S]*Plugin enabled/);
   assert.ok(stdout.includes(`Candidate version: ${manifest.version}`));
@@ -159,7 +167,13 @@ test('reports unconfirmed host status and a next step when Codex returns invalid
   const config = '{"unrelated":"keep me","invalidMarketplaceList":true}\n';
   await writeFile(fixture.config, config);
 
-  const { stdout, stderr } = await runWithoutTerminal(fixture, ['status', '--lang', 'zh']);
+  const { stdout, stderr } = await runWithoutTerminal(fixture, [
+    'status',
+    '--client',
+    'codex',
+    '--lang',
+    'zh',
+  ]);
 
   assert.match(stdout, /Codex 状态: 宿主状态未确认/);
   assert.match(stdout, /兼容限制: .*INVALID_HOST_RESPONSE/);
@@ -177,7 +191,13 @@ test('reports an ownership conflict in status without changing files', async (t)
   const note = join(fixture.target, 'user.txt');
   await writeFile(note, 'Keep this file\n');
 
-  const { stdout, stderr } = await runWithoutTerminal(fixture, ['status', '--lang', 'en']);
+  const { stdout, stderr } = await runWithoutTerminal(fixture, [
+    'status',
+    '--client',
+    'codex',
+    '--lang',
+    'en',
+  ]);
 
   assert.match(stdout, /^Conflicts: .*TARGET_UNOWNED/m);
   assert.match(stdout, /^Next step: Resolve the ownership conflict/m);
@@ -196,7 +216,7 @@ test('requires --yes for non-interactive removal and prints the Japanese warning
   await writeFile(note, 'Only remove on confirmation\n');
   await rm(fixture.hostLog);
 
-  await assert.rejects(runWithoutTerminal(fixture, ['uninstall']), {
+  await assert.rejects(runWithoutTerminal(fixture, ['uninstall', '--client', 'codex']), {
     code: 1,
     killed: false,
     stdout: '',
@@ -208,7 +228,7 @@ test('requires --yes for non-interactive removal and prints the Japanese warning
 
   const { stdout, stderr } = await runWithoutTerminal(
     fixture,
-    ['uninstall', '--lang=ja', '--yes'],
+    ['uninstall', '--client', 'codex', '--lang=ja', '--yes'],
     { LC_ALL: 'zh_CN.UTF-8' },
   );
   assert.match(
@@ -225,11 +245,16 @@ test('requires --yes for non-interactive removal and prints the Japanese warning
 test('reports nothing to remove when uninstall is repeated', async (t) => {
   const fixture = await setupCli(t);
   await runWithoutTerminal(fixture, ['install', '--client', 'codex', '--yes']);
-  await runWithoutTerminal(fixture, ['uninstall', '--yes']);
+  await runWithoutTerminal(fixture, ['uninstall', '--client', 'codex', '--yes']);
   const config = await readFile(fixture.config, 'utf8');
   await rm(fixture.hostLog);
 
-  const { stdout, stderr } = await runWithoutTerminal(fixture, ['uninstall', '--yes']);
+  const { stdout, stderr } = await runWithoutTerminal(fixture, [
+    'uninstall',
+    '--client',
+    'codex',
+    '--yes',
+  ]);
 
   assert.match(stdout, /^There is no Praxis installation to remove\.$/m);
   assert.equal(stderr, '');
@@ -278,7 +303,9 @@ test('localizes help using the explicit language before consulting Codex', async
 test('uses the system language by default and falls back to English for an unsupported locale', async (t) => {
   const fixture = await setupCli(t);
 
-  const japanese = await runWithoutTerminal(fixture, ['status'], { LC_ALL: 'ja_JP.UTF-8' });
+  const japanese = await runWithoutTerminal(fixture, ['status', '--client', 'codex'], {
+    LC_ALL: 'ja_JP.UTF-8',
+  });
   assert.match(japanese.stdout, /^インストール状況\n[\s\S]*未インストール/);
   assert.equal(japanese.stderr, '');
 
@@ -319,7 +346,7 @@ for (const { args, locale, error } of [
     error: /不支持的语言: fr/,
   },
   {
-    args: ['uninstall', '--yes', '--lang', '--help'],
+    args: ['uninstall', '--client', 'codex', '--yes', '--lang', '--help'],
     locale: 'ja_JP.UTF-8',
     error: /オプション --lang には値が必要です/,
   },
@@ -331,7 +358,7 @@ for (const { args, locale, error } of [
   {
     args: ['install', '--client', 'codex', '--lang', 'zh'],
     locale: 'en_US.UTF-8',
-    error: /非交互安装需要 --client codex 和 --yes/,
+    error: /非交互安装需要 --yes/,
   },
 ]) {
   test(`localizes the error for ${args.join(' ')} and does not consult Codex`, async (t) => {
@@ -348,3 +375,53 @@ for (const { args, locale, error } of [
     await assert.rejects(access(fixture.hostLog), { code: 'ENOENT' });
   });
 }
+
+test('Claude removal explains retained files when another scope still uses the plugin', async (t) => {
+  const fixture = await setupClaudeCodeCli(t);
+  await runWithoutTerminal(fixture, ['install', '--client', 'claude-code', '--yes']);
+  const config = JSON.parse(await readFile(fixture.config, 'utf8'));
+  const projectPlugin = {
+    id: 'praxis@praxis-local',
+    scope: 'project',
+    enabled: true,
+    version: config.hostVersion,
+    readFromFolder: fixture.target,
+  };
+  await writeFile(fixture.config, JSON.stringify({ ...config, otherPlugins: [projectPlugin] }));
+  const manifestPath = join(fixture.marketplace, '.claude-plugin', 'marketplace.json');
+  const manifest = await readFile(manifestPath, 'utf8');
+  const recordPath = join(fixture.target, '.praxis-install.json');
+  const record = await readFile(recordPath, 'utf8');
+  await rm(fixture.hostLog);
+  const { stdout, stderr } = await runWithoutTerminal(fixture, [
+    'uninstall',
+    '--client',
+    'claude-code',
+    '--yes',
+  ]);
+  assert.match(
+    stdout,
+    /Keep plugin files and the marketplace because another scope still uses Praxis/,
+  );
+  assert.match(stdout, /Removal complete/);
+  assert.doesNotMatch(
+    stdout,
+    /There is no Praxis installation to remove|will be deleted|Remove the dedicated marketplace/,
+  );
+  assert.equal(stderr, '');
+  assert.equal(await readFile(manifestPath, 'utf8'), manifest);
+  assert.deepEqual(JSON.parse(await readFile(recordPath, 'utf8')), {
+    ...JSON.parse(record),
+    status: 'retained',
+  });
+  const status = await runWithoutTerminal(fixture, ['status', '--client', 'claude-code']);
+  assert.match(status.stdout, /Publication: .*retained/i);
+  assert.doesNotMatch(status.stdout, /Published and attached|retry attaching/i);
+  const after = JSON.parse(await readFile(fixture.config, 'utf8'));
+  assert.equal(after.installed, false);
+  assert.equal(after.unrelated, 'keep me');
+  assert.deepEqual(after.otherPlugins, [projectPlugin]);
+  const calls = await readFile(fixture.hostLog, 'utf8');
+  assert.match(calls, /plugin uninstall praxis@praxis-local/);
+  assert.doesNotMatch(calls, /marketplace remove/);
+});

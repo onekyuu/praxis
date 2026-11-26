@@ -3,7 +3,8 @@ import { dirname } from 'node:path';
 
 import { selectResources } from '../catalog.js';
 import type { ClientId } from '../contracts.js';
-import { CodexHostError, readCodexPackageVersion } from '../hosts/codex.js';
+import { readPackageVersion } from '../hosts/plugin-content.js';
+import { hostRunner, isHostError } from './adapter.js';
 import { InstallApplyError } from './errors.js';
 import { getInstallHostStatus, type InstallHostStatus } from './host-status.js';
 import {
@@ -12,16 +13,18 @@ import {
   findOwnedInstall,
   hasCompletePlugin,
   resolveInstallPaths,
+  statIfPresent,
   type StatusOptions,
 } from './local-state.js';
 
 export interface InstallStatus {
   readonly client: ClientId;
   readonly targetDirectory: string;
+  readonly sharedMarketplace?: boolean;
   readonly candidateVersion: string | null;
   readonly version: string | null;
   readonly resources: 'absent' | 'incomplete' | 'complete' | 'unverified';
-  readonly publication: 'absent' | 'pending' | 'attached' | 'unverified';
+  readonly publication: 'absent' | 'pending' | 'attached' | 'retained' | 'unverified';
   readonly conflict?: 'TARGET_UNOWNED' | 'INVALID_TARGET' | 'SOURCE_CONFLICT';
   readonly host: InstallHostStatus;
   readonly nextAction:
@@ -40,14 +43,13 @@ export interface InstallStatus {
 export async function getInstallStatus(
   options: StatusOptions & { readonly packageDirectory?: string },
 ): Promise<InstallStatus> {
-  const { home, root, targetDirectory } = await resolveInstallPaths(options.homeDirectory);
+  const client = options.client ?? 'codex';
+  const { home, root, targetDirectory } = await resolveInstallPaths(options.homeDirectory, client);
   const manifest = options.packageDirectory ? undefined : findPackageJSON(import.meta.url);
   const packageDirectory = options.packageDirectory ?? (manifest ? dirname(manifest) : undefined);
-  const candidateVersion = packageDirectory
-    ? await readCodexPackageVersion(packageDirectory)
-    : null;
+  const candidateVersion = packageDirectory ? await readPackageVersion(packageDirectory) : null;
   const base = {
-    client: 'codex',
+    client,
     targetDirectory,
     candidateVersion,
     taskVerification: 'unverified',
@@ -61,25 +63,37 @@ export async function getInstallStatus(
     publication: 'unverified',
   };
   try {
-    const existing = await findOwnedInstall(home, targetDirectory);
+    let sharedMarketplace = false;
+    const existing = await findOwnedInstall(home, targetDirectory, client);
     if (existing) {
-      const selected = selectResources({ client: 'codex' });
+      const selected = selectResources({ client });
       if (!selected.ok) {
         throw new InstallApplyError(selected.error.code, selected.error.message);
       }
-      const resources = (await hasCompletePlugin(targetDirectory, selected.value.resources))
+      const resources = (await hasCompletePlugin(targetDirectory, selected.value.resources, client))
         ? 'complete'
         : 'incomplete';
       local = { resources, version: existing.record.version, publication: existing.record.status };
-      await checkLocalMarketplace(root, true);
+      await checkLocalMarketplace(root, client, client === 'codex');
     } else {
       local = { resources: 'absent', version: null, publication: 'absent' };
-      await checkNewMarketplace(home, root);
+      if (client === 'claude-code' && (await statIfPresent(root))?.isDirectory()) {
+        if ((await checkLocalMarketplace(root, client)) !== 'shared') {
+          throw new InstallApplyError(
+            'SOURCE_CONFLICT',
+            'The dedicated marketplace has no owned plugin.',
+          );
+        }
+        sharedMarketplace = true;
+      } else {
+        await checkNewMarketplace(home, root);
+      }
     }
-    const host = await getInstallHostStatus(root, options.runCodex);
+    const host = await getInstallHostStatus(client, root, hostRunner(client, options));
     return {
       ...base,
       ...local,
+      ...(sharedMarketplace && { sharedMarketplace }),
       host,
       nextAction: getStatusNextAction(local, host, candidateVersion),
     };
@@ -89,13 +103,13 @@ export async function getInstallStatus(
         (error.code === 'INVALID_TARGET' ||
           error.code === 'TARGET_UNOWNED' ||
           error.code === 'SOURCE_CONFLICT')) ||
-      (error instanceof CodexHostError && error.code === 'SOURCE_CONFLICT')
+      (isHostError(error) && error.code === 'SOURCE_CONFLICT')
     ) {
       return {
         ...base,
         ...local,
         conflict: error.code,
-        host: { state: error instanceof CodexHostError ? 'source-conflict' : 'not-checked' },
+        host: { state: isHostError(error) ? 'source-conflict' : 'not-checked' },
         nextAction: 'resolve-conflict',
       };
     }
@@ -111,6 +125,11 @@ function getStatusNextAction(
   if (host.state === 'unconfirmed') {
     return 'check-host';
   }
+  if (
+    local.publication === 'retained' &&
+    (host.state === 'unregistered' || host.state === 'registered')
+  )
+    return 'install';
   if (local.resources === 'absent' && host.state === 'unregistered') {
     return 'install';
   }

@@ -2,6 +2,8 @@ import { mkdir, readFile, rename, symlink, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import type { TestContext } from 'node:test';
 
+import { addClaudeCodeExecutable } from './claude-code-fixture.js';
+
 import { copyCliPackage, setupCli, startCli } from './codex-fixture.js';
 
 export async function setupUpgrade(
@@ -16,6 +18,14 @@ export async function setupUpgrade(
   } = {},
 ) {
   const fixture = await setupCli(t);
+  const claudeConfig = join(fixture.home, 'claude-state.json');
+  const claudeHostLog = join(fixture.home, 'claude-calls.log');
+  const claudeTarget = join(
+    fixture.home,
+    '.local/share/praxis/claude-code/marketplace/plugins/praxis',
+  );
+  await writeFile(claudeConfig, fixture.originalConfig);
+  await addClaudeCodeExecutable({ bin: fixture.bin, config: claudeConfig, hostLog: claudeHostLog });
   const prefix = join(fixture.home, 'npm prefix');
   const root = join(prefix, 'lib', 'node_modules');
   const packageDirectory = join(root, '@onekyuu', 'praxis');
@@ -100,6 +110,9 @@ switch (args[0]) {
   return {
     ...fixture,
     prefix,
+    claudeConfig,
+    claudeHostLog,
+    claudeTarget,
     packageDirectory,
     candidate: candidate.packageDirectory,
     npmLog,
@@ -129,7 +142,7 @@ export async function npmWrites(path: string): Promise<string[][]> {
 
 export function runCommand(
   fixture: Awaited<ReturnType<typeof setupCli>>,
-  args: readonly string[] = ['upgrade', '--yes'],
+  args: readonly string[] = ['upgrade', '--client', 'codex', '--yes'],
 ) {
   const execution = startCli(fixture, args, { LC_ALL: 'en_US.UTF-8' });
   execution.child.stdin?.end();

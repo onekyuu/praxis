@@ -7,15 +7,8 @@ import type {
   Result,
   Selection,
 } from '../contracts.js';
-import {
-  checkCodexInstallCommands,
-  CodexHostError,
-  CodexPackageError,
-  isCodexMarketplaceRegistered,
-  isCodexPluginAttached,
-  readCodexPackageVersion,
-  validateCodexPackageResources,
-} from '../hosts/codex.js';
+import { PluginPackageError, readPackageVersion } from '../hosts/plugin-content.js';
+import { installAdapter, hostRunner, isHostError, type HostRunner } from './adapter.js';
 import { InstallApplyError } from './errors.js';
 import {
   checkLocalMarketplace,
@@ -55,21 +48,12 @@ export interface InstallPreview {
   readonly conflicts: readonly PreviewConflict[];
   readonly clearsLocalFiles: boolean;
   readonly removesMarketplace?: boolean;
+  readonly retainsPlugin?: boolean;
   readonly candidateVersion?: string;
   readonly installedVersion?: string;
   readonly targetIdentity?: { readonly dev: number; readonly ino: number };
   readonly maintenance?: InstallMaintenance;
   readonly dependencyDetail?: string;
-}
-
-function selectInstallResources(selection: Selection): Result<ResolvedSelection> {
-  if (selection.client !== 'codex') {
-    return {
-      ok: false,
-      error: { code: 'UNKNOWN_CLIENT', path: ['client'], message: '当前安装流程仅支持 Codex。' },
-    };
-  }
-  return selectResources(selection);
 }
 
 export async function previewInstall(
@@ -78,7 +62,7 @@ export async function previewInstall(
   inspect: (paths: InstallPreviewPaths) => Promise<PreviewState>,
   operation: 'install' | 'remove' = 'install',
 ): Promise<Result<InstallPreview>> {
-  const resolved = selectInstallResources(selection);
+  const resolved = selectResources(selection);
   if (!resolved.ok) return resolved;
 
   const target = await statIfPresent(paths.targetDirectory);
@@ -162,18 +146,21 @@ export async function previewLocalInstall(
   options: ApplyInstallOptions,
   projectedVersion?: string,
 ): Promise<Result<InstallPreview>> {
-  const resolved = selectInstallResources(selection);
+  const resolved = selectResources(selection);
   if (!resolved.ok) {
     return resolved;
   }
-  const { home, root, targetDirectory } = await resolveInstallPaths(options.homeDirectory);
+  const { client } = selection;
+  const adapter = installAdapter(client);
+  const run = hostRunner(client, options);
+  const { home, root, targetDirectory } = await resolveInstallPaths(options.homeDirectory, client);
   let candidateVersion: string | undefined;
   let installedVersion: string | undefined;
   try {
-    const existing = await findOwnedInstall(home, targetDirectory);
+    const existing = await findOwnedInstall(home, targetDirectory, client);
     installedVersion = existing?.record.version;
     if (existing) {
-      if ((await checkLocalMarketplace(root)) === 'shared') {
+      if ((await checkLocalMarketplace(root, client)) === 'shared') {
         return {
           ok: true,
           value: {
@@ -193,12 +180,11 @@ export async function previewLocalInstall(
     } else {
       await checkNewMarketplace(home, root);
     }
-    candidateVersion =
-      projectedVersion ?? (await readCodexPackageVersion(options.packageDirectory));
+    candidateVersion = projectedVersion ?? (await readPackageVersion(options.packageDirectory));
     if (projectedVersion === undefined) {
-      await validateCodexPackageResources(resolved.value.resources, options.packageDirectory);
+      await adapter.validatePackage(resolved.value.resources, options.packageDirectory);
     }
-    const registered = await isCodexMarketplaceRegistered(root, options.runCodex);
+    const registered = await adapter.registered(root, run);
     if (!existing && registered) {
       throw new InstallApplyError(
         'SOURCE_CONFLICT',
@@ -220,7 +206,7 @@ export async function previewLocalInstall(
           candidateVersion,
           resources: resolved.value.resources,
           registered,
-          runCodex: options.runCodex,
+          run,
         })
       : 'initial-install';
     const retainsFiles = maintenance === 'unchanged' || maintenance === 'retry-attachment';
@@ -234,7 +220,7 @@ export async function previewLocalInstall(
       hostActions: maintenance === 'unchanged' ? [] : base.hostActions,
       clearsLocalFiles: !retainsFiles && base.clearsLocalFiles,
     };
-    await checkCodexInstallCommands(preview.hostActions, options.runCodex);
+    await adapter.checkCommands(preview.hostActions, run);
     return { ok: true, value: preview };
   } catch (error) {
     return blockedPreview(resolved.value, targetDirectory, 'install', error, {
@@ -251,19 +237,23 @@ export async function inspectInstallMaintenance(
     readonly candidateVersion: string;
     readonly resources: ResolvedSelection['resources'];
     readonly registered: boolean;
-    readonly runCodex: ApplyInstallOptions['runCodex'];
+    readonly run: HostRunner | undefined;
   },
 ): Promise<Exclude<InstallMaintenance, 'initial-install'>> {
   if (record.version !== options.candidateVersion) {
     return 'replace-version';
   }
-  if (!(await hasCompletePlugin(record.targetDirectory, options.resources))) {
+  if (!(await hasCompletePlugin(record.targetDirectory, options.resources, record.client))) {
     return 'repair-files';
   }
   if (
     record.status === 'attached' &&
     options.registered &&
-    (await isCodexPluginAttached(options.root, options.candidateVersion, options.runCodex))
+    (await installAdapter(record.client).attached(
+      options.root,
+      options.candidateVersion,
+      options.run,
+    ))
   ) {
     return 'unchanged';
   }
@@ -282,14 +272,14 @@ export function blockedPreview(
   let dependencyDetail: string | undefined;
   if (error instanceof InstallApplyError) {
     conflicts.push(error.code === 'SOURCE_CONFLICT' ? 'SOURCE_CONFLICT' : 'TARGET_UNOWNED');
-  } else if (error instanceof CodexHostError) {
+  } else if (isHostError(error)) {
     if (error.code === 'SOURCE_CONFLICT') {
       conflicts.push('SOURCE_CONFLICT');
     } else {
       limitations.push(error.code);
-      if (error.code === 'CODEX_CAPABILITY_UNAVAILABLE') dependencyDetail = error.message;
+      if (error.code.endsWith('_CAPABILITY_UNAVAILABLE')) dependencyDetail = error.message;
     }
-  } else if (error instanceof CodexPackageError) {
+  } else if (error instanceof PluginPackageError) {
     limitations.push(error.code);
     dependencyDetail = error.detail;
   } else {

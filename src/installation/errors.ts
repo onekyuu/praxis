@@ -1,4 +1,5 @@
-import { CodexHostError } from '../hosts/codex.js';
+import { isHostError } from './adapter.js';
+import type { HostAction } from '../contracts.js';
 import type { InstallHostStatus } from './host-status.js';
 
 export type InstallStep =
@@ -11,13 +12,13 @@ export type InstallStep =
   | 'remove-files';
 export type InstallRemaining = {
   readonly targetDirectory: string;
-  readonly deployment: 'absent' | 'previous' | 'pending' | 'attached' | 'unverified';
+  readonly deployment: 'absent' | 'previous' | 'pending' | 'attached' | 'retained' | 'unverified';
   readonly backupDirectory?: string;
 };
 
 export class InstallationFailure extends Error {
   readonly code: string;
-  readonly action: CodexHostError['action'] | undefined;
+  readonly action: HostAction | 'list-sources' | 'list-plugins' | 'enable-plugin' | undefined;
   readonly nextAction: 'retry-install' | 'retry-uninstall' | 'restore-backup' | 'inspect-target';
 
   constructor(
@@ -33,7 +34,7 @@ export class InstallationFailure extends Error {
       cause instanceof Error && 'code' in cause && typeof cause.code === 'string'
         ? cause.code
         : 'INSTALL_FAILED';
-    this.action = cause instanceof CodexHostError ? cause.action : undefined;
+    this.action = isHostError(cause) ? cause.action : undefined;
     if (remaining.backupDirectory) {
       this.nextAction = 'restore-backup';
     } else if (remaining.deployment === 'unverified' || this.code === 'SOURCE_CONFLICT') {

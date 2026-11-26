@@ -4,6 +4,8 @@ import { join } from 'node:path';
 import type { Resource } from '../contracts.js';
 import {
   readPackageVersion,
+  PluginPackageError,
+  resourcePaths,
   readPluginDocuments,
   writeManifest,
   writePluginDocuments,
@@ -15,12 +17,7 @@ export async function generateClaudeCodePlugin(
   packageDirectory: string,
 ): Promise<string> {
   const version = await readPackageVersion(packageDirectory);
-  const documents = await readPluginDocuments(resources, packageDirectory, 'claude-code');
-  documents.set(
-    'README.md',
-    await readFile(join(packageDirectory, 'content/hosts/claude-code/README.md'), 'utf8'),
-  );
-  documents.set('LICENSE', await readFile(join(packageDirectory, 'LICENSE'), 'utf8'));
+  const documents = await readClaudeCodeDocuments(resources, packageDirectory);
   const pluginDirectory = join(marketplaceDirectory, 'plugins', 'praxis');
   await mkdir(marketplaceDirectory);
   await writePluginDocuments(pluginDirectory, documents);
@@ -37,4 +34,37 @@ export async function generateClaudeCodePlugin(
     plugins: [{ name: 'praxis', source: './plugins/praxis' }],
   });
   return version;
+}
+
+const extraDocuments = [
+  ['content/hosts/claude-code/README.md', 'README.md'],
+  ['LICENSE', 'LICENSE'],
+] as const;
+
+export function claudeCodePluginFiles(resources: readonly Resource[]): readonly string[] {
+  return [
+    '.claude-plugin/plugin.json',
+    ...extraDocuments.map(([, destination]) => destination),
+    ...resourcePaths(resources).map(({ destination }) => destination),
+  ];
+}
+
+export async function readClaudeCodeDocuments(
+  resources: readonly Resource[],
+  packageDirectory: string,
+) {
+  const documents = await readPluginDocuments(resources, packageDirectory, 'claude-code');
+  for (const [source, destination] of extraDocuments) {
+    try {
+      documents.set(destination, await readFile(join(packageDirectory, source), 'utf8'));
+    } catch (cause) {
+      const missing = cause instanceof Error && 'code' in cause && cause.code === 'ENOENT';
+      throw new PluginPackageError(
+        missing ? 'PACKAGE_RESOURCE_MISSING' : 'PACKAGE_RESOURCE_UNREADABLE',
+        source,
+        { cause },
+      );
+    }
+  }
+  return documents;
 }
