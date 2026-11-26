@@ -1,3 +1,4 @@
+import { marketplaceName } from '../distribution.js';
 import type { Stats } from 'node:fs';
 import { lstat, mkdtemp, readFile, realpath, rename, rm, writeFile } from 'node:fs/promises';
 import { dirname, join, relative, resolve, sep } from 'node:path';
@@ -147,7 +148,7 @@ export async function findOwnedInstall(
     !('targetDirectory' in record) ||
     record.targetDirectory !== targetDirectory ||
     !('marketplaceName' in record) ||
-    record.marketplaceName !== 'praxis-local' ||
+    record.marketplaceName !== marketplaceName ||
     !('version' in record) ||
     typeof record.version !== 'string' ||
     record.version.length === 0 ||
@@ -161,7 +162,7 @@ export async function findOwnedInstall(
   const ownedRecord: InstallRecord = {
     client,
     targetDirectory: record.targetDirectory,
-    marketplaceName: record.marketplaceName,
+    marketplaceName,
     version: record.version,
     status: record.status,
   };

@@ -1,6 +1,7 @@
 import { mkdir, mkdtemp, rename, rm } from 'node:fs/promises';
 import { dirname, join, relative, sep } from 'node:path';
 
+import { marketplaceName } from '../distribution.js';
 import { selectResources } from '../catalog.js';
 import type { ClientId } from '../contracts.js';
 import { readPackageVersion } from '../hosts/plugin-content.js';
@@ -160,7 +161,7 @@ export async function applyInstall(
       client: preview.client,
       version,
       targetDirectory,
-      marketplaceName: 'praxis-local',
+      marketplaceName,
       status: 'pending',
     };
     const stagedPlugin = pluginDirectory(stagedMarketplace);

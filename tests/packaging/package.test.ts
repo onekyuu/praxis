@@ -168,7 +168,7 @@ test('generates both clients with bundled Skills, workflows and guidance from th
   );
 
   await symlink(join(REPOSITORY, 'node_modules'), join(packageDirectory, 'node_modules'), 'dir');
-  const fixture = await setupCli(t);
+  const fixture = await setupCli(t, 'praxis');
   const assertRoleModelFilesUnchanged = await seedRoleModelFiles(fixture.home);
   const installation = startCli(
     { ...fixture, entry: join(packageDirectory, 'dist', 'index.js') },
@@ -222,6 +222,11 @@ test('generates both clients with bundled Skills, workflows and guidance from th
   const catalog = JSON.parse(
     await readFile(join(claudeMarketplace, '.claude-plugin/marketplace.json'), 'utf8'),
   );
+  assert.equal(catalog.name, 'praxis');
+  const codexCatalog = JSON.parse(
+    await readFile(join(fixture.marketplace, '.agents/plugins/marketplace.json'), 'utf8'),
+  );
+  assert.equal(codexCatalog.name, 'praxis');
   const plugin = join(claudeMarketplace, catalog.plugins[0].source);
   const codexManifest = JSON.parse(await readFile(join(fixture.target, 'plugin.json'), 'utf8'));
   const claudeManifest = JSON.parse(

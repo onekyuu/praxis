@@ -4,6 +4,7 @@ import { homedir } from 'node:os';
 import { isAbsolute, join, resolve } from 'node:path';
 import { promisify } from 'node:util';
 
+import { marketplaceName, marketplaceDirectory } from '../distribution.js';
 import { inspectMarketplace } from './marketplace.js';
 import type { HostAction, Resource } from '../contracts.js';
 import {
@@ -17,7 +18,7 @@ import {
 
 const PLUGIN_NAME = 'praxis';
 const PLUGIN_PATH = `plugins/${PLUGIN_NAME}`;
-export const CODEX_MARKETPLACE_NAME = 'praxis-local';
+export const CODEX_MARKETPLACE_NAME = marketplaceName;
 const PLUGIN_ID = `${PLUGIN_NAME}@${CODEX_MARKETPLACE_NAME}`;
 const execFileAsync = promisify(execFile);
 
@@ -145,7 +146,7 @@ function hasLocalMarketplace(output: string, marketplaceDirectory: string): bool
       throw new CodexHostError(
         'SOURCE_CONFLICT',
         'list-sources',
-        'The Codex marketplace praxis-local is registered from another or unverified source.',
+        'The requested Codex marketplace is registered from another or unverified source.',
       );
     }
     found = true;
@@ -206,7 +207,7 @@ async function addLocalMarketplace(run: RunCodex, root: string): Promise<void> {
     throw new CodexHostError(
       'INVALID_HOST_RESPONSE',
       action,
-      'Codex did not confirm the expected praxis-local marketplace and path.',
+      'Codex did not confirm the expected marketplace and path.',
     );
   }
 }
@@ -335,7 +336,7 @@ export async function applyCodexHostActions(
       throw new CodexHostError(
         'SOURCE_CONFLICT',
         'list-sources',
-        'The local Codex marketplace praxis-local must be registered before installing praxis.',
+        'The local Codex marketplace must be registered before installing praxis.',
       );
     }
 
@@ -348,7 +349,7 @@ export async function applyCodexHostActions(
 }
 
 export function resolveCodexMarketplaceDirectory(homeDirectory = homedir()): string {
-  return join(homeDirectory, '.local', 'share', 'praxis', 'codex', 'marketplace');
+  return marketplaceDirectory(homeDirectory, 'codex');
 }
 
 export function resolveCodexPluginDirectory(marketplaceDirectory: string): string {

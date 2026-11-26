@@ -36,7 +36,7 @@ async function setupInstall(t: TestContext) {
     'share',
     'praxis',
     'codex',
-    'marketplace',
+    'marketplace-local',
   );
   const targetDirectory = join(marketplaceDirectory, 'plugins', 'praxis');
   const result = await previewInstall(
@@ -435,7 +435,7 @@ test('publishes a complete plugin and pending ownership record before host regis
     ...expectedRecord,
     status: 'attached',
   });
-  assert.deepEqual(await readdir(dirname(marketplaceDirectory)), ['marketplace']);
+  assert.deepEqual(await readdir(dirname(marketplaceDirectory)), ['marketplace-local']);
   for (const directory of [project, otherClient, config]) {
     assert.deepEqual(await readdir(directory), ['keep.txt']);
     assert.equal(await readFile(join(directory, 'keep.txt'), 'utf8'), 'keep me\n');

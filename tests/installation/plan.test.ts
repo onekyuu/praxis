@@ -132,7 +132,7 @@ for (const [targetExists, source, conflict] of [
 
 test('previews the isolated Claude marketplace alongside an existing Codex directory', async (t) => {
   const { directory } = await fixture(t);
-  const codex = join(directory, '.local/share/praxis/codex/marketplace');
+  const codex = join(directory, '.local/share/praxis/codex/marketplace-local');
   await mkdir(codex, { recursive: true });
   await writeFile(join(codex, 'sentinel'), 'keep');
   const options = {
@@ -149,7 +149,10 @@ test('previews the isolated Claude marketplace alongside an existing Codex direc
   assert.equal(preview.value.deployment, 'create');
   assert.equal(
     preview.value.targetDirectory,
-    join(await realpath(directory), '.local/share/praxis/claude-code/marketplace/plugins/praxis'),
+    join(
+      await realpath(directory),
+      '.local/share/praxis/claude-code/marketplace-local/plugins/praxis',
+    ),
   );
   assert.equal(await readFile(join(codex, 'sentinel'), 'utf8'), 'keep');
 });

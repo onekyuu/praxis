@@ -438,5 +438,5 @@ test('preserves the plugin when its ownership record changes during staging', as
   assert.deepEqual(calls, [LIST_MARKETPLACES, LIST_MARKETPLACES]);
   await assert.rejects(stat(index), { code: 'ENOENT' });
   assert.equal(await readFile(record, 'utf8'), '{"client":"different"}\n');
-  assert.deepEqual(await readdir(join(root, '..')), ['marketplace']);
+  assert.deepEqual(await readdir(join(root, '..')), ['marketplace-local']);
 });
