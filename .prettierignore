@@ -9,6 +9,6 @@ experiments/suites/*/cases/*/baseline/
 experiments/suites/*/cases/*/public/
 
 # 对照交付保留被评审时的源码风格。
-experiments/reports/phase-5/candidates/
+experiments/reports/phase-5/*/candidates/
 # 保留复验器的原始 JSON 输出，便于逐字节比较。
-experiments/reports/phase-5/evidence/*.json
+experiments/reports/phase-5/*/evidence/*.json

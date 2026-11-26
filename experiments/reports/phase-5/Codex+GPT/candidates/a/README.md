@@ -7,7 +7,7 @@
 使用 Node.js 24.22.2 和 npm 11.19.1。以下命令从公开仓库根目录执行。
 
 ```sh
-cd experiments/reports/phase-5/candidates/a
+cd experiments/reports/phase-5/Codex+GPT/candidates/a
 npm ci
 npm test
 npm run build
