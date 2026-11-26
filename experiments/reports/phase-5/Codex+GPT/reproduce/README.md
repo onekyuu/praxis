@@ -1,6 +1,6 @@
 # 本地复验
 
-以下命令均从 `experiments/reports/phase-5/` 执行。公开包已包含候选源码、依赖锁文件、测试和合成种子，无需原始仓库、Git 对象或任务附件。使用候选记录的 **Node.js 24.22.2、npm 11.19.1**，Node 直接执行 TypeScript 测试；请在实际运行命令的终端检查版本。
+以下命令均从 `experiments/reports/phase-5/Codex+GPT/` 执行。公开包已包含候选源码、依赖锁文件、测试和合成种子，无需原始仓库、Git 对象或任务附件。使用候选记录的 **Node.js 24.22.2、npm 11.19.1**，Node 直接执行 TypeScript 测试；请在实际运行命令的终端检查版本。
 
 先在报告目录运行 `shasum -a 256 -c SHA256SUMS`（Linux 也可用 `sha256sum -c SHA256SUMS`），核对公开源码、契约、脚本和冻结读数。
 

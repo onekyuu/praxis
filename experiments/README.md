@@ -4,7 +4,7 @@
 
 [develop 短流程对照](reports/short-flow-heldout-01/README.md)记录了同一模型在三个公开上游功能任务上，使用精简前后工作流的首次交付质量、耗时和 token 用量。
 
-[第五阶段 · PC 管理端真实开发对照](reports/phase-5/README.md)公开两份脱敏的最终交付、实验前提、可重跑的质量检查和逐会话用量。本次各开发一次，B 的开发用量比 A 低 23.0%，具体质量差异与归因范围见报告。
+[第五阶段 · PC 管理端真实开发对照](reports/phase-5/README.md)按开发工具和模型组合归档。在已完成的 [Codex+GPT 实验](reports/phase-5/Codex+GPT/README.md)中，两组各开发一次，开启 Praxis 的 B 组比 A 组少用 23.0% 的开发 token。
 
 面向用户的结论、总结和 README 只呈现被测版本的最终效果、对照指标及影响理解的样本和环境条件。工具修改、调试、重跑、评分修订和逐次诊断属于内部执行记录，保存在本地证据中。实验组织和发布要求见[内部执行与证据要求](evidence.md)。
 
