@@ -1,0 +1,19 @@
+{
+  "scenario": "shipped-browser",
+  "results": {
+    "a": {
+      "exit": 0,
+      "tests": 1,
+      "passed": 1,
+      "failed": 0,
+      "failures": []
+    },
+    "b": {
+      "exit": 0,
+      "tests": 5,
+      "passed": 5,
+      "failed": 0,
+      "failures": []
+    }
+  }
+}

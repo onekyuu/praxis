@@ -1,0 +1,13 @@
+{
+  "scenario": "builds",
+  "results": {
+    "a": {
+      "exit": 0,
+      "indexPresent": true
+    },
+    "b": {
+      "exit": 0,
+      "indexPresent": true
+    }
+  }
+}

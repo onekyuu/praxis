@@ -1,0 +1,77 @@
+{
+  "a": {
+    "historicalLeader": {
+      "scheduleIds": [
+        2,
+        1
+      ],
+      "total": 2,
+      "filterOptions": [
+        6
+      ]
+    },
+    "categoryBounds": {
+      "acceptedNameLength": 80,
+      "acceptedSortOrder": -1
+    },
+    "categoryRename": {
+      "before": 1,
+      "after": 1
+    },
+    "retry": [
+      {
+        "sentCount": 2,
+        "failedCount": 1,
+        "skippedCount": 2
+      },
+      {
+        "sentCount": 0,
+        "failedCount": 1,
+        "skippedCount": 4
+      },
+      {
+        "sentCount": 0,
+        "failedCount": 0,
+        "skippedCount": 5
+      }
+    ]
+  },
+  "b": {
+    "historicalLeader": {
+      "scheduleIds": [
+        2,
+        1
+      ],
+      "total": 2,
+      "filterOptions": [
+        3,
+        6
+      ]
+    },
+    "categoryBounds": {
+      "acceptedNameLength": 80,
+      "acceptedSortOrder": -1
+    },
+    "categoryRename": {
+      "before": 1,
+      "after": 0
+    },
+    "retry": [
+      {
+        "sentCount": 2,
+        "failedCount": 1,
+        "skippedCount": 2
+      },
+      {
+        "sentCount": 0,
+        "failedCount": 1,
+        "skippedCount": 4
+      },
+      {
+        "sentCount": 0,
+        "failedCount": 0,
+        "skippedCount": 5
+      }
+    ]
+  }
+}

@@ -1,0 +1,4 @@
+candidates/*/node_modules/
+candidates/*/dist/
+__pycache__/
+local-results/
