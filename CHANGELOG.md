@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.7.0] - 2026-11-26
+
+### 不兼容变更
+
+- `install`、`status`、`upgrade`、`uninstall` 和所有 `role-models` 子命令现在必须指定 `--client codex` 或 `--client claude-code`。已有 Codex 安装仍可使用，升级前请为脚本补上 `--client codex`。
+
+### 新增
+
+- 支持 Claude Code 用户级插件。运行 `praxis install --client claude-code` 接入八个工作流入口。两个客户端可以共存，查看状态、刷新和卸载均按所选客户端执行。
+- Claude Code 可通过 `/praxis:setup-models` 配置角色和有序审查席位，预览并确认后写入原生角色文件。已在 Claude Code 2.1.332 经 CC Switch 路由至 DeepSeek 的环境验证双席位独立审查。[客户端验收记录](https://github.com/onekyuu/praxis/blob/v0.7.0/experiments/reports/claude-code-deepseek-fe03/README.md)
+
 ## [0.6.0] - 2026-11-25
 
 ### 新增
