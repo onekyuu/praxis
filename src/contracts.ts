@@ -1,4 +1,4 @@
-export type ClientId = 'codex';
+export type ClientId = 'codex' | 'claude-code';
 export type EntryId =
   | 'debug'
   | 'develop'
@@ -8,7 +8,8 @@ export type EntryId =
   | 'setup-models'
   | 'setup-project'
   | 'verify';
-export type WorkflowId = EntryId | 'index' | 'orchestration' | 'codex-models' | 'multi-model';
+export type WorkflowId =
+  EntryId | 'index' | 'orchestration' | 'codex-models' | 'claude-code-models' | 'multi-model';
 
 export type GuidanceId =
   | 'backend'
@@ -30,25 +31,27 @@ export interface Selection {
   readonly client: ClientId;
 }
 
-export type Resource =
+export type Resource = {
+  readonly source: string;
+  /** Shared Markdown links to this source when the selected client supplies a replacement. */
+  readonly replacesSource?: string;
+} & (
   | {
       readonly kind: 'skill';
       readonly id: `skill:${EntryId}`;
       readonly entry: EntryId;
-      readonly source: string;
     }
   | {
       readonly kind: 'guidance';
       readonly id: `guidance:${GuidanceId}`;
       readonly guidance: GuidanceId;
-      readonly source: string;
     }
   | {
       readonly kind: 'workflow';
       readonly id: `workflow:${WorkflowId}`;
       readonly workflow: WorkflowId;
-      readonly source: string;
-    };
+    }
+);
 
 export type ResourceId = Resource['id'];
 

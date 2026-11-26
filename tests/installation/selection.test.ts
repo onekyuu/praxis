@@ -233,10 +233,27 @@ test('resolves the complete Codex resource set in stable order', () => {
   assert.deepEqual(actual, { ok: true, value: expected });
 });
 
+test('selects the eight Claude entries, shared guidance and the Claude model workflow', () => {
+  const claude = selectResources({ client: 'claude-code' });
+  const codex = selectResources({ client: 'codex' });
+  assert.ok(claude.ok && codex.ok);
+  assert.deepEqual(claude.value.entries, codex.value.entries);
+  assert.deepEqual(
+    claude.value.resources.map(({ id }) => id),
+    codex.value.resources.map(({ id }) =>
+      id === 'workflow:codex-models' ? 'workflow:claude-code-models' : id,
+    ),
+  );
+  assert.deepEqual(
+    claude.value.resources.filter(({ kind }) => kind === 'guidance'),
+    codex.value.resources.filter(({ kind }) => kind === 'guidance'),
+  );
+});
+
 test('rejects unsupported clients', () => {
   const result = selectResources({
     // @ts-expect-error 模拟 JavaScript 调用传入不受支持的客户端。
-    client: 'claude-code',
+    client: 'unknown-client',
   });
 
   assert.ok(!result.ok);

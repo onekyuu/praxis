@@ -12,6 +12,8 @@
   },
   "files": [
     "dist/**/*.js",
+    "content/hosts/claude-code/README.md",
+    "content/hosts/claude-code/skills/setup-models/SKILL.md",
     "content/skills/debug/SKILL.md",
     "content/skills/develop/SKILL.md",
     "content/skills/investigate/SKILL.md",

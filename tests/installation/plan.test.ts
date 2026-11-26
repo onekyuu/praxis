@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test, { type TestContext } from 'node:test';
 
-import { previewInstall, selectResources } from '../../src/installation.js';
+import { previewInstall, previewLocalInstall, selectResources } from '../../src/installation.js';
 
 const selection = { client: 'codex' } as const;
 const originalConfig = Buffer.from('[plugins."existing@local"]\nenabled = true\n');
@@ -128,3 +128,16 @@ for (const [targetExists, source, conflict] of [
     }
   });
 }
+
+test('Claude content selection cannot route an install preview to Codex', async (t) => {
+  const { directory, paths } = await fixture(t);
+  const client = { client: 'claude-code' } as const;
+  const generic = await previewInstall(client, paths, async () => assert.fail('inspected Codex'));
+  assert.ok(!generic.ok);
+  const local = await previewLocalInstall(client, {
+    homeDirectory: directory,
+    packageDirectory: directory,
+    runCodex: async () => assert.fail('called Codex'),
+  });
+  assert.ok(!local.ok);
+});

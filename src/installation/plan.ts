@@ -62,13 +62,23 @@ export interface InstallPreview {
   readonly dependencyDetail?: string;
 }
 
+function selectInstallResources(selection: Selection): Result<ResolvedSelection> {
+  if (selection.client !== 'codex') {
+    return {
+      ok: false,
+      error: { code: 'UNKNOWN_CLIENT', path: ['client'], message: '当前安装流程仅支持 Codex。' },
+    };
+  }
+  return selectResources(selection);
+}
+
 export async function previewInstall(
   selection: Selection,
   paths: InstallPreviewPaths,
   inspect: (paths: InstallPreviewPaths) => Promise<PreviewState>,
   operation: 'install' | 'remove' = 'install',
 ): Promise<Result<InstallPreview>> {
-  const resolved = selectResources(selection);
+  const resolved = selectInstallResources(selection);
   if (!resolved.ok) return resolved;
 
   const target = await statIfPresent(paths.targetDirectory);
@@ -152,7 +162,7 @@ export async function previewLocalInstall(
   options: ApplyInstallOptions,
   projectedVersion?: string,
 ): Promise<Result<InstallPreview>> {
-  const resolved = selectResources(selection);
+  const resolved = selectInstallResources(selection);
   if (!resolved.ok) {
     return resolved;
   }

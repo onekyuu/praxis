@@ -1,4 +1,5 @@
 import type {
+  ClientId,
   EntryId,
   GuidanceId,
   ResolvedSelection,
@@ -85,11 +86,14 @@ export const GUIDANCE_RESOURCES: readonly Resource[] = GUIDANCE_IDS.toSorted().m
   }),
 );
 
-export function workflowResources(entries: readonly EntryId[]): readonly Resource[] {
+export function workflowResources(
+  entries: readonly EntryId[],
+  client: ClientId = 'codex',
+): readonly Resource[] {
   const workflows: readonly WorkflowId[] = [
     'index',
     'orchestration',
-    'codex-models',
+    `${client}-models`,
     'multi-model',
     ...entries,
   ];
@@ -97,6 +101,9 @@ export function workflowResources(entries: readonly EntryId[]): readonly Resourc
     kind: 'workflow',
     id: `workflow:${workflow}`,
     workflow,
+    ...(workflow === 'claude-code-models' && {
+      replacesSource: 'content/workflows/codex-models.md',
+    }),
     source: `content/workflows/${workflow === 'index' ? 'README' : workflow}.md`,
   }));
 }
@@ -104,13 +111,13 @@ export function workflowResources(entries: readonly EntryId[]): readonly Resourc
 export type SelectResources = (selection: Selection) => Result<ResolvedSelection>;
 
 export const selectResources: SelectResources = (selection) => {
-  if (selection.client !== 'codex') {
+  if (selection.client !== 'codex' && selection.client !== 'claude-code') {
     return {
       ok: false,
       error: {
         code: 'UNKNOWN_CLIENT',
         path: ['client'],
-        message: '当前仅支持 Codex。',
+        message: '支持的客户端为 Codex 和 Claude Code。',
       },
     };
   }
@@ -118,14 +125,28 @@ export const selectResources: SelectResources = (selection) => {
   const entries = Object.values(SKILL_RESOURCES)
     .map((resource) => resource.entry)
     .toSorted();
-  const skillResources = entries.map((entry) => SKILL_RESOURCES[entry]);
+  const skillResources = entries.map((entry) => {
+    const skill = SKILL_RESOURCES[entry];
+    if (selection.client === 'claude-code' && entry === 'setup-models') {
+      return {
+        ...skill,
+        replacesSource: skill.source,
+        source: 'content/hosts/claude-code/skills/setup-models/SKILL.md',
+      };
+    }
+    return skill;
+  });
 
   return {
     ok: true,
     value: {
       selection,
       entries,
-      resources: [...GUIDANCE_RESOURCES, ...skillResources, ...workflowResources(entries)],
+      resources: [
+        ...GUIDANCE_RESOURCES,
+        ...skillResources,
+        ...workflowResources(entries, selection.client),
+      ],
     },
   };
 };
