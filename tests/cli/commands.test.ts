@@ -51,7 +51,7 @@ test('prints formal CLI usage and exits without entering the template prompts', 
 test('帮助列出升级选项和非交互确认要求', async (t) => {
   const { execution } = await runPraxis(t, ['upgrade', '--help']);
   const { stdout, stderr } = await execution;
-  assert.match(stdout, /upgrade \[--yes\] \[--lang zh\|ja\|en\]/);
+  assert.match(stdout, /upgrade --client codex\|claude-code \[--yes\] \[--lang zh\|ja\|en\]/);
   assert.match(stdout, /Non-interactive upgrade requires --yes/);
   assert.equal(stderr, '');
 });
@@ -68,15 +68,21 @@ for (const { args, expected } of [
     args: ['install', '--client', 'codex', '--yes', '--lang=ja'],
     expected: { name: 'install', client: 'codex', yes: true, lang: 'ja' },
   },
-  { args: ['status', '--lang', 'en'], expected: { name: 'status', lang: 'en' } },
   {
-    args: ['uninstall', '--yes', '--lang', 'zh'],
-    expected: { name: 'uninstall', yes: true, lang: 'zh' },
+    args: ['status', '--client', 'codex', '--lang', 'en'],
+    expected: { name: 'status', client: 'codex', lang: 'en' },
   },
-  { args: ['uninstall'], expected: { name: 'uninstall', yes: false } },
   {
-    args: ['upgrade', '--yes', '--lang=ja'],
-    expected: { name: 'upgrade', yes: true, lang: 'ja' },
+    args: ['uninstall', '--client', 'codex', '--yes', '--lang', 'zh'],
+    expected: { name: 'uninstall', client: 'codex', yes: true, lang: 'zh' },
+  },
+  {
+    args: ['uninstall', '--client', 'codex'],
+    expected: { name: 'uninstall', client: 'codex', yes: false },
+  },
+  {
+    args: ['upgrade', '--client', 'codex', '--yes', '--lang=ja'],
+    expected: { name: 'upgrade', client: 'codex', yes: true, lang: 'ja' },
   },
 ]) {
   test(`dispatches ${args.join(' ')} with its parsed arguments`, async (t) => {
@@ -125,14 +131,12 @@ test('rejects an unsupported language even when help is requested', async (t) =>
 });
 
 for (const { args, error } of [
-  { args: ['upgrade'], error: /Non-interactive upgrade requires --yes/ },
-  { args: ['upgrade', '--lang', 'zh'], error: /非交互升级需要 --yes/ },
-  { args: ['upgrade', '--lang', 'ja'], error: /非対話.*--yes/ },
-  { args: ['upgrade', '--client', 'codex'], error: /--client.*upgrade/ },
+  { args: ['upgrade', '--client', 'codex'], error: /Non-interactive upgrade requires --yes/ },
+  { args: ['upgrade', '--client', 'codex', '--lang', 'zh'], error: /非交互升级需要 --yes/ },
+  { args: ['upgrade', '--client', 'codex', '--lang', 'ja'], error: /非対話.*--yes/ },
   { args: ['install', '--force'], error: /Unknown option.*--force/ },
   { args: ['install', '--client'], error: /--client.*argument/ },
-  { args: ['install', '--client', 'claude-code'], error: /Unsupported client: claude-code/ },
-  { args: ['uninstall', '--client', 'codex'], error: /--client.*uninstall/ },
+  { args: ['install', '--client', 'unknown'], error: /Unsupported client: unknown/ },
   { args: ['status', '--lang'], error: /--lang.*argument/ },
   { args: ['status', 'extra'], error: /Unexpected argument: extra/ },
 ]) {
@@ -160,7 +164,7 @@ test('shows usage for a subcommand help flag without requiring confirmation', as
 test('reports a command failure on stderr and returns exit code 1', async (t) => {
   const program = `
     const { runCli } = await import(process.argv[1]);
-    process.exitCode = await runCli(['install'], async () => {
+    process.exitCode = await runCli(['install', '--client', 'codex'], async () => {
       throw new Error('Codex registration failed.');
     });
   `;
@@ -178,7 +182,7 @@ test('returns exit code 130 when Ctrl-C interrupts a command prompt', async (t) 
   const program = `
     const { runCli } = await import(process.argv[1]);
     const { input } = await import(process.argv[2]);
-    process.exitCode = await runCli(['install'], async () => {
+    process.exitCode = await runCli(['install', '--client', 'codex'], async () => {
       await input({ message: 'Interrupt this prompt' });
     });
   `;
@@ -200,3 +204,122 @@ test('returns exit code 130 when Ctrl-C interrupts a command prompt', async (t) 
   await assert.rejects(execution, { code: 130, killed: false, signal: null, stderr: '' });
   assert.equal(interrupted, true);
 });
+
+const CLIENT_COMMANDS = [
+  ['install'],
+  ['status'],
+  ['uninstall'],
+  ['upgrade'],
+  ['role-models', 'inspect'],
+  ['role-models', 'preview'],
+  ['role-models', 'apply'],
+];
+for (const command of CLIENT_COMMANDS) {
+  for (const client of ['codex', 'claude-code']) {
+    test(`dispatches explicit ${client} for ${command.join(' ')}`, async (t) => {
+      const { execution } = await runNode(t, [
+        '--input-type=module',
+        '--eval',
+        PRINT_COMMAND,
+        '--',
+        CLI,
+        ...command,
+        '--client',
+        client,
+      ]);
+      const { stdout, stderr } = await execution;
+      const parsed = JSON.parse(stdout);
+      assert.equal(parsed.client, client);
+      assert.equal(parsed.name, command[0]);
+      if (command[1]) assert.equal(parsed.action, command[1]);
+      assert.equal(stderr, '');
+    });
+  }
+  for (const suffix of [
+    [],
+    ['--client'],
+    ['--client', '--yes'],
+    ['--client='],
+    ['--client', 'unknown'],
+  ]) {
+    test(`rejects invalid client ${JSON.stringify(suffix)} for ${command.join(' ')} before dispatch`, async (t) => {
+      const { directory, execution } = await runNode(t, [
+        '--input-type=module',
+        '--eval',
+        PRINT_COMMAND,
+        '--',
+        CLI,
+        ...command,
+        ...suffix,
+      ]);
+      await assert.rejects(execution, {
+        code: 1,
+        killed: false,
+        stdout: '',
+        stderr: /Usage: praxis/,
+      });
+      assert.deepEqual(await readdir(directory), []);
+    });
+  }
+}
+
+for (const client of ['codex', 'claude-code']) {
+  for (const name of ['install', 'upgrade', 'uninstall']) {
+    test(`accepts non-interactive confirmation for ${name} on ${client}`, async (t) => {
+      const { execution } = await runNode(t, [
+        '--input-type=module',
+        '--eval',
+        PRINT_COMMAND,
+        '--',
+        CLI,
+        name,
+        '--client',
+        client,
+        '--yes',
+      ]);
+      assert.deepEqual(JSON.parse((await execution).stdout), { name, client, yes: true });
+    });
+  }
+  for (const command of [
+    ['status'],
+    ['role-models', 'inspect'],
+    ['role-models', 'preview'],
+    ['role-models', 'apply'],
+  ]) {
+    test(`rejects confirmation for ${command.join(' ')} on ${client}`, async (t) => {
+      const { execution } = await runNode(t, [
+        '--input-type=module',
+        '--eval',
+        PRINT_COMMAND,
+        '--',
+        CLI,
+        ...command,
+        '--client',
+        client,
+        '--yes',
+      ]);
+      await assert.rejects(execution, { code: 1, stdout: '', stderr: /--yes/ });
+    });
+  }
+}
+for (const { lang, error, heading } of [
+  { lang: 'en', error: /Specify --client codex or --client claude-code/, heading: /Usage: praxis/ },
+  { lang: 'zh', error: /请指定 --client codex 或 --client claude-code/, heading: /用法: praxis/ },
+  {
+    lang: 'ja',
+    error: /--client codex または --client claude-code を指定/,
+    heading: /使い方: praxis/,
+  },
+]) {
+  test(`localizes required-client usage in ${lang}`, async (t) => {
+    const { execution } = await runPraxis(t, ['status', '--lang', lang]);
+    await assert.rejects(execution, (failure: unknown) => {
+      assert.ok(
+        failure instanceof Error && 'stderr' in failure && typeof failure.stderr === 'string',
+      );
+      assert.match(failure.stderr, error);
+      assert.match(failure.stderr, heading);
+      return true;
+    });
+  });
+}

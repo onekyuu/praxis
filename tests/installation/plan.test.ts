@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, readdir, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import test, { type TestContext } from 'node:test';
 
 import { previewInstall, previewLocalInstall, selectResources } from '../../src/installation.js';
@@ -129,15 +130,26 @@ for (const [targetExists, source, conflict] of [
   });
 }
 
-test('Claude content selection cannot route an install preview to Codex', async (t) => {
-  const { directory, paths } = await fixture(t);
-  const client = { client: 'claude-code' } as const;
-  const generic = await previewInstall(client, paths, async () => assert.fail('inspected Codex'));
-  assert.ok(!generic.ok);
-  const local = await previewLocalInstall(client, {
+test('previews the isolated Claude marketplace alongside an existing Codex directory', async (t) => {
+  const { directory } = await fixture(t);
+  const codex = join(directory, '.local/share/praxis/codex/marketplace');
+  await mkdir(codex, { recursive: true });
+  await writeFile(join(codex, 'sentinel'), 'keep');
+  const options = {
     homeDirectory: directory,
-    packageDirectory: directory,
+    packageDirectory: fileURLToPath(new URL('../../../', import.meta.url)),
     runCodex: async () => assert.fail('called Codex'),
-  });
-  assert.ok(!local.ok);
+    runClaude: async (args: readonly string[]) =>
+      args.includes('--help')
+        ? `Usage: claude ${args.slice(0, -1).join(' ')} [options] <target>\n  --scope <scope>\n  --json`
+        : '[]',
+  };
+  const preview = await previewLocalInstall({ client: 'claude-code' }, options);
+  assert.ok(preview.ok);
+  assert.equal(preview.value.deployment, 'create');
+  assert.equal(
+    preview.value.targetDirectory,
+    join(await realpath(directory), '.local/share/praxis/claude-code/marketplace/plugins/praxis'),
+  );
+  assert.equal(await readFile(join(codex, 'sentinel'), 'utf8'), 'keep');
 });

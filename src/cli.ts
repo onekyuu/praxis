@@ -7,12 +7,21 @@ import { runUpgrade } from './cli-upgrade.js';
 import type { ClientId } from './contracts.js';
 
 type Command = (
-  | { readonly name: 'install'; readonly client?: ClientId; readonly yes: boolean }
-  | { readonly name: 'status' }
-  | { readonly name: 'uninstall'; readonly yes: boolean }
-  | { readonly name: 'upgrade'; readonly yes: boolean }
+  | { readonly name: 'install'; readonly client: ClientId; readonly yes: boolean }
+  | { readonly name: 'status'; readonly client: ClientId }
+  | { readonly name: 'uninstall'; readonly client: ClientId; readonly yes: boolean }
+  | { readonly name: 'upgrade'; readonly client: ClientId; readonly yes: boolean }
   | { readonly name: 'role-models'; readonly action: RoleModelAction; readonly client: ClientId }
 ) & { readonly lang?: Language };
+
+class ClientInputError extends Error {
+  constructor(
+    message: string,
+    readonly language: Language,
+  ) {
+    super(message);
+  }
+}
 
 type ExecuteCommand = (command: Command) => Promise<void>;
 
@@ -32,22 +41,23 @@ export async function runCli(
     if (error instanceof Error && error.name === 'ExitPromptError') {
       return 130;
     }
+    if (error instanceof ClientInputError) printUsage(CLI_MESSAGES[error.language], console.error);
     console.error(error instanceof Error ? error.message : String(error));
     return 1;
   }
 }
 
-function printUsage(messages: CliMessages): void {
-  console.log(
+function printUsage(messages: CliMessages, write = console.log): void {
+  write(
     [
       messages.help.usage,
       '',
       `${messages.help.commands}:`,
-      '  install [--client codex] [--yes] [--lang zh|ja|en]',
-      '  status [--lang zh|ja|en]',
-      '  uninstall [--yes] [--lang zh|ja|en]',
-      '  upgrade [--yes] [--lang zh|ja|en]',
-      '  role-models <inspect|preview|apply> --client codex',
+      '  install --client codex|claude-code [--yes] [--lang zh|ja|en]',
+      '  status --client codex|claude-code [--lang zh|ja|en]',
+      '  uninstall --client codex|claude-code [--yes] [--lang zh|ja|en]',
+      '  upgrade --client codex|claude-code [--yes] [--lang zh|ja|en]',
+      '  role-models <inspect|preview|apply> --client codex|claude-code [--lang zh|ja|en]',
       '',
       `  -h, --help  ${messages.help.showUsage}`,
       '',
@@ -95,9 +105,17 @@ function parseCommand(args: readonly string[]): Command | { name: 'help'; lang: 
       case 'lang':
         break;
       case 'client': {
-        const value = readOptionValue(token, input);
-        if (value !== 'codex') {
-          throw new Error(input.unsupportedClient(value));
+        let value: string;
+        try {
+          value = readOptionValue(token, input);
+        } catch (error) {
+          throw new ClientInputError(
+            error instanceof Error ? error.message : String(error),
+            lang ?? systemLanguage,
+          );
+        }
+        if (value !== 'codex' && value !== 'claude-code') {
+          throw new ClientInputError(input.unsupportedClient(value), lang ?? systemLanguage);
         }
         client = value;
         break;
@@ -118,9 +136,9 @@ function parseCommand(args: readonly string[]): Command | { name: 'help'; lang: 
     if (values.yes) throw new Error(input.commandOption('--yes', name));
     if (values.help) return { name: 'help', lang: lang ?? systemLanguage };
     if (extra !== 'inspect' && extra !== 'preview' && extra !== 'apply') {
-      throw new Error('Expected role-models inspect, preview, or apply.');
+      throw new Error(input.roleModelAction);
     }
-    if (!client) throw new Error('Specify the role model client with --client.');
+    if (!client) throw new ClientInputError(input.clientRequired, lang ?? systemLanguage);
     return { name, action: extra, client, lang };
   }
   if (extra !== undefined) {
@@ -141,20 +159,18 @@ function parseCommand(args: readonly string[]): Command | { name: 'help'; lang: 
   if (yes && name === 'status') {
     throw new Error(input.commandOption('--yes', name));
   }
-  if (client !== undefined && name !== 'install') {
-    throw new Error(input.commandOption('--client', name));
-  }
   if (values.help) {
     return { name: 'help', lang: lang ?? systemLanguage };
   }
+  if (!client) throw new ClientInputError(input.clientRequired, lang ?? systemLanguage);
   switch (name) {
     case 'install':
       return { name, client, yes, lang };
     case 'status':
-      return { name, lang };
+      return { name, client, lang };
     case 'uninstall':
     case 'upgrade':
-      return { name, yes, lang };
+      return { name, client, yes, lang };
   }
 }
 
@@ -176,7 +192,7 @@ async function executeCommand(command: Command): Promise<void> {
     return;
   }
   if (command.name === 'status') {
-    await runStatus(language);
+    await runStatus(language, command.client);
     return;
   }
   const prompted = !command.yes && process.stdin.isTTY && process.stdout.isTTY;
@@ -184,7 +200,7 @@ async function executeCommand(command: Command): Promise<void> {
     if (!command.yes && !prompted) {
       throw new Error(input.upgradeRequires);
     }
-    await runUpgrade(prompted === true, language);
+    await runUpgrade(prompted === true, language, command.client);
     return;
   }
   if (prompted) {
@@ -192,7 +208,7 @@ async function executeCommand(command: Command): Promise<void> {
     return;
   }
   if (command.name === 'install') {
-    if (!command.client || !command.yes) {
+    if (!command.yes) {
       throw new Error(input.installRequires);
     }
     await runInstallation(
@@ -204,5 +220,8 @@ async function executeCommand(command: Command): Promise<void> {
   if (!command.yes) {
     throw new Error(input.uninstallRequires);
   }
-  await runInstallation({ name: 'uninstall', confirmation: 'confirmed' }, language);
+  await runInstallation(
+    { name: 'uninstall', client: command.client, confirmation: 'confirmed' },
+    language,
+  );
 }

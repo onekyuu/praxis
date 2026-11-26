@@ -1,3 +1,5 @@
+import type { ClientId } from './contracts.js';
+
 export type Language = 'zh' | 'ja' | 'en';
 
 const ENGLISH = {
@@ -17,7 +19,9 @@ const ENGLISH = {
     unsupportedClient: (value: string) => `Unsupported client: ${value}`,
     commandOption: (option: string, command: string) =>
       `Option ${option} is not allowed for ${command}.`,
-    installRequires: 'Non-interactive installation requires --client codex and --yes.',
+    clientRequired: 'Specify --client codex or --client claude-code.',
+    roleModelAction: 'Expected role-models inspect, preview, or apply.',
+    installRequires: 'Non-interactive installation requires --yes.',
     uninstallRequires: 'Non-interactive removal requires --yes.',
     upgradeRequires: 'Non-interactive upgrade requires --yes.',
   },
@@ -32,7 +36,7 @@ const ENGLISH = {
     noPlugin: 'No Codex plugin to synchronize.',
     downgrade: 'The target version is older. Downgrade skipped.',
     failed: 'Upgrade failed.',
-    retry: 'Resolve the reported issue and run praxis upgrade again.',
+    retry: 'Resolve the reported issue and run praxis upgrade --client codex again.',
     stages: {
       ownership: 'Could not verify the npm global installation.',
       registry: 'Registry query failed.',
@@ -53,10 +57,11 @@ const ENGLISH = {
     tasks: 'Task execution',
     taskVerification: { unverified: 'Unverified' },
     nextActions: {
-      install: 'Run praxis install.',
-      upgrade: 'Run praxis install to upgrade to the candidate version.',
-      'repair-files': 'Run praxis install to repair missing plugin files.',
-      'retry-attachment': 'Run praxis install to retry connecting the published plugin to Codex.',
+      install: 'Run praxis install --client codex.',
+      upgrade: 'Run praxis install --client codex to upgrade to the candidate version.',
+      'repair-files': 'Run praxis install --client codex to repair missing plugin files.',
+      'retry-attachment':
+        'Run praxis install --client codex to retry connecting the published plugin to Codex.',
       reapply: 'Run the installation again.',
       'check-host': 'Check the Codex CLI and its configuration.',
       'resolve-conflict': 'Resolve the ownership conflict before retrying.',
@@ -110,11 +115,13 @@ const ENGLISH = {
   hostActions: {
     'add-source': 'Register marketplace',
     'install-plugin': 'Install plugin',
+    'enable-plugin': 'Enable plugin',
     'refresh-plugin': 'Refresh plugin',
     'uninstall-plugin': 'Uninstall plugin',
     'remove-source': 'Unregister marketplace',
   },
   removeMarketplace: 'Remove the dedicated marketplace manifest.',
+  retainPlugin: 'Keep plugin files and the marketplace because another scope still uses Praxis.',
   limitations: 'Compatibility limitations',
   conflicts: 'Conflicts',
   none: 'None',
@@ -145,6 +152,10 @@ const ENGLISH = {
     INSTALL_PREVIEW_CHANGED: 'The installation changed after preview. Run the installation again.',
     INVALID_HOST_RESPONSE: 'The Codex CLI returned an unexpected response.',
     CODEX_COMMAND_FAILED: 'A Codex command failed.',
+    CLAUDE_CODE_UNAVAILABLE: 'The Claude Code CLI was not found.',
+    CLAUDE_CODE_CAPABILITY_UNAVAILABLE:
+      'A required Claude Code CLI capability could not be confirmed.',
+    CLAUDE_CODE_COMMAND_FAILED: 'A Claude Code command failed.',
     POLICY_DENIED: 'The Codex policy denied this action.',
   },
   failureStep: 'Failed step',
@@ -152,6 +163,7 @@ const ENGLISH = {
   remaining: {
     absent: 'No published files',
     previous: 'Previous files preserved',
+    retained: 'Plugin files retained for another scope',
     pending: 'Published files awaiting attachment',
     attached: 'Published and attached',
     unverified: 'Files could not be verified',
@@ -182,7 +194,9 @@ const CHINESE: CliMessages = {
     unsupportedLanguage: (value) => `不支持的语言: ${value}`,
     unsupportedClient: (value) => `不支持的客户端: ${value}`,
     commandOption: (option, command) => `命令 ${command} 不接受选项 ${option}。`,
-    installRequires: '非交互安装需要 --client codex 和 --yes。',
+    clientRequired: '请指定 --client codex 或 --client claude-code。',
+    roleModelAction: '请指定 role-models inspect、preview 或 apply。',
+    installRequires: '非交互安装需要 --yes。',
     uninstallRequires: '非交互卸载需要 --yes。',
     upgradeRequires: '非交互升级需要 --yes。',
   },
@@ -197,7 +211,7 @@ const CHINESE: CliMessages = {
     noPlugin: '当前没有需要同步的 Codex 插件。',
     downgrade: '目标版本更旧，已跳过降级。',
     failed: '升级失败。',
-    retry: '处理所报告的问题后重新运行 praxis upgrade。',
+    retry: '处理所报告的问题后重新运行 praxis upgrade --client codex。',
     stages: {
       ownership: '无法核实 npm 全局安装归属。',
       registry: '查询 registry 失败。',
@@ -218,10 +232,10 @@ const CHINESE: CliMessages = {
     tasks: '任务执行',
     taskVerification: { unverified: '未验证' },
     nextActions: {
-      install: '运行 praxis install 安装。',
-      upgrade: '请运行 praxis install 升级至候选版本。',
-      'repair-files': '请运行 praxis install 修复缺失的插件文件。',
-      'retry-attachment': '请运行 praxis install 重试将已发布的插件接入 Codex。',
+      install: '运行 praxis install --client codex 安装。',
+      upgrade: '请运行 praxis install --client codex 升级至候选版本。',
+      'repair-files': '请运行 praxis install --client codex 修复缺失的插件文件。',
+      'retry-attachment': '请运行 praxis install --client codex 重试将已发布的插件接入 Codex。',
       reapply: '请重新运行安装。',
       'check-host': '请检查 Codex CLI 和配置。',
       'resolve-conflict': '请处理归属冲突后重试。',
@@ -275,11 +289,13 @@ const CHINESE: CliMessages = {
   hostActions: {
     'add-source': '注册 marketplace',
     'install-plugin': '安装插件',
+    'enable-plugin': '启用插件',
     'refresh-plugin': '刷新插件',
     'uninstall-plugin': '卸载插件',
     'remove-source': '注销 marketplace',
   },
   removeMarketplace: '删除专用 marketplace 清单。',
+  retainPlugin: '其他 scope 仍在使用 Praxis，保留插件文件和 marketplace。',
   limitations: '兼容限制',
   conflicts: '冲突',
   none: '无',
@@ -309,6 +325,9 @@ const CHINESE: CliMessages = {
     INSTALL_PREVIEW_CHANGED: '安装状态在预览后已变化，请重新运行安装。',
     INVALID_HOST_RESPONSE: 'Codex CLI 返回了无法识别的结果。',
     CODEX_COMMAND_FAILED: 'Codex 命令执行失败。',
+    CLAUDE_CODE_UNAVAILABLE: '未找到 Claude Code CLI。',
+    CLAUDE_CODE_CAPABILITY_UNAVAILABLE: '无法确认必要的 Claude Code CLI 能力。',
+    CLAUDE_CODE_COMMAND_FAILED: 'Claude Code 命令执行失败。',
     POLICY_DENIED: 'Codex 策略拒绝了此操作。',
   },
   failureStep: '失败步骤',
@@ -316,6 +335,7 @@ const CHINESE: CliMessages = {
   remaining: {
     absent: '没有已发布的文件',
     previous: '旧文件已保留',
+    retained: '用户级插件已卸载，文件为其他作用域保留',
     pending: '文件已发布，待接入',
     attached: '文件已发布并接入',
     unverified: '文件未能核实',
@@ -344,7 +364,9 @@ const JAPANESE: CliMessages = {
     unsupportedLanguage: (value) => `対応していない言語: ${value}`,
     unsupportedClient: (value) => `対応していないクライアント: ${value}`,
     commandOption: (option, command) => `${command} コマンドでは ${option} を指定できません。`,
-    installRequires: '非対話でインストールするには、--client codex と --yes を指定してください。',
+    clientRequired: '--client codex または --client claude-code を指定してください。',
+    roleModelAction: 'role-models inspect、preview、apply のいずれかを指定してください。',
+    installRequires: '非対話インストールには --yes が必要です。',
     uninstallRequires: '非対話でアンインストールするには、--yes を指定してください。',
     upgradeRequires: '非対話でアップグレードするには、--yes を指定してください。',
   },
@@ -359,7 +381,7 @@ const JAPANESE: CliMessages = {
     noPlugin: '同期が必要な Codex プラグインはありません。',
     downgrade: '対象バージョンが古いため、ダウングレードをスキップしました。',
     failed: 'アップグレードに失敗しました。',
-    retry: '報告された問題を解決し、praxis upgrade を再実行してください。',
+    retry: '報告された問題を解決し、praxis upgrade --client codex を再実行してください。',
     stages: {
       ownership: 'npm のグローバルインストールを確認できませんでした。',
       registry: 'レジストリの照会に失敗しました。',
@@ -380,11 +402,12 @@ const JAPANESE: CliMessages = {
     tasks: 'タスクの実行',
     taskVerification: { unverified: '未検証' },
     nextActions: {
-      install: 'praxis install を実行してください。',
-      upgrade: 'praxis install を実行して候補バージョンに更新してください。',
-      'repair-files': 'praxis install を実行して不足しているプラグインファイルを修復してください。',
+      install: 'praxis install --client codex を実行してください。',
+      upgrade: 'praxis install --client codex を実行して候補バージョンに更新してください。',
+      'repair-files':
+        'praxis install --client codex を実行して不足しているプラグインファイルを修復してください。',
       'retry-attachment':
-        'praxis install を実行して公開済みプラグインの Codex への接続をやり直してください。',
+        'praxis install --client codex を実行して公開済みプラグインの Codex への接続をやり直してください。',
       reapply: 'インストールをもう一度実行してください。',
       'check-host': 'Codex CLI とその設定を確認してください。',
       'resolve-conflict': '所有権の競合を解消してから再試行してください。',
@@ -440,11 +463,14 @@ const JAPANESE: CliMessages = {
   hostActions: {
     'add-source': 'マーケットプレイスを登録',
     'install-plugin': 'プラグインをインストール',
+    'enable-plugin': 'プラグインを有効化',
     'refresh-plugin': 'プラグインを更新',
     'uninstall-plugin': 'プラグインをアンインストール',
     'remove-source': 'マーケットプレイスの登録を解除',
   },
   removeMarketplace: '専用マーケットプレイスのマニフェストを削除します。',
+  retainPlugin:
+    '別のスコープが Praxis を使用しているため、プラグインのファイルとマーケットプレイスを保持します。',
   limitations: '互換性の制限',
   conflicts: '競合',
   none: 'なし',
@@ -475,6 +501,9 @@ const JAPANESE: CliMessages = {
     INSTALL_PREVIEW_CHANGED: '確認後にインストール状態が変わりました。もう一度実行してください。',
     INVALID_HOST_RESPONSE: 'Codex CLI から想定外の応答が返されました。',
     CODEX_COMMAND_FAILED: 'Codex コマンドの実行に失敗しました。',
+    CLAUDE_CODE_UNAVAILABLE: 'Claude Code CLI が見つかりません。',
+    CLAUDE_CODE_CAPABILITY_UNAVAILABLE: '必要な Claude Code CLI の機能を確認できません。',
+    CLAUDE_CODE_COMMAND_FAILED: 'Claude Code コマンドが失敗しました。',
     POLICY_DENIED: 'Codex のポリシーにより操作が拒否されました。',
   },
   failureStep: '失敗した手順',
@@ -482,6 +511,7 @@ const JAPANESE: CliMessages = {
   remaining: {
     absent: '公開されたファイルはありません',
     previous: '以前のファイルは保持されています',
+    retained: '他のスコープ用にプラグインファイルを保持',
     pending: 'ファイルは配置済み、Codex への登録は保留中です',
     attached: 'ファイルの配置と Codex への登録が完了しています',
     unverified: 'ファイルを確認できません',
@@ -511,4 +541,19 @@ export function defaultLanguage(): Language {
     return language;
   }
   return 'en';
+}
+
+/** Localize the same installation flow for its explicitly selected host. */
+export function messagesForClient(language: Language, client: ClientId): CliMessages {
+  const base = CLI_MESSAGES[language];
+  if (client === 'codex') return base;
+  const replaceHost = (value: unknown): unknown => {
+    if (typeof value === 'string')
+      return value
+        .replaceAll('Codex', 'Claude Code')
+        .replaceAll('--client codex', '--client claude-code');
+    if (typeof value !== 'object' || value === null) return value;
+    return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, replaceHost(item)]));
+  };
+  return { ...(replaceHost(base) as CliMessages), input: base.input };
 }

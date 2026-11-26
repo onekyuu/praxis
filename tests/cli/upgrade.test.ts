@@ -1,5 +1,14 @@
 import assert from 'node:assert/strict';
-import { access, appendFile, mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import {
+  access,
+  appendFile,
+  mkdir,
+  readFile,
+  readdir,
+  rm,
+  stat,
+  writeFile,
+} from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
 
@@ -169,7 +178,7 @@ test('新版生成失败时保留旧产物，重试只同步插件', async (t) =
   await assert.rejects(runCommand(fixture), {
     code: 1,
     stderr:
-      /^(?=.*Failed step: generate)(?=.*Previous files preserved)(?=.*CLI version: 0\.3\.0)(?=.*Installed version: 0\.2\.0)(?=.*run praxis upgrade again)/is,
+      /^(?=.*Failed step: generate)(?=.*Previous files preserved)(?=.*CLI version: 0\.3\.0)(?=.*Installed version: 0\.2\.0)(?=.*praxis upgrade --client codex)/is,
   });
   assert.equal(await installedVersion(fixture.packageDirectory), '0.3.0');
   assert.equal(await readFile(record, 'utf8'), previousRecord);
@@ -256,4 +265,218 @@ async function hostWrites(path: string): Promise<string[]> {
     .trim()
     .split('\n')
     .filter((call) => !call.includes(' list ') && !call.endsWith(' --help'));
+}
+
+for (const continuation of [
+  ['en', '0.3.0', '{}'],
+  ['en', '0.3.0', '{}', 'unknown'],
+]) {
+  test(`续跑缺少或使用未知目标时提示显式重试且不访问宿主（${continuation.length} 参数）`, async (t) => {
+    const fixture = await setupUpgrade(t, { oldVersion: '0.3.0' });
+    await assert.rejects(runCommand(fixture, ['--continue-upgrade', ...continuation]), {
+      code: 1,
+      stderr: /^(?=.*praxis upgrade --client codex)(?!.*claude-code)/s,
+    });
+    await assert.rejects(access(fixture.hostLog), { code: 'ENOENT' });
+    await assert.rejects(access(fixture.npmLog), { code: 'ENOENT' });
+    assert.equal(await installedVersion(fixture.packageDirectory), '0.3.0');
+  });
+}
+
+for (const client of ['codex', 'claude-code'] as const) {
+  test(`新版入口接受显式 ${client} 目标续跑，且确认仅绑定该目标`, async (t) => {
+    const fixture = await setupUpgrade(t, { oldVersion: '0.3.0' });
+    const approval = JSON.stringify({
+      client,
+      targetVersion: '0.3.0',
+      targetDirectory: client === 'codex' ? fixture.target : fixture.claudeTarget,
+      version: null,
+      publication: 'absent',
+      host: { state: 'unregistered' },
+    });
+    const { stdout } = await runCommand(fixture, [
+      '--continue-upgrade',
+      'en',
+      '0.3.0',
+      approval,
+      client,
+    ]);
+    assert.match(stdout, /CLI version: 0\.3\.0/);
+    assert.match(stdout, /No (Codex|Claude Code) plugin to synchronize/);
+    await assert.rejects(access(fixture.target), { code: 'ENOENT' });
+    await assert.rejects(access(fixture.npmLog), { code: 'ENOENT' });
+    await assert.rejects(
+      runCommand(fixture, [
+        '--continue-upgrade',
+        'en',
+        '0.3.0',
+        approval,
+        client === 'codex' ? 'claude-code' : 'codex',
+      ]),
+      { code: 1, stderr: /INSTALL_PREVIEW_CHANGED/ },
+    );
+  });
+}
+
+for (const client of ['codex', 'claude-code'] as const) {
+  test(`双端共存时升级 ${client} 仅同步所选插件及宿主`, async (t) => {
+    const fixture = await setupUpgrade(t);
+    for (const installed of ['codex', 'claude-code']) {
+      await runCommand(fixture, ['install', '--client', installed, '--yes']);
+    }
+    const unselected = client === 'codex' ? fixture.claudeTarget : fixture.target;
+    const unselectedConfig = client === 'codex' ? fixture.claudeConfig : fixture.config;
+    const unselectedLog = client === 'codex' ? fixture.claudeHostLog : fixture.hostLog;
+    const beforeTree = await snapshotTree(unselected);
+    const beforeConfig = await readFile(unselectedConfig, 'utf8');
+    const beforeLog = await readFile(unselectedLog, 'utf8');
+    const { stdout } = await runCommand(fixture, ['upgrade', '--client', client, '--yes']);
+    assert.match(stdout, /CLI version: 0\.3\.0/);
+    assert.equal(await installedVersion(fixture.packageDirectory), '0.3.0');
+    const selected = client === 'codex' ? fixture.target : fixture.claudeTarget;
+    assert.equal(
+      JSON.parse(await readFile(join(selected, '.praxis-install.json'), 'utf8')).version,
+      '0.3.0',
+    );
+    assert.deepEqual(await snapshotTree(unselected), beforeTree);
+    assert.equal(await readFile(unselectedConfig, 'utf8'), beforeConfig);
+    assert.equal(await readFile(unselectedLog, 'utf8'), beforeLog);
+    assert.equal(await readFile(fixture.newEntryLog, 'utf8'), 'started\n');
+  });
+}
+
+test('Claude 未安装时仅升级共享 CLI 并保留已有 Codex', async (t) => {
+  const fixture = await setupUpgrade(t);
+  await runCommand(fixture, ['install', '--client', 'codex', '--yes']);
+  const beforeConfig = await readFile(fixture.config, 'utf8');
+  const record = join(fixture.target, '.praxis-install.json');
+  const beforeRecord = await readFile(record, 'utf8');
+  const { stdout } = await runCommand(fixture, ['upgrade', '--client', 'claude-code', '--yes']);
+  assert.match(stdout, /No Claude Code plugin to synchronize/);
+  assert.equal(await installedVersion(fixture.packageDirectory), '0.3.0');
+  await assert.rejects(access(fixture.claudeTarget), { code: 'ENOENT' });
+  assert.equal(await readFile(fixture.config, 'utf8'), beforeConfig);
+  assert.equal(await readFile(record, 'utf8'), beforeRecord);
+});
+
+test('共享 CLI 已更新但 Claude 同步失败时定向重试仅接入待发布资源', async (t) => {
+  const fixture = await setupUpgrade(t);
+  for (const client of ['codex', 'claude-code']) {
+    await runCommand(fixture, ['install', '--client', client, '--yes']);
+  }
+  const beforeCodex = await readFile(fixture.config, 'utf8');
+  const beforeCodexTree = await snapshotTree(fixture.target);
+  await configureHost(fixture.claudeConfig, { rejectPluginUpdate: true });
+  const command = ['upgrade', '--client', 'claude-code', '--yes'];
+  await assert.rejects(runCommand(fixture, command), {
+    code: 1,
+    stderr:
+      /^(?=.*CLI version: 0\.3\.0)(?=.*Claude Code plugin version: 0\.2\.0)(?=.*Published files awaiting attachment)(?=.*praxis upgrade --client claude-code)/s,
+  });
+  const record = join(fixture.claudeTarget, '.praxis-install.json');
+  assert.equal(JSON.parse(await readFile(record, 'utf8')).status, 'pending');
+  const resource = join(fixture.claudeTarget, 'references/workflows/verify.md');
+  const beforeResource = await stat(resource);
+  await configureHost(fixture.claudeConfig, { rejectPluginUpdate: false });
+  const { stdout } = await runCommand(fixture, command);
+  assert.match(stdout, /Retry Claude Code attachment only/);
+  assert.match(stdout, /Claude Code plugin version: 0\.3\.0/);
+  assert.equal(JSON.parse(await readFile(record, 'utf8')).status, 'attached');
+  const afterResource = await stat(resource);
+  assert.deepEqual(
+    [afterResource.ino, afterResource.mtimeMs],
+    [beforeResource.ino, beforeResource.mtimeMs],
+  );
+  assert.equal((await npmWrites(fixture.npmLog)).length, 1);
+  assert.equal(await readFile(fixture.config, 'utf8'), beforeCodex);
+  assert.deepEqual(await snapshotTree(fixture.target), beforeCodexTree);
+});
+
+async function snapshotTree(directory: string): Promise<unknown[]> {
+  return Promise.all(
+    (await readdir(directory, { withFileTypes: true })).map(async (entry) => {
+      const path = join(directory, entry.name);
+      const info = await stat(path);
+      return {
+        name: entry.name,
+        ino: info.ino,
+        mtimeMs: info.mtimeMs,
+        content: entry.isDirectory() ? await snapshotTree(path) : await readFile(path, 'utf8'),
+      };
+    }),
+  );
+}
+
+for (const hostState of ['registered', 'unregistered', 'unconfirmed'] as const) {
+  test(`仅为其他 scope 保留的 Claude 目录在 ${hostState} 状态下不会被升级重新接入`, async (t) => {
+    const fixture = await setupUpgrade(t);
+    await runCommand(fixture, ['install', '--client', 'claude-code', '--yes']);
+    const record = join(fixture.claudeTarget, '.praxis-install.json');
+    const installed = JSON.parse(await readFile(record, 'utf8'));
+    await writeFile(record, JSON.stringify({ ...installed, status: 'retained' }));
+    const config = JSON.parse(await readFile(fixture.claudeConfig, 'utf8'));
+    config.installed = false;
+    delete config.enabled;
+    if (hostState === 'unregistered') delete config.root;
+    if (hostState === 'unconfirmed') config.invalidMarketplaceList = true;
+    await writeFile(fixture.claudeConfig, JSON.stringify(config));
+    const beforeTree = await snapshotTree(fixture.claudeTarget);
+    const beforeConfig = await readFile(fixture.claudeConfig, 'utf8');
+    const beforeWrites = await hostWrites(fixture.claudeHostLog);
+    const command = ['upgrade', '--client', 'claude-code', '--yes'];
+    if (hostState === 'unconfirmed') {
+      await assert.rejects(runCommand(fixture, command), {
+        code: 1,
+        stderr: /INVALID_HOST_RESPONSE/,
+      });
+      assert.equal(await installedVersion(fixture.packageDirectory), '0.2.0');
+      assert.deepEqual(await npmWrites(fixture.npmLog), []);
+    } else {
+      const { stdout } = await runCommand(fixture, command);
+      assert.match(stdout, /No Claude Code plugin to synchronize/);
+      assert.equal(await installedVersion(fixture.packageDirectory), '0.3.0');
+      assert.equal((await npmWrites(fixture.npmLog)).length, 1);
+    }
+    assert.deepEqual(await snapshotTree(fixture.claudeTarget), beforeTree);
+    assert.equal(await readFile(fixture.claudeConfig, 'utf8'), beforeConfig);
+    assert.deepEqual(await hostWrites(fixture.claudeHostLog), beforeWrites);
+  });
+}
+
+for (const shared of [true, false]) {
+  test(`目标缺失但 Claude marketplace 仍注册时仅允许已核实的共享来源升级 CLI（shared=${shared}）`, async (t) => {
+    const fixture = await setupUpgrade(t);
+    await runCommand(fixture, ['install', '--client', 'claude-code', '--yes']);
+    const marketplace = join(fixture.claudeTarget, '../..');
+    if (shared) {
+      const path = join(marketplace, '.claude-plugin/marketplace.json');
+      const manifest = JSON.parse(await readFile(path, 'utf8'));
+      manifest.plugins.push({ name: 'other', source: './plugins/other' });
+      await writeFile(path, JSON.stringify(manifest));
+      await mkdir(join(marketplace, 'plugins/other'));
+      await writeFile(join(marketplace, 'plugins/other/sentinel'), 'keep');
+    }
+    await rm(fixture.claudeTarget, { recursive: true });
+    await configureHost(fixture.claudeConfig, { installed: false });
+    const beforeTree = await snapshotTree(marketplace);
+    const beforeConfig = await readFile(fixture.claudeConfig, 'utf8');
+    const beforeWrites = await hostWrites(fixture.claudeHostLog);
+    const command = ['upgrade', '--client', 'claude-code', '--yes'];
+    if (shared) {
+      const { stdout } = await runCommand(fixture, command);
+      assert.match(stdout, /No Claude Code plugin to synchronize/);
+      assert.equal(await installedVersion(fixture.packageDirectory), '0.3.0');
+      assert.equal((await npmWrites(fixture.npmLog)).length, 1);
+    } else {
+      await assert.rejects(runCommand(fixture, command), {
+        code: 1,
+        stderr: /SOURCE_CONFLICT|TARGET_UNOWNED/,
+      });
+      assert.equal(await installedVersion(fixture.packageDirectory), '0.2.0');
+      assert.deepEqual(await npmWrites(fixture.npmLog), []);
+    }
+    assert.deepEqual(await snapshotTree(marketplace), beforeTree);
+    assert.equal(await readFile(fixture.claudeConfig, 'utf8'), beforeConfig);
+    assert.deepEqual(await hostWrites(fixture.claudeHostLog), beforeWrites);
+  });
 }

@@ -3,14 +3,8 @@ import { lstat, mkdtemp, readFile, realpath, rename, rm, writeFile } from 'node:
 import { dirname, join, relative, resolve, sep } from 'node:path';
 
 import type { ClientId, ResolvedSelection } from '../contracts.js';
-import {
-  CODEX_MARKETPLACE_NAME,
-  codexPluginFiles,
-  inspectCodexMarketplace,
-  resolveCodexMarketplaceDirectory,
-  resolveCodexMarketplaceManifest,
-  resolveCodexPluginDirectory,
-} from '../hosts/codex.js';
+import { installAdapter, pluginDirectory, type HostRunner } from './adapter.js';
+import { inspectMarketplace } from '../hosts/marketplace.js';
 import {
   InstallApplyError,
   InstallationFailure,
@@ -22,18 +16,22 @@ import type { InstallHostStatus } from './host-status.js';
 export interface ApplyInstallOptions {
   readonly homeDirectory: string;
   readonly packageDirectory: string;
-  readonly runCodex?: (args: readonly string[]) => Promise<string>;
+  readonly runCodex?: HostRunner;
+  readonly runClaude?: HostRunner;
   readonly verifyAttachment?: boolean;
 }
 
-export type StatusOptions = Pick<ApplyInstallOptions, 'homeDirectory' | 'runCodex'>;
+export type StatusOptions = Pick<
+  ApplyInstallOptions,
+  'homeDirectory' | 'runCodex' | 'runClaude'
+> & { readonly client?: ClientId };
 
 export interface InstallRecord {
   readonly client: ClientId;
   readonly version: string;
   readonly targetDirectory: string;
   readonly marketplaceName: string;
-  readonly status: 'pending' | 'attached';
+  readonly status: 'pending' | 'attached' | 'retained';
 }
 
 export interface OwnedInstall {
@@ -43,41 +41,39 @@ export interface OwnedInstall {
 
 const INSTALL_RECORD_NAME = '.praxis-install.json';
 
-export async function resolveInstallPaths(homeDirectory: string) {
+export async function resolveInstallPaths(homeDirectory: string, client: ClientId) {
   const home = await realpath(homeDirectory);
-  const root = resolveCodexMarketplaceDirectory(home);
-  return { home, root, targetDirectory: resolveCodexPluginDirectory(root) };
+  const root = installAdapter(client).marketplace(home);
+  return { home, root, targetDirectory: pluginDirectory(root) };
 }
 
 export async function resolveApplyPaths(
   preview: { readonly targetDirectory: string; readonly client: ClientId },
   homeDirectory: string,
 ) {
-  const marketplace = resolveCodexMarketplaceDirectory(resolve(homeDirectory));
-  const paths = await resolveInstallPaths(homeDirectory);
-  const previewTarget = resolve(preview.targetDirectory);
-  if (
-    previewTarget !== resolveCodexPluginDirectory(marketplace) &&
-    previewTarget !== paths.targetDirectory
-  ) {
-    throw new InstallApplyError('INVALID_TARGET', 'The target is outside the Praxis install path.');
+  if (preview.client !== 'codex' && preview.client !== 'claude-code') {
+    throw new InstallApplyError('UNKNOWN_CLIENT', 'Unknown client.');
   }
-  if (preview.client !== 'codex') {
-    throw new InstallApplyError('UNKNOWN_CLIENT', '当前仅支持 Codex。');
+  const marketplace = installAdapter(preview.client).marketplace(resolve(homeDirectory));
+  const paths = await resolveInstallPaths(homeDirectory, preview.client);
+  const previewTarget = resolve(preview.targetDirectory);
+  if (previewTarget !== pluginDirectory(marketplace) && previewTarget !== paths.targetDirectory) {
+    throw new InstallApplyError('INVALID_TARGET', 'The target is outside the Praxis install path.');
   }
   return paths;
 }
 
 export async function checkLocalMarketplace(
   root: string,
+  client: ClientId,
   exclusive = false,
 ): Promise<'exclusive' | 'shared'> {
-  const manifest = resolveCodexMarketplaceManifest(root);
+  const manifest = installAdapter(client).manifest(root);
   if (
     (await checkDirectoryPath(root, dirname(manifest))) === dirname(manifest) &&
     (await statIfPresent(manifest))?.isFile()
   ) {
-    const ownership = await inspectCodexMarketplace(root, manifest);
+    const ownership = await inspectMarketplace(root, manifest, client);
     if (ownership === 'exclusive' || (!exclusive && ownership === 'shared')) {
       return ownership;
     }
@@ -90,7 +86,7 @@ export async function checkSameInstall(
   targetDirectory: string,
   existing: OwnedInstall,
 ): Promise<void> {
-  const current = await readOwnedInstall(home, targetDirectory);
+  const current = await readOwnedInstall(home, targetDirectory, existing.record.client);
   if (
     current.target.dev !== existing.target.dev ||
     current.target.ino !== existing.target.ino ||
@@ -104,8 +100,9 @@ export async function checkSameInstall(
 export async function readOwnedInstall(
   home: string,
   targetDirectory: string,
+  client: ClientId,
 ): Promise<OwnedInstall> {
-  const existing = await findOwnedInstall(home, targetDirectory);
+  const existing = await findOwnedInstall(home, targetDirectory, client);
   if (!existing) {
     throw new InstallApplyError('TARGET_UNOWNED', 'The owned plugin is missing.');
   }
@@ -115,6 +112,7 @@ export async function readOwnedInstall(
 export async function findOwnedInstall(
   home: string,
   targetDirectory: string,
+  client: ClientId,
 ): Promise<OwnedInstall | undefined> {
   const parent = dirname(targetDirectory);
   const target =
@@ -145,21 +143,23 @@ export async function findOwnedInstall(
     typeof record !== 'object' ||
     record === null ||
     !('client' in record) ||
-    record.client !== 'codex' ||
+    record.client !== client ||
     !('targetDirectory' in record) ||
     record.targetDirectory !== targetDirectory ||
     !('marketplaceName' in record) ||
-    record.marketplaceName !== CODEX_MARKETPLACE_NAME ||
+    record.marketplaceName !== 'praxis-local' ||
     !('version' in record) ||
     typeof record.version !== 'string' ||
     record.version.length === 0 ||
     !('status' in record) ||
-    (record.status !== 'pending' && record.status !== 'attached')
+    (record.status !== 'pending' &&
+      record.status !== 'attached' &&
+      !(client === 'claude-code' && record.status === 'retained'))
   ) {
     throw new InstallApplyError('TARGET_UNOWNED', 'The plugin ownership record does not match.');
   }
   const ownedRecord: InstallRecord = {
-    client: record.client,
+    client,
     targetDirectory: record.targetDirectory,
     marketplaceName: record.marketplaceName,
     version: record.version,
@@ -171,8 +171,9 @@ export async function findOwnedInstall(
 export async function hasCompletePlugin(
   targetDirectory: string,
   resources: ResolvedSelection['resources'],
+  client: ClientId,
 ): Promise<boolean> {
-  for (const path of codexPluginFiles(resources)) {
+  for (const path of installAdapter(client).files(resources)) {
     const file = join(targetDirectory, path);
     if (
       (await checkDirectoryPath(targetDirectory, dirname(file))) !== dirname(file) ||
@@ -188,14 +189,14 @@ export async function writeInstallRecord(directory: string, record: InstallRecor
   await writeFile(join(directory, INSTALL_RECORD_NAME), JSON.stringify(record, null, 2) + '\n');
 }
 
-export async function markInstallAttached(
+export async function updateInstallRecord(
   target: string,
   record: InstallRecord,
   stage?: string,
 ): Promise<void> {
   const directory = stage ?? (await mkdtemp(join(dirname(target), '.praxis-record-')));
   try {
-    await writeInstallRecord(directory, { ...record, status: 'attached' });
+    await writeInstallRecord(directory, record);
     await rename(join(directory, INSTALL_RECORD_NAME), join(target, INSTALL_RECORD_NAME));
   } finally {
     if (!stage) {
@@ -235,7 +236,7 @@ export async function checkDirectoryPath(root: string, destination: string): Pro
 }
 
 export async function checkNewMarketplace(home: string, marketplace: string): Promise<string> {
-  const existingParent = await checkDirectoryPath(home, resolveCodexPluginDirectory(marketplace));
+  const existingParent = await checkDirectoryPath(home, pluginDirectory(marketplace));
   if (await statIfPresent(marketplace)) {
     throw new InstallApplyError('TARGET_UNOWNED', 'The marketplace appeared after preview.');
   }
@@ -244,6 +245,7 @@ export async function checkNewMarketplace(home: string, marketplace: string): Pr
 
 export async function describeInstallFailure(
   step: InstallStep,
+  client: ClientId,
   home: string,
   targetDirectory: string,
   previous: OwnedInstall | undefined,
@@ -253,7 +255,7 @@ export async function describeInstallFailure(
 ): Promise<InstallationFailure> {
   let deployment: InstallRemaining['deployment'];
   try {
-    const current = await findOwnedInstall(home, targetDirectory);
+    const current = await findOwnedInstall(home, targetDirectory, client);
     if (!current) {
       deployment = 'absent';
     } else if (

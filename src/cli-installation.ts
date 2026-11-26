@@ -2,9 +2,7 @@ import { findPackageJSON } from 'node:module';
 import { homedir } from 'node:os';
 import { basename, dirname } from 'node:path';
 
-import { select } from '@inquirer/prompts';
-
-import { CLI_MESSAGES, type CliMessages, type Language } from './cli-messages.js';
+import { messagesForClient, type CliMessages, type Language } from './cli-messages.js';
 import { confirmOperation, selectLanguage } from './cli-prompts.js';
 import type { ClientId } from './contracts.js';
 import {
@@ -17,12 +15,11 @@ import {
   previewUninstall,
 } from './installation.js';
 
-type InstallCommand =
-  | { readonly name: 'install'; readonly confirmation: 'prompt'; readonly client?: ClientId }
-  | { readonly name: 'install'; readonly confirmation: 'confirmed'; readonly client: ClientId };
-
-type InstallationCommand =
-  InstallCommand | { readonly name: 'uninstall'; readonly confirmation: 'prompt' | 'confirmed' };
+type InstallationCommand = {
+  readonly name: 'install' | 'uninstall';
+  readonly client: ClientId;
+  readonly confirmation: 'confirmed' | 'prompt';
+};
 
 export async function runInstallation(
   command: InstallationCommand,
@@ -31,13 +28,13 @@ export async function runInstallation(
   const language =
     command.confirmation === 'prompt' ? await selectLanguage(initialLanguage) : initialLanguage;
   if (language === 'cancel') {
-    const messages = CLI_MESSAGES[initialLanguage];
+    const messages = messagesForClient(initialLanguage, command.client);
     console.log(
       command.name === 'install' ? messages.installCancelled : messages.uninstallCancelled,
     );
     return;
   }
-  const messages = CLI_MESSAGES[language];
+  const messages = messagesForClient(language, command.client);
   try {
     await applyCommand(command, messages);
   } catch (error) {
@@ -60,18 +57,20 @@ export async function runInstallation(
   }
 }
 
-export async function runStatus(language: Language): Promise<void> {
-  const messages = CLI_MESSAGES[language];
+export async function runStatus(language: Language, client: ClientId): Promise<void> {
+  const messages = messagesForClient(language, client);
   const labels = messages.status;
-  const status = await getInstallStatus({ homeDirectory: homedir() }).catch((error: unknown) => {
-    throw new Error([labels.failed, ...formatFailure(error, messages)].join('\n'), {
-      cause: error,
-    });
-  });
+  const status = await getInstallStatus({ homeDirectory: homedir(), client }).catch(
+    (error: unknown) => {
+      throw new Error([labels.failed, ...formatFailure(error, messages)].join('\n'), {
+        cause: error,
+      });
+    },
+  );
   const { host } = status;
   const lines = [
     labels.heading,
-    `${messages.client}: Codex`,
+    `${messages.client}: ${client === 'codex' ? 'Codex' : 'Claude Code'}`,
     `${messages.target}: ${status.targetDirectory}`,
     `${messages.preflight.candidateVersion}: ${status.candidateVersion ?? messages.hostStates['not-checked']}`,
     `${labels.version}: ${status.version ?? messages.none}`,
@@ -94,7 +93,7 @@ export async function runStatus(language: Language): Promise<void> {
 }
 
 async function applyCommand(command: InstallationCommand, messages: CliMessages): Promise<void> {
-  const options = { homeDirectory: homedir() };
+  const options = { homeDirectory: homedir(), client: command.client };
   const installing = command.name === 'install';
   const packageManifest = installing && findPackageJSON(import.meta.url);
   if (installing && !packageManifest) {
@@ -135,14 +134,20 @@ async function applyCommand(command: InstallationCommand, messages: CliMessages)
   }
   await applyUninstall(preview.value, options);
   console.log(
-    preview.value.deployment === 'none' ? messages.alreadyRemoved : messages.uninstallComplete,
+    preview.value.deployment === 'none' && !preview.value.hostActions.length
+      ? messages.alreadyRemoved
+      : messages.uninstallComplete,
   );
 }
 
 async function previewForInstall(
-  command: InstallCommand,
+  command: InstallationCommand,
   messages: CliMessages,
-  options: { readonly homeDirectory: string; readonly packageDirectory: string },
+  options: {
+    readonly homeDirectory: string;
+    readonly packageDirectory: string;
+    readonly client: ClientId;
+  },
 ) {
   if (command.confirmation === 'confirmed') {
     return previewLocalInstall({ client: command.client }, options);
@@ -151,14 +156,7 @@ async function previewForInstall(
   console.log(
     `${messages.current}: ${messages.resources[status.resources]}. ${messages.hostStates[status.host.state]}`,
   );
-  const selectedClient =
-    command.client ??
-    (await select<ClientId>({
-      message: messages.selectClient,
-      choices: [{ name: 'Codex', value: 'codex' }],
-      theme: { style: { keysHelpTip: () => undefined } },
-    }));
-  return previewLocalInstall({ client: selectedClient }, options);
+  return previewLocalInstall({ client: command.client }, options);
 }
 
 export function printPreview(
@@ -177,7 +175,7 @@ export function printPreview(
   const conflicts = preview.conflicts.map((code) => formatIssue(code, messages));
   const lines = [
     installing ? messages.installPreview : messages.uninstallPreview,
-    `${messages.client}: Codex`,
+    `${messages.client}: ${preview.client === 'codex' ? 'Codex' : 'Claude Code'}`,
     `${messages.skills}: ${preview.entries.join(', ')}`,
     `${messages.guidance}: ${[...guidance, 'README.md'].join(', ')}`,
   ];
@@ -206,6 +204,9 @@ export function printPreview(
     `${messages.limitations}: ${limitations.join(', ') || messages.none}`,
     `${messages.conflicts}: ${conflicts.join(', ') || messages.none}`,
   );
+  if (preview.retainsPlugin) {
+    lines.push(messages.retainPlugin);
+  }
   if (preview.removesMarketplace) {
     lines.push(messages.removeMarketplace);
   }

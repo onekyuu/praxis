@@ -1,5 +1,6 @@
 import { homedir } from 'node:os';
 
+import type { ClientId } from './contracts.js';
 import {
   applyInstall,
   getInstallStatus,
@@ -22,37 +23,52 @@ export interface UpgradePluginPlan {
   readonly confirmation: string;
 }
 
-export function readUpgradePlugin(packageDirectory: string): Promise<InstallStatus> {
-  return getInstallStatus({ packageDirectory, homeDirectory: homedir() });
+export function readUpgradePlugin(
+  packageDirectory: string,
+  client: ClientId,
+): Promise<InstallStatus> {
+  return getInstallStatus({ packageDirectory, homeDirectory: homedir(), client });
 }
 
 export async function planUpgradePlugin(
   packageDirectory: string,
   targetVersion: string,
   projected: boolean,
+  client: ClientId,
 ): Promise<UpgradePluginPlan> {
-  const status = await readUpgradePlugin(packageDirectory);
+  const status = await readUpgradePlugin(packageDirectory, client);
   if (status.conflict) throw new UpgradePluginError(status.conflict);
   const { host, targetDirectory, version, publication } = status;
+  const retainedForOtherScope =
+    publication === 'retained' && (host.state === 'registered' || host.state === 'unregistered');
+  if (publication === 'retained' && host.state === 'unconfirmed') {
+    throw new UpgradePluginError(host.code);
+  }
   const hostVersion = 'version' in host ? host.version : null;
-  const downgrade = [version, hostVersion].some(
-    (installed) => isStableVersion(installed) && compareVersions(installed, targetVersion) > 0,
-  );
+  const downgrade =
+    !retainedForOtherScope &&
+    [version, hostVersion].some(
+      (installed) => isStableVersion(installed) && compareVersions(installed, targetVersion) > 0,
+    );
   let preview: InstallPreview | undefined;
   if (version === null) {
     if (
       status.resources !== 'absent' ||
       (host.state !== 'unregistered' &&
-        !(host.state === 'unconfirmed' && host.code === 'CODEX_UNAVAILABLE'))
+        !(host.state === 'registered' && status.sharedMarketplace === true) &&
+        !(
+          host.state === 'unconfirmed' &&
+          host.code === (client === 'codex' ? 'CODEX_UNAVAILABLE' : 'CLAUDE_CODE_UNAVAILABLE')
+        ))
     ) {
       throw new UpgradePluginError('SOURCE_CONFLICT');
     }
-  } else if (!downgrade) {
+  } else if (!downgrade && !retainedForOtherScope) {
     if (!isStableVersion(version) || (hostVersion !== null && !isStableVersion(hostVersion))) {
       throw new UpgradePluginError('INVALID_PACKAGE_VERSION');
     }
     const result = await previewLocalInstall(
-      { client: 'codex' },
+      { client },
       { packageDirectory, homeDirectory: homedir() },
       projected ? targetVersion : undefined,
     );
@@ -74,10 +90,12 @@ export async function planUpgradePlugin(
     preview,
     downgrade,
     confirmation: JSON.stringify({
+      client,
       targetVersion,
       targetDirectory,
       version,
       publication,
+      sharedMarketplace: status.sharedMarketplace,
       host,
       targetIdentity: preview?.targetIdentity,
       deployment: preview?.deployment,
@@ -103,7 +121,7 @@ export async function applyUpgradePlugin(
       verifyAttachment: true,
     });
   }
-  const status = await readUpgradePlugin(packageDirectory);
+  const status = await readUpgradePlugin(packageDirectory, plan.status.client);
   if (
     status.conflict ||
     status.resources !== 'complete' ||
