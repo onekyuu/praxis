@@ -63,4 +63,4 @@ praxis role-models apply --client codex < confirmed-request.json
 
 仓库记录了 macOS arm64 上 Codex CLI 与桌面 App 的实际使用结果。Linux CI 覆盖项目自动化检查，Linux 和 Windows 上的完整 Codex 接入仍待实机验证。各版本验证过的具体组合见[宿主验收记录](../experiments/reports/phase-4/support.md)和[实验报告](../experiments/README.md)。
 
-在 macOS 的隔离用户目录中，Claude Code 2.1.332 已能在新会话初始化时识别 Praxis 生成的审查角色及其配置模型。实际委派、运行时模型与推理档位，以及双客户端共存的实机验收留待第 4 组完成。
+在 macOS arm64 上，Claude Code 2.1.332 经 CC Switch 转发至 DeepSeek，已实测普通与显式入口、两个只读席位的独立审查，以及与 Codex 共存时的定向卸载。两个审查席位分别收到委派、执行完成并返回报告。详见 [Claude Code 客户端验收矩阵与席位记录](../experiments/reports/claude-code-deepseek-fe03/README.md)。
