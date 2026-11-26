@@ -1,5 +1,6 @@
 import { join } from 'node:path';
 
+import { marketplaceDirectory } from '../distribution.js';
 import type { ClientId } from '../contracts.js';
 import {
   claudeCodePluginFiles,
@@ -49,8 +50,7 @@ const adapters = {
     checkCommands: checkCodexInstallCommands,
   },
   'claude-code': {
-    marketplace: (home: string) =>
-      join(home, '.local', 'share', 'praxis', 'claude-code', 'marketplace'),
+    marketplace: (home: string) => marketplaceDirectory(home, 'claude-code'),
     manifest: (root: string) => join(root, '.claude-plugin', 'marketplace.json'),
     generate: generateClaudeCodePlugin,
     files: claudeCodePluginFiles,

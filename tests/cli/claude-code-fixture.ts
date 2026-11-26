@@ -13,6 +13,7 @@ export async function addClaudeCodeExecutable(paths: {
   bin: string;
   config: string;
   hostLog: string;
+  marketplaceName?: string;
 }) {
   await writeFile(
     join(paths.bin, 'claude'),
@@ -20,6 +21,7 @@ export async function addClaudeCodeExecutable(paths: {
 const fs = require('node:fs');
 const path = require('node:path');
 const args = process.argv.slice(2);
+const marketplaceName = ${JSON.stringify(paths.marketplaceName ?? 'praxis-local')};
 const config = ${JSON.stringify(paths.config)};
 const log = ${JSON.stringify(paths.hostLog)};
 fs.appendFileSync(log, args.join(' ') + '\\n');
@@ -35,12 +37,12 @@ if (args[0] === '--version') {
   console.log('Usage: claude ' + args.slice(0, -1).join(' ') + ' [options] <target>\\n  --scope <scope>\\n  --json\\n  --keep-data');
 } else if (command === 'marketplace-list') {
   if (state.invalidMarketplaceList) { console.log('Not JSON'); process.exit(0); }
-  console.log(JSON.stringify(state.root ? [{name:'praxis-local', source:'directory', path:state.root, installLocation:state.root}] : []));
+  console.log(JSON.stringify(state.root ? [{name:marketplaceName, source:'directory', path:state.root, installLocation:state.root}] : []));
 } else if (command === 'list') {
   if (state.invalidPluginList) { console.log('Not JSON'); process.exit(0); }
   const installed = [...(state.otherPlugins || [])];
   if (state.root && state.installed !== false && state.enabled !== undefined) installed.push({
-    id:'praxis@praxis-local', scope:'user', enabled:state.enabled,
+    id:'praxis@' + marketplaceName, scope:'user', enabled:state.enabled,
     version:state.hostVersion || version(), folderVersion:state.folderVersion || state.hostVersion || version(),
     readFromFolder:path.join(state.root, 'plugins/praxis'), installPath:'/isolated/cache/praxis',
   });
@@ -67,7 +69,7 @@ if (args[0] === '--version') {
     if (!state.deferPluginUninstall) { state.installed = false; delete state.enabled; }
   } else throw new Error('Unexpected command ' + args.join(' '));
   save();
-  const extra = marketplace ? {marketplace:'praxis-local'} : {pluginId:'praxis@praxis-local',scope:'user'};
+  const extra = marketplace ? {marketplace:marketplaceName} : {pluginId:'praxis@' + marketplaceName,scope:'user'};
   console.log('Host progress');
   console.log(state.invalidWriteResult ? '{}' : result('ok','Completed',extra));
 }
@@ -83,7 +85,7 @@ export async function setupClaudeCodeCli(t: TestContext) {
   const bin = join(home, 'bin');
   const config = join(home, 'claude-state.json');
   const originalConfig = '{"unrelated":"keep me"}\n';
-  const marketplace = join(home, '.local/share/praxis/claude-code/marketplace');
+  const marketplace = join(home, '.local/share/praxis/claude-code/marketplace-local');
   const target = join(marketplace, 'plugins/praxis');
   const hostLog = join(home, 'host-calls.log');
   await mkdir(bin);

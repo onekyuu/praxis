@@ -164,7 +164,7 @@ test('keeps the previous plugin when validation of the staged package fails', as
   assert.equal(await readFile(skill, 'utf8'), '# Preserve my edits\n');
   assert.equal(await readFile(recordPath, 'utf8'), originalRecord);
   assert.deepEqual(calls, [['plugin', 'marketplace', 'list', '--json']]);
-  assert.deepEqual(await readdir(dirname(root)), ['marketplace']);
+  assert.deepEqual(await readdir(dirname(root)), ['marketplace-local']);
 });
 
 test('reports the restored plugin when publishing the staged replacement fails', async (t) => {
@@ -207,7 +207,7 @@ test('reports the restored plugin when publishing the staged replacement fails',
     calls,
     Array.from({ length: 2 }, () => ['plugin', 'marketplace', 'list', '--json']),
   );
-  assert.deepEqual(await readdir(dirname(root)), ['marketplace']);
+  assert.deepEqual(await readdir(dirname(root)), ['marketplace-local']);
 });
 
 test('reports the old Codex version after a denied upgrade and retries only attachment', async (t) => {

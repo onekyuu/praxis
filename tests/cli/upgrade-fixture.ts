@@ -17,7 +17,7 @@ export async function setupUpgrade(
     replacePluginDuringUpdate?: boolean;
   } = {},
 ) {
-  const fixture = await setupCli(t);
+  const fixture = await setupCli(t, 'praxis');
   const claudeConfig = join(fixture.home, 'claude-state.json');
   const claudeHostLog = join(fixture.home, 'claude-calls.log');
   const claudeTarget = join(
@@ -25,7 +25,12 @@ export async function setupUpgrade(
     '.local/share/praxis/claude-code/marketplace/plugins/praxis',
   );
   await writeFile(claudeConfig, fixture.originalConfig);
-  await addClaudeCodeExecutable({ bin: fixture.bin, config: claudeConfig, hostLog: claudeHostLog });
+  await addClaudeCodeExecutable({
+    bin: fixture.bin,
+    config: claudeConfig,
+    hostLog: claudeHostLog,
+    marketplaceName: 'praxis',
+  });
   const prefix = join(fixture.home, 'npm prefix');
   const root = join(prefix, 'lib', 'node_modules');
   const packageDirectory = join(root, '@onekyuu', 'praxis');

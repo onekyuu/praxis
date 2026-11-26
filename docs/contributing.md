@@ -19,4 +19,4 @@ pnpm test tests/cli/interactive.test.js tests/cli/noninteractive.test.js
 pnpm test tests/packaging/package.test.js
 ```
 
-提交变更时，请说明用户可观察到的行为和验证结果。[维护者发版说明](releasing.md)
+提交变更时，请说明用户可观察到的行为和验证结果。

@@ -21,7 +21,7 @@ async function fixture(t: TestContext) {
   t.after(() => rm(homeDirectory, { recursive: true, force: true }));
   const client = 'claude-code' as const;
   const packageDirectory = fileURLToPath(new URL('../../../', import.meta.url));
-  const root = join(homeDirectory, '.local/share/praxis/claude-code/marketplace');
+  const root = join(homeDirectory, '.local/share/praxis/claude-code/marketplace-local');
   const targetDirectory = join(root, 'plugins/praxis');
   const selected = selectResources({ client });
   assert.ok(selected.ok);

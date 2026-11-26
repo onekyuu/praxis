@@ -27,14 +27,24 @@ export interface CliLocale {
   readonly LANG?: string;
 }
 
-export async function setupCli(t: TestContext) {
+export async function setupCli(
+  t: TestContext,
+  marketplaceName: 'praxis' | 'praxis-local' = 'praxis-local',
+) {
   const directory = await mkdtemp(join(tmpdir(), 'praxis-cli-'));
   t.after(() => rm(directory, { recursive: true, force: true }));
   const home = await realpath(directory);
   const bin = join(home, 'bin');
   const config = join(home, '.codex', 'config.toml');
   const originalConfig = '{"unrelated":"keep me"}\n';
-  const marketplace = join(home, '.local', 'share', 'praxis', 'codex', 'marketplace');
+  const marketplace = join(
+    home,
+    '.local',
+    'share',
+    'praxis',
+    'codex',
+    marketplaceName === 'praxis' ? 'marketplace' : 'marketplace-local',
+  );
   const target = join(marketplace, 'plugins', 'praxis');
   const hostLog = join(home, 'host-calls.log');
   await mkdir(bin);
@@ -46,6 +56,7 @@ export async function setupCli(t: TestContext) {
 const fs = require('node:fs');
 const path = require('node:path');
 const args = process.argv.slice(2);
+const marketplaceName = ${JSON.stringify(marketplaceName)};
 fs.appendFileSync(${JSON.stringify(hostLog)}, args.join(' ') + '\\n');
 const config = ${JSON.stringify(config)};
 const state = JSON.parse(fs.readFileSync(config, 'utf8'));
@@ -64,7 +75,7 @@ if (args.join(' ') === 'plugin marketplace add --help') {
     process.exit(0);
   }
   console.log(JSON.stringify({ marketplaces: state.root ? [{
-    name: 'praxis-local', root: state.root, marketplaceSource: { sourceType: 'local', source: state.root },
+    name: marketplaceName, root: state.root, marketplaceSource: { sourceType: 'local', source: state.root },
   }] : [] }));
 } else if (args[1] === 'list') {
   const installed = [];
@@ -72,7 +83,7 @@ if (args.join(' ') === 'plugin marketplace add --help') {
     const target = path.join(state.root, 'plugins', 'praxis');
     const { version } = JSON.parse(fs.readFileSync(path.join(target, 'plugin.json'), 'utf8'));
     installed.push({
-      pluginId: 'praxis@praxis-local', installed: true, enabled: true, version: state.hostVersion ?? version,
+      pluginId: 'praxis@' + marketplaceName, installed: true, enabled: true, version: state.hostVersion ?? version,
       source: { source: 'local', path: target },
     });
   }
@@ -84,7 +95,7 @@ if (args.join(' ') === 'plugin marketplace add --help') {
   }
   state.root = args[3];
   fs.writeFileSync(config, JSON.stringify(state) + '\\n');
-  console.log(JSON.stringify({ marketplaceName: 'praxis-local', installedRoot: state.root }));
+  console.log(JSON.stringify({ marketplaceName, installedRoot: state.root }));
 } else if (args[1] === 'marketplace' && args[2] === 'remove') {
   delete state.root;
   fs.writeFileSync(config, JSON.stringify(state) + '\\n');

@@ -39,6 +39,8 @@ praxis role-models apply --client claude-code < confirmed-request.json
 | 移除插件 | `praxis uninstall --client codex`        | 检查清除范围，从 Codex 卸载并移除专用目录      |
 | 移除命令 | `npm uninstall --global @onekyuu/praxis` | 已卸载插件，还希望移除 CLI 时使用              |
 
+首次从旧来源 `praxis-local` 切换到新版发行包前，先按[旧安装迁移](install.md#发行版开发版与旧安装迁移)处理已接入的客户端。
+
 升级中途失败时，根据输出处理 npm 或 Codex 的错误，再运行 `praxis upgrade --client codex`。CLI 已更新时会继续处理剩余的插件操作。卸载前请保存插件生成目录中的手工修改。长期角色配置会保留，可通过 `praxis role-models inspect --client codex` 查看。
 
 交互命令支持中文、日语和英语。脚本可用 `--lang zh`、`--lang ja` 或 `--lang en` 指定输出语言。非交互安装使用 `praxis install --client codex --yes`，升级和卸载使用 `--yes` 确认操作。

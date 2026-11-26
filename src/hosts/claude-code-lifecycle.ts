@@ -3,9 +3,9 @@ import { realpath } from 'node:fs/promises';
 import { isAbsolute, join, resolve } from 'node:path';
 import { promisify } from 'node:util';
 
+import { marketplaceName as MARKETPLACE } from '../distribution.js';
 import type { HostAction } from '../contracts.js';
 
-const MARKETPLACE = 'praxis-local';
 const PLUGIN = `praxis@${MARKETPLACE}`;
 const execFileAsync = promisify(execFile);
 type RunClaudeCode = (args: readonly string[]) => Promise<string>;
@@ -152,7 +152,7 @@ export async function isClaudeCodeMarketplaceRegistered(
     throw new ClaudeCodeHostError(
       'SOURCE_CONFLICT',
       'list-sources',
-      'The Claude Code marketplace praxis-local has another or unverified source.',
+      'The requested Claude Code marketplace has another or unverified source.',
     );
   }
   return true;

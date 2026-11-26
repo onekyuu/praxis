@@ -215,7 +215,7 @@ test('Codex 拒绝刷新时报告本地待接入，重试保留已发布的新�
   assert.equal((await npmWrites(fixture.npmLog)).length, 1);
   assert.equal(JSON.parse(await readFile(record, 'utf8')).status, 'attached');
   assert.deepEqual((await hostWrites(fixture.hostLog)).slice(previousWrites), [
-    'plugin add praxis@praxis-local',
+    'plugin add praxis@praxis',
   ]);
 });
 
@@ -478,5 +478,62 @@ for (const shared of [true, false]) {
     assert.deepEqual(await snapshotTree(marketplace), beforeTree);
     assert.equal(await readFile(fixture.claudeConfig, 'utf8'), beforeConfig);
     assert.deepEqual(await hostWrites(fixture.claudeHostLog), beforeWrites);
+  });
+}
+
+for (const client of ['codex', 'claude-code'] as const) {
+  test(`${client} 发行版升级和卸载保留同用户的开发版目录与记录`, async (t) => {
+    const fixture = await setupUpgrade(t);
+    const local = join(
+      fixture.home,
+      '.local/share/praxis',
+      client,
+      'marketplace-local/plugins/praxis',
+    );
+    const developmentRecord = JSON.stringify({
+      client,
+      targetDirectory: local,
+      version: '9.0.0',
+      marketplaceName: 'praxis-local',
+      status: 'attached',
+    });
+    const localRecord = join(local, '.praxis-install.json');
+    await mkdir(local, { recursive: true });
+    await writeFile(localRecord, developmentRecord);
+    const release = client === 'codex' ? fixture.target : fixture.claudeTarget;
+    const releaseRecord = join(release, '.praxis-install.json');
+    await runCommand(fixture, ['install', '--client', client, '--yes']);
+    await runCommand(fixture, ['upgrade', '--client', client, '--yes']);
+    const record = JSON.parse(await readFile(releaseRecord, 'utf8'));
+    assert.equal(record.marketplaceName, 'praxis');
+    assert.equal(record.version, '0.3.0');
+    await runCommand(fixture, ['uninstall', '--client', client, '--yes']);
+    await assert.rejects(access(release), { code: 'ENOENT' });
+    assert.equal(await readFile(localRecord, 'utf8'), developmentRecord);
+  });
+
+  test(`${client} 发行版不会接管 0.7.2 的旧来源安装记录`, async (t) => {
+    const fixture = await setupUpgrade(t);
+    await runCommand(fixture, ['install', '--client', client, '--yes']);
+    const release = client === 'codex' ? fixture.target : fixture.claudeTarget;
+    const file = join(release, '.praxis-install.json');
+    const record = JSON.parse(await readFile(file, 'utf8'));
+    const legacy = JSON.stringify({ ...record, marketplaceName: 'praxis-local', version: '0.7.2' });
+    await writeFile(file, legacy);
+    for (const action of ['install', 'upgrade', 'uninstall']) {
+      await assert.rejects(runCommand(fixture, [action, '--client', client, '--yes']), (error) => {
+        assert.ok(
+          error instanceof Error && 'code' in error && 'stdout' in error && 'stderr' in error,
+        );
+        assert.equal(error.code, 1);
+        assert.match(
+          String(error.stdout) + String(error.stderr),
+          /target directory is not a verified Praxis installation/i,
+        );
+        return true;
+      });
+      assert.equal(await readFile(file, 'utf8'), legacy);
+    }
+    assert.deepEqual(await npmWrites(fixture.npmLog), []);
   });
 }

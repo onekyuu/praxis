@@ -1,5 +1,6 @@
 import { readFile, realpath } from 'node:fs/promises';
 import { resolve, join, sep } from 'node:path';
+import { marketplaceName } from '../distribution.js';
 import type { ClientId } from '../contracts.js';
 
 export async function inspectMarketplace(
@@ -18,7 +19,7 @@ export async function inspectMarketplace(
     typeof manifest !== 'object' ||
     manifest === null ||
     !('name' in manifest) ||
-    manifest.name !== 'praxis-local' ||
+    manifest.name !== marketplaceName ||
     !('plugins' in manifest) ||
     !Array.isArray(manifest.plugins)
   ) {

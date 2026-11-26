@@ -227,11 +227,11 @@ test('resolves a stable marketplace location without creating directories', asyn
 
   assert.equal(
     resolveCodexMarketplaceDirectory(),
-    join(homedir(), '.local/share/praxis/codex/marketplace'),
+    join(homedir(), '.local/share/praxis/codex/marketplace-local'),
   );
   assert.equal(
     resolveCodexMarketplaceDirectory(directory),
-    join(directory, '.local/share/praxis/codex/marketplace'),
+    join(directory, '.local/share/praxis/codex/marketplace-local'),
   );
   assert.deepEqual(await readdir(directory), []);
 });

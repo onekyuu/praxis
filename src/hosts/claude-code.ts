@@ -1,6 +1,7 @@
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 
+import { marketplaceName } from '../distribution.js';
 import type { Resource } from '../contracts.js';
 import {
   readPackageVersion,
@@ -30,7 +31,7 @@ export async function generateClaudeCodePlugin(
     description: '用于开发、缺陷修复和代码审查的工程规范。',
   });
   await writeManifest(join(marketplaceDirectory, '.claude-plugin', 'marketplace.json'), {
-    name: 'praxis-local',
+    name: marketplaceName,
     owner: { name: 'Praxis' },
     description: '个人安装的 Praxis 工作流和工程规范。',
     plugins: [{ name: 'praxis', source: './plugins/praxis' }],
