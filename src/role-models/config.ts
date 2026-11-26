@@ -131,3 +131,26 @@ export function changeRoleModel(
   if (Object.keys(changed).length === 0) delete clients[client];
   return { version: 1, clients };
 }
+
+export function nativeRoleName(role: Role, seat: string): string {
+  if (!roles.includes(role) || !validSeat(role, seat)) throw new Error('Invalid role seat.');
+  return seat === 'primary' ? `praxis-${role}` : `praxis-${role}-${seat}`;
+}
+
+export function seatForNativeRole(nativeRole: string): { role: Role; seat: string } | undefined {
+  for (const role of roles) {
+    const base = `praxis-${role}`;
+    if (nativeRole === base) return { role, seat: 'primary' };
+    if (nativeRole.startsWith(`${base}-`)) {
+      const seat = nativeRole.slice(base.length + 1);
+      if (seat !== 'primary' && validSeat(role, seat)) return { role, seat };
+    }
+  }
+  return undefined;
+}
+
+export function seatPriority(seat: string): number {
+  if (seat === 'primary') return 0;
+  if (seat === 'alternate') return 1;
+  return 2;
+}

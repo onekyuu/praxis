@@ -58,6 +58,8 @@ export function describeFields(
 }
 
 export interface RoleModelAdapter {
+  readonly agentsDirectory?: string;
+  readonly confirmationContext?: Readonly<Record<string, string | readonly string[] | undefined>>;
   roleName(role: Role, seat: string): string;
   inventory(): Promise<readonly NativeSeat[]>;
   plan(
@@ -180,7 +182,9 @@ export function createRoleModelOperations(options: Options) {
       operation: before === null ? 'create' : after === null ? 'remove' : 'update',
       fields,
     }));
-    const digest = createHash('sha256').update(JSON.stringify({ client, states })).digest('hex');
+    const digest = createHash('sha256')
+      .update(JSON.stringify({ client, context: adapter.confirmationContext, states }))
+      .digest('hex');
     const preview: RoleModelPreview = {
       client,
       digest,
@@ -193,7 +197,7 @@ export function createRoleModelOperations(options: Options) {
   return {
     async inspect(
       client: string,
-    ): Promise<{ client: string; path: string; seats: RoleModelSeat[] }> {
+    ): Promise<{ client: string; path: string; agentsDirectory?: string; seats: RoleModelSeat[] }> {
       const adapter = adapterFor(client);
       const config = parseRoleModels(await readConfigFile(target));
       const current = new Map((await adapter.inventory()).map((seat) => [seatKey(seat), seat]));
@@ -225,7 +229,12 @@ export function createRoleModelOperations(options: Options) {
         }
       }
       for (const seat of current.values()) seats.push({ ...seat, state: 'native-only' });
-      return { client, path: configPath(target), seats };
+      return {
+        client,
+        path: configPath(target),
+        ...(adapter.agentsDirectory && { agentsDirectory: adapter.agentsDirectory }),
+        seats,
+      };
     },
     async preview(client: string, request: unknown): Promise<RoleModelPreview> {
       return (await prepare(client, request)).preview;

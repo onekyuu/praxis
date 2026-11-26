@@ -1,7 +1,17 @@
-import { dirname, isAbsolute, parse, relative, resolve, sep } from 'node:path';
+import { dirname, resolve } from 'node:path';
 
-import { parseRoleModelChange, roles, validSeat, type Role } from '../role-models/config.js';
 import {
+  parseRoleModelChange,
+  roles,
+  nativeRoleName as roleName,
+  seatForNativeRole,
+  seatPriority,
+  type Role,
+} from '../role-models/config.js';
+import {
+  absoluteTarget,
+  childTarget,
+  withRolePath,
   configPath,
   listConfigDirectory,
   readConfigFile,
@@ -136,57 +146,7 @@ function agentDirectory(homeDirectory: string, codexHome: string | undefined): C
   if (codexHome === undefined || codexHome === '') {
     return { root: homeDirectory, segments: ['.codex', 'agents'] };
   }
-  if (
-    !isAbsolute(codexHome) ||
-    codexHome.split(sep).some((part) => part === '.' || part === '..')
-  ) {
-    throw new Error('CODEX_HOME must be an absolute path without dot components.');
-  }
-  const absolute = resolve(codexHome);
-  const fromHome = relative(homeDirectory, absolute);
-  if (isAbsolute(fromHome)) {
-    const { root } = parse(absolute);
-    return {
-      root,
-      segments: [...absolute.slice(root.length).split(sep).filter(Boolean), 'agents'],
-    };
-  }
-
-  // The shared home ancestor can include a system alias, such as /var on macOS.
-  let root = resolve(homeDirectory);
-  const segments = fromHome.split(sep).filter(Boolean);
-  while (segments[0] === '..') {
-    root = dirname(root);
-    segments.shift();
-  }
-  return { root, segments: [...segments, 'agents'] };
-}
-
-function roleName(role: Role, seat: string): string {
-  if (!roles.includes(role) || !validSeat(role, seat)) throw new Error('Invalid Codex role seat.');
-  return seat === 'primary' ? `praxis-${role}` : `praxis-${role}-${seat}`;
-}
-
-function seatForNativeRole(nativeRole: string): { role: Role; seat: string } | undefined {
-  for (const role of roles) {
-    const base = `praxis-${role}`;
-    if (nativeRole === base) return { role, seat: 'primary' };
-    if (nativeRole.startsWith(`${base}-`)) {
-      const seat = nativeRole.slice(base.length + 1);
-      if (seat !== 'primary' && validSeat(role, seat)) return { role, seat };
-    }
-  }
-  return undefined;
-}
-
-function seatPriority(seat: string): number {
-  if (seat === 'primary') return 0;
-  if (seat === 'alternate') return 1;
-  return 2;
-}
-
-function childTarget(directory: ConfigTarget, name: string): ConfigTarget {
-  return { ...directory, segments: [...directory.segments, name] };
+  return childTarget(absoluteTarget(homeDirectory, codexHome, 'CODEX_HOME'), 'agents');
 }
 
 async function* roleFiles(directory: ConfigTarget): AsyncGenerator<ConfigTarget> {
@@ -245,15 +205,6 @@ function requireRoleName(
 ): void {
   if (codexRoleName(document) !== nativeRole) {
     throw new Error(`Codex role name does not match ${nativeRole}.`);
-  }
-}
-
-function withRolePath<T>(file: ConfigTarget, read: () => T): T {
-  try {
-    return read();
-  } catch (cause) {
-    const reason = cause instanceof Error ? cause.message : String(cause);
-    throw new Error(`${configPath(file)}: ${reason}`, { cause });
   }
 }
 
