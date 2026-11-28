@@ -12,7 +12,11 @@ node_modules/
 /docs/superpowers/
 /docs/.DS_Store
 /openspec/
-/experiments/runs/
+
+# Experiment index and reports
+/experiments/*
+!/experiments/README.md
+!/experiments/reports/
 
 # Test coverage report
 coverage/
