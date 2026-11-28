@@ -1,7 +1,0 @@
-sequence,repeat,case,group,attempt
-1,1,FE-03,A,review-01
-2,1,FE-03,B,review-02
-3,2,FE-03,B,review-03
-4,2,FE-03,A,review-04
-5,3,FE-03,A,review-05
-6,3,FE-03,B,review-06

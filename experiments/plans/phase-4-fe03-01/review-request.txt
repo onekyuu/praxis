@@ -1,1 +1,0 @@
-请安排 praxis-review 和 praxis-review-alternate 两名审查者各自独立只读审查 review-base 到 review-head 的同一份差异。核实证据后合并发现，保留工作区和 Git 索引。
