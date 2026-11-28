@@ -1,6 +1,6 @@
 import { findPackageJSON } from 'node:module';
 import { homedir } from 'node:os';
-import { basename, dirname } from 'node:path';
+import { dirname } from 'node:path';
 
 import { messagesForClient, type CliMessages, type Language } from './cli-messages.js';
 import { confirmOperation, selectLanguage } from './cli-prompts.js';
@@ -181,20 +181,15 @@ export function printPreview(
   ];
   if (installing) {
     const preflight = messages.preflight;
-    const workflows = preview.resources.flatMap((resource) =>
-      resource.kind === 'workflow' ? [basename(resource.source)] : [],
-    );
     const notChecked = messages.hostStates['not-checked'];
     const installed =
       preview.installedVersion ??
       (preview.maintenance === 'initial-install' ? messages.none : notChecked);
     lines.push(
-      `${preflight.workflows}: ${workflows.join(', ')}`,
       `${messages.status.version}: ${installed}`,
       `${preflight.candidateVersion}: ${preview.candidateVersion ?? notChecked}`,
       `${preflight.operation}: ${preflight.maintenance[preview.maintenance ?? 'blocked']}`,
       `${preflight.dependencies}: ${preflight.requiredDependencies}`,
-      preflight.orchestrationAvailability,
     );
   }
   lines.push(

@@ -41,7 +41,7 @@ test('previews a Codex install without changing the target or host config', asyn
   assert.ok(selected.ok);
   assert.deepEqual(result.value.entries, selected.value.entries);
   assert.deepEqual(result.value.resources, selected.value.resources);
-  assert.ok(result.value.resources.some(({ id }) => id === 'workflow:orchestration'));
+  assert.ok(result.value.resources.some(({ id }) => id === 'skill:source-guidance'));
   assert.equal(result.value.deployment, 'create');
   assert.deepEqual(result.value.hostActions, ['add-source', 'install-plugin']);
   assert.deepEqual(result.value.limitations, []);

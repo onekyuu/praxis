@@ -87,7 +87,7 @@ async function installFixture(t: TestContext) {
 test('reports the candidate version and upgrade action when an older plugin is installed', async (t) => {
   const { homeDirectory, targetDirectory, recordPath, marketplaces, plugin } =
     await installFixture(t);
-  await rm(join(targetDirectory, 'references', 'workflows'), { recursive: true });
+  await rm(join(targetDirectory, 'references', 'guidance'), { recursive: true });
   const packageDirectory = await mkdtemp(join(homeDirectory, 'newer-package-'));
   await writeFile(join(packageDirectory, 'package.json'), '{"version":"2.0.0"}');
   const localRecord = await readFile(recordPath);
@@ -198,7 +198,7 @@ test('asks for a new or reloaded session when Codex enables the current publicat
 test('keeps a same-version publication pending when the refresh failed', async (t) => {
   const { homeDirectory, root, targetDirectory, hostConfigPath, marketplaces, plugin } =
     await installFixture(t);
-  await rm(join(targetDirectory, 'references', 'workflows', 'verify.md'));
+  await rm(join(targetDirectory, 'references', 'guidance', 'verification.md'));
   const preview = await previewInstall(
     { client: 'codex' },
     { targetDirectory, hostConfigPath },
@@ -335,9 +335,9 @@ test('reports no installation when both the local target and marketplace are abs
   assert.deepEqual(await readdir(homeDirectory), ['.codex']);
 });
 
-test('reports missing current-version orchestration as a repair even when Codex is enabled', async (t) => {
+test('reports missing current-version source guidance as a repair even when Codex is enabled', async (t) => {
   const { homeDirectory, targetDirectory, marketplaces, plugin } = await installFixture(t);
-  const missing = join(targetDirectory, 'references', 'workflows', 'orchestration.md');
+  const missing = join(targetDirectory, 'references', 'guidance', 'implementation.md');
   await rm(missing);
 
   const result = await getInstallStatus({

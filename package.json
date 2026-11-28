@@ -1,6 +1,6 @@
 {
   "name": "@onekyuu/praxis",
-  "version": "0.7.2",
+  "version": "0.8.0",
   "description": "Codex and Claude Code workflows for feature development, debugging, code review, and verification.",
   "repository": {
     "type": "git",
@@ -14,17 +14,9 @@
     "dist/**/*.js",
     "content/assets/icon.png",
     "content/hosts/claude-code/README.md",
-    "content/hosts/claude-code/skills/setup-models/SKILL.md",
-    "content/skills/debug/SKILL.md",
-    "content/skills/develop/SKILL.md",
-    "content/skills/investigate/SKILL.md",
-    "content/skills/review/SKILL.md",
-    "content/skills/setup-git/SKILL.md",
-    "content/skills/setup-models/SKILL.md",
-    "content/skills/setup-project/SKILL.md",
-    "content/skills/verify/SKILL.md",
-    "content/guidance/*.md",
-    "content/workflows/*.md"
+    "content/skills/source-guidance/SKILL.md",
+    "content/skills/source-review/SKILL.md",
+    "content/guidance/*.md"
   ],
   "scripts": {
     "test": "pnpm run test:build && cd .test-dist && node --test",

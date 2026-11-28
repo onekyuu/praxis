@@ -1,11 +1,5 @@
 # Praxis for Claude Code
 
-Praxis adds skills for investigating a codebase, developing features, debugging failures, reviewing changes, and verifying results. Each skill loads the engineering guidance relevant to the task.
+Use `/praxis:source-guidance` before editing a module to apply its project conventions and find relevant examples. Use `/praxis:source-review` to review the source changes, including new files intended for delivery. Identify the comparison point and the files in scope.
 
-Install and enable the plugin for your user account with the Praxis CLI:
-
-```sh
-praxis install --client claude-code
-```
-
-Start a new Claude Code session in your project. Run `/praxis:review` and describe which changes to review, or use `/praxis:investigate` to ask how a particular part of the codebase works.
+Install the plugin for your account with `praxis install --client claude-code`. Open a new Claude Code session after installation or upgrade.

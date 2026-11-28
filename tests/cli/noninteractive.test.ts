@@ -54,14 +54,14 @@ test('prints the installation summary and installs Codex with explicit non-inter
 
   assert.match(
     stdout,
-    /Installation preview[\s\S]*Skills: debug, develop, investigate, review, setup-git, setup-models, setup-project, verify[\s\S]*Installation complete/,
+    /Installation preview[\s\S]*Skills: source-guidance, source-review[\s\S]*Installation complete/,
   );
   assert.ok(stdout.includes(fixture.target));
   assert.match(stdout, /^Candidate version: \d/m);
   assert.match(stdout, /^Planned operation: First installation/m);
-  assert.match(stdout, /^Workflows: .*verify\.md/m);
+  assert.doesNotMatch(stdout, /^(?:Workflows|工作流|ワークフロー):/m);
   assert.match(stdout, /^Required dependencies: Codex CLI/m);
-  assert.match(stdout, /^Orchestration availability depends on the current Codex session\.$/m);
+  assert.doesNotMatch(stdout, /Orchestration availability/);
   assert.doesNotMatch(stdout, /Language|Select a client|Apply this installation\?/);
   assert.equal(stderr, '');
   assert.match(
@@ -71,17 +71,17 @@ test('prints the installation summary and installs Codex with explicit non-inter
   assert.match(await readFile(fixture.config, 'utf8'), /"enabled":true/);
 });
 
-test('blocks installation when the package lacks orchestration even with --yes', async (t) => {
+test('blocks installation when the package lacks required guidance even with --yes', async (t) => {
   const fixture = await setupCli(t);
   const candidate = await copyCliPackage(fixture.home);
-  await rm(join(candidate.packageDirectory, 'content', 'workflows', 'orchestration.md'));
+  await rm(join(candidate.packageDirectory, 'content', 'guidance', 'implementation.md'));
 
   await assert.rejects(
     runWithoutTerminal({ ...fixture, ...candidate }, ['install', '--client', 'codex', '--yes']),
     {
       code: 1,
       stdout:
-        /Installation preview[\s\S]*A required package resource is missing\. \(PACKAGE_RESOURCE_MISSING\)[\s\S]*orchestration\.md/,
+        /Installation preview[\s\S]*A required package resource is missing\. \(PACKAGE_RESOURCE_MISSING\)[\s\S]*implementation\.md/,
     },
   );
   assert.equal(await readFile(fixture.config, 'utf8'), fixture.originalConfig);
@@ -107,12 +107,9 @@ test('uses Japanese for a confirmed same-version installation with no changes', 
   assert.ok(stdout.includes(`インストール済みのバージョン: ${version}`));
   assert.ok(stdout.includes(`インストール予定バージョン: ${version}`));
   assert.match(stdout, /^計画した操作: 変更なし/m);
-  assert.match(stdout, /^ワークフロー: .*verify\.md/m);
+  assert.doesNotMatch(stdout, /^(?:Workflows|工作流|ワークフロー):/m);
   assert.match(stdout, /^必要な依存関係: Codex CLI/m);
-  assert.match(
-    stdout,
-    /^オーケストレーションの利用可否は現在の Codex セッションによって異なります。$/m,
-  );
+  assert.doesNotMatch(stdout, /オーケストレーションの利用可否/);
   assert.match(stdout, /^変更は不要です。$/m);
   assert.doesNotMatch(stdout, /追加ファイルは削除されます|Apply this installation/);
   assert.equal(stderr, '');

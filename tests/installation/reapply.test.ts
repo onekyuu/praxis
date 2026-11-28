@@ -27,7 +27,7 @@ const PACKAGE_DIRECTORY = fileURLToPath(new URL('../../../', import.meta.url));
 const LIST_MARKETPLACES = ['plugin', 'marketplace', 'list', '--json'];
 const LIST_PLUGINS = ['plugin', 'list', '--marketplace', 'praxis-local', '--json'];
 
-async function installFixture(t: TestContext, legacyVersion?: '0.1.0' | '0.1.1') {
+async function installFixture(t: TestContext, legacyVersion?: '0.1.0' | '0.1.1' | '0.7.2') {
   const temporaryDirectory = await mkdtemp(join(tmpdir(), 'praxis-reapply-'));
   t.after(() => rm(temporaryDirectory, { recursive: true, force: true }));
   const homeDirectory = await realpath(temporaryDirectory);
@@ -105,10 +105,11 @@ async function installFixture(t: TestContext, legacyVersion?: '0.1.0' | '0.1.1')
         plugins: [{ name: 'praxis', source: { source: 'local', path: './plugins/praxis' } }],
       }),
     );
-    const legacyWorkflows = legacyVersion === '0.1.1';
+    const legacyWorkflows = legacyVersion !== '0.1.0';
     const entries = legacyWorkflows
       ? ['debug', 'develop', 'investigate', 'review', 'verify']
       : ['debug', 'develop', 'review'];
+    if (legacyVersion === '0.7.2') entries.push('setup-git', 'setup-models', 'setup-project');
     if (legacyWorkflows) {
       const workflows = join(targetDirectory, 'references', 'workflows');
       await mkdir(workflows, { recursive: true });
@@ -162,7 +163,7 @@ async function installFixture(t: TestContext, legacyVersion?: '0.1.0' | '0.1.1')
 
 test('leaves an attached and complete same-version installation untouched', async (t) => {
   const { calls, options, previewCandidate, root, targetDirectory } = await installFixture(t);
-  const skill = join(targetDirectory, 'skills', 'develop', 'SKILL.md');
+  const skill = join(targetDirectory, 'skills', 'source-guidance', 'SKILL.md');
   const extra = join(targetDirectory, 'notes.txt');
   await writeFile(skill, '# Local edits\n');
   await writeFile(extra, 'keep me\n');
@@ -172,8 +173,8 @@ test('leaves an attached and complete same-version installation untouched', asyn
     join(targetDirectory, '.praxis-install.json'),
     skill,
     extra,
-    join(targetDirectory, 'references', 'workflows', 'develop.md'),
-    join(targetDirectory, 'references', 'workflows', 'orchestration.md'),
+    join(targetDirectory, 'references', 'guidance', 'design.md'),
+    join(targetDirectory, 'references', 'guidance', 'implementation.md'),
   ];
   const timestamp = new Date('2020-01-01T00:00:00Z');
   for (const path of trackedPaths) {
@@ -197,16 +198,7 @@ test('leaves an attached and complete same-version installation untouched', asyn
 });
 
 async function assertCompleteResources(targetDirectory: string, packageDirectory: string) {
-  const entries = [
-    'debug',
-    'develop',
-    'investigate',
-    'review',
-    'setup-git',
-    'setup-models',
-    'setup-project',
-    'verify',
-  ];
+  const entries = ['source-guidance', 'source-review'];
   assert.deepEqual((await readdir(join(targetDirectory, 'skills'))).sort(), entries);
   for (const entry of entries) {
     const source = await readFile(
@@ -215,25 +207,10 @@ async function assertCompleteResources(targetDirectory: string, packageDirectory
     );
     assert.equal(
       await readFile(join(targetDirectory, 'skills', entry, 'SKILL.md'), 'utf8'),
-      source
-        .replaceAll('](../../guidance/', '](../../references/guidance/')
-        .replaceAll('](../../workflows/', '](../../references/workflows/'),
+      source.replaceAll('](../../guidance/', '](../../references/guidance/'),
     );
   }
-  assert.deepEqual((await readdir(join(targetDirectory, 'references', 'workflows'))).sort(), [
-    'README.md',
-    'codex-models.md',
-    'debug.md',
-    'develop.md',
-    'investigate.md',
-    'multi-model.md',
-    'orchestration.md',
-    'review.md',
-    'setup-git.md',
-    'setup-models.md',
-    'setup-project.md',
-    'verify.md',
-  ]);
+  assert.deepEqual(await readdir(join(targetDirectory, 'references')), ['guidance']);
   const sourceDirectory = join(packageDirectory, 'content', 'guidance');
   const guidanceDirectory = join(targetDirectory, 'references', 'guidance');
   const guidanceFiles = (await readdir(sourceDirectory)).sort();
@@ -247,7 +224,7 @@ async function assertCompleteResources(targetDirectory: string, packageDirectory
   }
 }
 
-async function assertLegacyUpgrade(t: TestContext, oldVersion: '0.1.0' | '0.1.1') {
+async function assertLegacyUpgrade(t: TestContext, oldVersion: '0.1.0' | '0.1.1' | '0.7.2') {
   const { calls, options, previewCandidate, root, targetDirectory, hostVersion } =
     await installFixture(t, oldVersion);
   assert.equal(hostVersion(), oldVersion);
@@ -265,7 +242,7 @@ async function assertLegacyUpgrade(t: TestContext, oldVersion: '0.1.0' | '0.1.1'
   await cp(join(PACKAGE_DIRECTORY, 'content'), join(upgradedPackage, 'content'), {
     recursive: true,
   });
-  const updatedSkill = join(upgradedPackage, 'content', 'skills', 'develop', 'SKILL.md');
+  const updatedSkill = join(upgradedPackage, 'content', 'skills', 'source-guidance', 'SKILL.md');
   const originalSkill = await readFile(updatedSkill, 'utf8');
   await writeFile(updatedSkill, originalSkill + '\nNew package version.\n');
   const version = '2.0.0';
@@ -295,11 +272,8 @@ async function assertLegacyUpgrade(t: TestContext, oldVersion: '0.1.0' | '0.1.1'
   await applyInstall(confirmed, upgraded);
 
   await assertCompleteResources(targetDirectory, upgradedPackage);
-  assert.match(await readFile(join(workflows, 'review.md'), 'utf8'), /\]\(orchestration\.md\)/);
-  assert.equal(
-    await readFile(join(workflows, 'orchestration.md'), 'utf8'),
-    await readFile(join(upgradedPackage, 'content', 'workflows', 'orchestration.md'), 'utf8'),
-  );
+  await assert.rejects(stat(workflows), { code: 'ENOENT' });
+  await assert.rejects(stat(localSkill), { code: 'ENOENT' });
   assert.equal(hostVersion(), version);
   assert.deepEqual(
     JSON.parse(await readFile(join(targetDirectory, '.praxis-install.json'), 'utf8')),
@@ -323,23 +297,26 @@ async function assertLegacyUpgrade(t: TestContext, oldVersion: '0.1.0' | '0.1.1'
   );
 }
 
-test('upgrades a phase-one installation to the complete workflow plugin and refreshes Codex', (t) =>
+test('upgrades a phase-one installation to the two-entry source plugin and refreshes Codex', (t) =>
   assertLegacyUpgrade(t, '0.1.0'));
 
-test('upgrades a phase-two workflow plugin as a whole and adds orchestration', (t) =>
+test('upgrades a phase-two workflow plugin and removes its retired skills and workflows', (t) =>
   assertLegacyUpgrade(t, '0.1.1'));
 
-test('rebuilds the same version and refreshes Codex when orchestration is missing', async (t) => {
+test('replaces all eight legacy entries with the two source skills', (t) =>
+  assertLegacyUpgrade(t, '0.7.2'));
+
+test('rebuilds the same version and refreshes Codex when shared guidance is missing', async (t) => {
   const { calls, options, previewCandidate, root, targetDirectory, hostVersion } =
     await installFixture(t);
-  const workflow = join(targetDirectory, 'references', 'workflows', 'orchestration.md');
-  const expectedWorkflow = await readFile(workflow, 'utf8');
-  const skill = join(targetDirectory, 'skills', 'review', 'SKILL.md');
+  const guidanceFile = join(targetDirectory, 'references', 'guidance', 'implementation.md');
+  const expectedGuidance = await readFile(guidanceFile, 'utf8');
+  const skill = join(targetDirectory, 'skills', 'source-review', 'SKILL.md');
   const extra = join(targetDirectory, 'extra.md');
   const outside = join(root, 'keep.txt');
   const recordPath = join(targetDirectory, '.praxis-install.json');
   const originalRecord = await readFile(recordPath, 'utf8');
-  await rm(workflow);
+  await rm(guidanceFile);
   await writeFile(skill, '# Local edits\n');
   await writeFile(extra, 'discard me\n');
   await writeFile(outside, 'keep me\n');
@@ -350,7 +327,7 @@ test('rebuilds the same version and refreshes Codex when orchestration is missin
   await applyInstall(confirmed, options);
 
   await assertCompleteResources(targetDirectory, PACKAGE_DIRECTORY);
-  assert.equal(await readFile(workflow, 'utf8'), expectedWorkflow);
+  assert.equal(await readFile(guidanceFile, 'utf8'), expectedGuidance);
   assert.equal(hostVersion(), confirmed.candidateVersion);
   assert.equal(await readFile(recordPath, 'utf8'), originalRecord);
   await assert.rejects(stat(extra), { code: 'ENOENT' });

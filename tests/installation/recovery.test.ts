@@ -91,7 +91,9 @@ test('reports the published files and retry step when Codex registration fails',
       ...options,
       async runCodex(args) {
         if (args[1] === 'marketplace' && args[2] === 'add') {
-          assert.ok((await stat(join(targetDirectory, 'skills', 'develop', 'SKILL.md'))).isFile());
+          assert.ok(
+            (await stat(join(targetDirectory, 'skills', 'source-guidance', 'SKILL.md'))).isFile(),
+          );
           throw failure;
         }
         return options.runCodex(args);
@@ -138,7 +140,7 @@ test('reports the published files and retry step when Codex registration fails',
 test('keeps the previous plugin when validation of the staged package fails', async (t) => {
   const { root, targetDirectory, recordPath, preview, options, calls } = await setupInstall(t);
   await applyInstall(await preview(), options);
-  const skill = join(targetDirectory, 'skills', 'develop', 'SKILL.md');
+  const skill = join(targetDirectory, 'skills', 'source-guidance', 'SKILL.md');
   await writeFile(skill, '# Preserve my edits\n');
   const originalRecord = await readFile(recordPath, 'utf8');
   const packageDirectory = await mkdtemp(join(options.homeDirectory, 'candidate-'));
@@ -150,7 +152,7 @@ test('keeps the previous plugin when validation of the staged package fails', as
   const confirmed = await preview(upgraded);
   assert.equal(confirmed.maintenance, 'replace-version');
   await writeFile(
-    join(packageDirectory, 'content', 'workflows', 'develop.md'),
+    join(packageDirectory, 'content', 'guidance', 'design.md'),
     '[Broken reference](../guidance/missing.md)',
   );
 
@@ -170,8 +172,8 @@ test('keeps the previous plugin when validation of the staged package fails', as
 test('reports the restored plugin when publishing the staged replacement fails', async (t) => {
   const { root, targetDirectory, recordPath, preview, options, calls } = await setupInstall(t);
   await applyInstall(await preview(), options);
-  const workflow = join(targetDirectory, 'references', 'workflows', 'develop.md');
-  await rm(workflow);
+  const guidanceFile = join(targetDirectory, 'references', 'guidance', 'design.md');
+  await rm(guidanceFile);
   const original = await stat(targetDirectory);
   const originalRecord = await readFile(recordPath, 'utf8');
   const confirmed = await preview();
@@ -202,7 +204,7 @@ test('reports the restored plugin when publishing the staged replacement fails',
 
   assert.equal((await stat(targetDirectory)).ino, original.ino);
   assert.equal(await readFile(recordPath, 'utf8'), originalRecord);
-  await assert.rejects(stat(workflow), { code: 'ENOENT' });
+  await assert.rejects(stat(guidanceFile), { code: 'ENOENT' });
   assert.deepEqual(
     calls,
     Array.from({ length: 2 }, () => ['plugin', 'marketplace', 'list', '--json']),
@@ -248,8 +250,8 @@ test('reports the old Codex version after a denied upgrade and retries only atta
   assert.equal(published.publication, 'pending');
   assert.deepEqual(published.host, previous.host);
   const pending = await stat(targetDirectory);
-  const workflow = join(targetDirectory, 'references', 'workflows', 'verify.md');
-  const generated = await stat(workflow);
+  const guidanceFile = join(targetDirectory, 'references', 'guidance', 'verification.md');
+  const generated = await stat(guidanceFile);
   const retry = await preview(upgraded);
   assert.partialDeepStrictEqual(retry, {
     maintenance: 'retry-attachment',
@@ -260,7 +262,7 @@ test('reports the old Codex version after a denied upgrade and retries only atta
   await applyInstall(retry, upgraded);
 
   assert.equal((await stat(targetDirectory)).ino, pending.ino);
-  assert.equal((await stat(workflow)).ino, generated.ino);
+  assert.equal((await stat(guidanceFile)).ino, generated.ino);
   assert.match(await readFile(recordPath, 'utf8'), /"status": "attached"/);
   assert.deepEqual(
     calls.filter((args) => args[2] !== 'list'),

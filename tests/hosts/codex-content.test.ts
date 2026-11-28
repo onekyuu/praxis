@@ -45,22 +45,13 @@ for (const sameDocument of [true, false]) {
   });
 }
 
-test('generates a complete Codex plugin with links between skills, workflows, and guidance', async (t) => {
+test('generates a complete Codex plugin with links between skills and shared guidance', async (t) => {
   const { marketplaceDirectory, pluginDirectory, resources } = await fixture(t);
 
   await generateCodexPlugin(resources, marketplaceDirectory, packageDirectory);
 
   assert.ok(existsSync(pluginDirectory), '应生成 Codex 插件目录');
-  const skills = [
-    'debug',
-    'develop',
-    'investigate',
-    'review',
-    'setup-git',
-    'setup-models',
-    'setup-project',
-    'verify',
-  ];
+  const skills = ['source-guidance', 'source-review'];
   assert.deepEqual((await readdir(join(pluginDirectory, 'skills'))).sort(), skills);
   for (const entry of skills) {
     assert.deepEqual(await readdir(join(pluginDirectory, 'skills', entry)), ['SKILL.md']);
@@ -78,66 +69,24 @@ test('generates a complete Codex plugin with links between skills, workflows, an
     'python.md',
     'react.md',
     'rust.md',
-    'tdd.md',
+    'testing.md',
     'typescript.md',
     'verification.md',
     'writing.md',
   ];
   assert.deepEqual((await readdir(guidanceDirectory)).sort(), guidance);
 
-  const workflowDirectory = join(pluginDirectory, 'references', 'workflows');
-  const workflows = [
-    'README.md',
-    'codex-models.md',
-    'debug.md',
-    'develop.md',
-    'investigate.md',
-    'multi-model.md',
-    'orchestration.md',
-    'review.md',
-    'setup-git.md',
-    'setup-models.md',
-    'setup-project.md',
-    'verify.md',
-  ];
-  assert.deepEqual((await readdir(workflowDirectory)).sort(), workflows);
-
+  assert.deepEqual(await readdir(join(pluginDirectory, 'references')), ['guidance']);
   for (const entry of skills) {
-    const skillFile = join(pluginDirectory, 'skills', entry, 'SKILL.md');
-    const workflowFile = join(workflowDirectory, `${entry}.md`);
-    const skillLinks = localLinks(await readFile(skillFile, 'utf8'));
-    const workflowLinks = localLinks(await readFile(workflowFile, 'utf8'));
-    assert.ok(skillLinks.includes(`../../references/workflows/${entry}.md`), entry);
-    assert.ok(workflowLinks.includes(`../../skills/${entry}/SKILL.md`), entry);
-    if (entry === 'setup-git') {
-      const implementation = await readFile(join(guidanceDirectory, 'implementation.md'), 'utf8');
-      assert.ok(localLinks(implementation).includes('../workflows/setup-git.md#读取生效模式'));
-      assert.ok(workflowLinks.includes('../guidance/implementation.md#git-分支与提交'));
-      continue;
-    }
-    if (entry === 'setup-project') {
-      assert.ok(workflowLinks.includes('develop.md'), entry);
-      continue;
-    }
-    if (entry === 'develop') {
-      assert.ok(skillLinks.includes('../../references/workflows/setup-project.md'), entry);
-      assert.ok(workflowLinks.includes('setup-project.md'), entry);
-    }
-    assert.ok(workflowLinks.includes('README.md#步骤状态与证据'), entry);
-    if (entry === 'setup-models') {
-      assert.ok(workflowLinks.includes('codex-models.md'), entry);
-    } else {
-      assert.ok(skillLinks.includes('../../references/guidance/README.md'), entry);
-      assert.equal(workflowLinks.includes('orchestration.md'), entry !== 'verify', entry);
-    }
+    const skill = await readFile(join(pluginDirectory, 'skills', entry, 'SKILL.md'), 'utf8');
+    assert.ok(localLinks(skill).includes('../../references/guidance/README.md'), entry);
+    assert.match(skill, new RegExp('^name: ' + entry + '$', 'm'));
+    assert.match(skill, /^description: .+/m);
   }
-  const workflowIndex = localLinks(await readFile(join(workflowDirectory, 'README.md'), 'utf8'));
-  assert.deepEqual(workflowIndex.toSorted(), workflows.slice(1));
 
   const documents = [
     ...skills.map((entry) => join(pluginDirectory, 'skills', entry, 'SKILL.md')),
     ...guidance.map((file) => join(guidanceDirectory, file)),
-    ...workflows.map((file) => join(workflowDirectory, file)),
   ];
   assert.deepEqual(
     codexPluginFiles(resources).toSorted(),
@@ -152,7 +101,7 @@ test('generates a complete Codex plugin with links between skills, workflows, an
 });
 
 for (const link of ['missing.md', '../../../outside.md']) {
-  test(`rejects an orchestration reference to ${link} before writing the plugin`, async (t) => {
+  test(`rejects a guidance reference to ${link} before writing the plugin`, async (t) => {
     const { directory, marketplaceDirectory, resources } = await fixture(t);
     const packageFixture = join(directory, 'package');
     await mkdir(packageFixture);
@@ -162,7 +111,7 @@ for (const link of ['missing.md', '../../../outside.md']) {
     await writeFile(join(packageFixture, 'package.json'), JSON.stringify({ version: '2.0.0' }));
     await writeFile(join(directory, 'outside.md'), '# Outside the package\n');
     await writeFile(
-      join(packageFixture, 'content', 'workflows', 'orchestration.md'),
+      join(packageFixture, 'content', 'guidance', 'verification.md'),
       `# Workflow\n\n[Broken reference](${link})\n`,
     );
 

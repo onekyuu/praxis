@@ -96,7 +96,7 @@ test('升级从已确认的 CLI 与 Codex 版本开始，并用新版入口同�
   const assertRoleModelFilesUnchanged = await seedRoleModelFiles(fixture.home);
   await runCommand(fixture, ['install', '--client', 'codex', '--yes']);
   await appendFile(
-    join(fixture.candidate, 'content', 'workflows', 'verify.md'),
+    join(fixture.candidate, 'content', 'guidance', 'verification.md'),
     '\n升级包特有的验证规则。\n',
   );
   const { stdout, stderr } = await runCommand(fixture);
@@ -110,7 +110,7 @@ test('升级从已确认的 CLI 与 Codex 版本开始，并用新版入口同�
   assert.equal(stderr, '');
   assert.equal(await readFile(fixture.newEntryLog, 'utf8'), 'started\n');
   assert.match(
-    await readFile(join(fixture.target, 'references', 'workflows', 'verify.md'), 'utf8'),
+    await readFile(join(fixture.target, 'references', 'guidance', 'verification.md'), 'utf8'),
     /升级包特有的验证规则/,
   );
   await assertRoleModelFilesUnchanged();
@@ -162,12 +162,12 @@ test('已安装的 Codex 插件高于目标版本时跳过整个升级', async (
 test('新版生成失败时保留旧产物，重试只同步插件', async (t) => {
   const fixture = await setupUpgrade(t);
   await runCommand(fixture, ['install', '--client', 'codex', '--yes']);
-  const installedResource = join(fixture.target, 'references', 'workflows', 'verify.md');
+  const installedResource = join(fixture.target, 'references', 'guidance', 'verification.md');
   const record = join(fixture.target, '.praxis-install.json');
   const previousRecord = await readFile(record, 'utf8');
-  const packageResource = join(fixture.packageDirectory, 'content', 'workflows', 'verify.md');
+  const packageResource = join(fixture.packageDirectory, 'content', 'guidance', 'verification.md');
   const resource = await readFile(
-    join(fixture.candidate, 'content', 'workflows', 'verify.md'),
+    join(fixture.candidate, 'content', 'guidance', 'verification.md'),
     'utf8',
   );
   await configureHost(fixture.config, {
@@ -202,7 +202,7 @@ test('Codex 拒绝刷新时报告本地待接入，重试保留已发布的新�
   });
   const record = join(fixture.target, '.praxis-install.json');
   assert.equal(JSON.parse(await readFile(record, 'utf8')).status, 'pending');
-  const file = join(fixture.target, 'references', 'workflows', 'verify.md');
+  const file = join(fixture.target, 'references', 'guidance', 'verification.md');
   const before = await stat(file);
   const previousWrites = (await hostWrites(fixture.hostLog)).length;
 
@@ -222,7 +222,7 @@ test('Codex 拒绝刷新时报告本地待接入，重试保留已发布的新�
 test('同版本缺件只修复插件，修复后的再次运行不写入', async (t) => {
   const fixture = await setupUpgrade(t, { oldVersion: '0.3.0' });
   await runCommand(fixture, ['install', '--client', 'codex', '--yes']);
-  const file = join(fixture.target, 'references', 'workflows', 'verify.md');
+  const file = join(fixture.target, 'references', 'guidance', 'verification.md');
   await rm(file);
   const repaired = await runCommand(fixture);
   assert.match(repaired.stdout, /Repair missing files/);
@@ -327,13 +327,36 @@ for (const client of ['codex', 'claude-code'] as const) {
     const unselected = client === 'codex' ? fixture.claudeTarget : fixture.target;
     const unselectedConfig = client === 'codex' ? fixture.claudeConfig : fixture.config;
     const unselectedLog = client === 'codex' ? fixture.claudeHostLog : fixture.hostLog;
+    const selected = client === 'codex' ? fixture.target : fixture.claudeTarget;
+    const skills = join(selected, 'skills');
+    await rm(skills, { recursive: true });
+    for (const name of [
+      'debug',
+      'develop',
+      'investigate',
+      'review',
+      'setup-git',
+      'setup-models',
+      'setup-project',
+      'verify',
+    ]) {
+      await mkdir(join(skills, name), { recursive: true });
+      await writeFile(
+        join(skills, name, 'SKILL.md'),
+        `---\nname: ${name}\ndescription: Legacy entry\n---\n`,
+      );
+    }
+    const workflows = join(selected, 'references', 'workflows');
+    await mkdir(workflows);
+    await writeFile(join(workflows, 'README.md'), '# Legacy workflows\n');
     const beforeTree = await snapshotTree(unselected);
     const beforeConfig = await readFile(unselectedConfig, 'utf8');
     const beforeLog = await readFile(unselectedLog, 'utf8');
     const { stdout } = await runCommand(fixture, ['upgrade', '--client', client, '--yes']);
     assert.match(stdout, /CLI version: 0\.3\.0/);
     assert.equal(await installedVersion(fixture.packageDirectory), '0.3.0');
-    const selected = client === 'codex' ? fixture.target : fixture.claudeTarget;
+    assert.deepEqual((await readdir(skills)).sort(), ['source-guidance', 'source-review']);
+    await assert.rejects(access(workflows), { code: 'ENOENT' });
     assert.equal(
       JSON.parse(await readFile(join(selected, '.praxis-install.json'), 'utf8')).version,
       '0.3.0',
@@ -375,7 +398,7 @@ test('共享 CLI 已更新但 Claude 同步失败时定向重试仅接入待发�
   });
   const record = join(fixture.claudeTarget, '.praxis-install.json');
   assert.equal(JSON.parse(await readFile(record, 'utf8')).status, 'pending');
-  const resource = join(fixture.claudeTarget, 'references/workflows/verify.md');
+  const resource = join(fixture.claudeTarget, 'references/guidance/verification.md');
   const beforeResource = await stat(resource);
   await configureHost(fixture.claudeConfig, { rejectPluginUpdate: false });
   const { stdout } = await runCommand(fixture, command);
