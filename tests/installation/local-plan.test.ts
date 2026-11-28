@@ -76,11 +76,11 @@ for (const problem of ['PACKAGE_RESOURCE_MISSING', 'INVALID_PLUGIN_REFERENCE']) 
   test(`blocks ${problem} in the package preview and preserves the old installation`, async (t) => {
     const setup = await localFixture(t);
     await setup.installLocalVersion('1.0.0', 'attached');
-    const workflow = 'content/workflows/orchestration.md';
+    const guidanceFile = 'content/guidance/implementation.md';
     if (problem === 'PACKAGE_RESOURCE_MISSING') {
-      await rm(join(setup.packageDirectory, workflow));
+      await rm(join(setup.packageDirectory, guidanceFile));
     } else {
-      await writeFile(join(setup.packageDirectory, workflow), '[Missing](missing.md)\n');
+      await writeFile(join(setup.packageDirectory, guidanceFile), '[Missing](missing.md)\n');
     }
     const sentinel = join(setup.targetDirectory, 'local-edit.txt');
     await writeFile(sentinel, 'keep this\n');
@@ -103,7 +103,7 @@ for (const problem of ['PACKAGE_RESOURCE_MISSING', 'INVALID_PLUGIN_REFERENCE']) 
       limitations: [problem],
     });
     assert.deepEqual(result.value.hostActions, []);
-    assert.match(JSON.stringify(result.value), /orchestration\.md/);
+    assert.match(JSON.stringify(result.value), /implementation\.md/);
     if (problem === 'INVALID_PLUGIN_REFERENCE') {
       assert.match(JSON.stringify(result.value), /missing\.md/);
     }
@@ -275,7 +275,7 @@ for (const {
       await setup.installLocalVersion(installedVersion, status);
     }
     if (maintenance === 'repair-files') {
-      await rm(join(setup.targetDirectory, 'references', 'workflows', 'verify.md'));
+      await rm(join(setup.targetDirectory, 'references', 'guidance', 'verification.md'));
     }
     const calls: string[] = [];
     const options = {
@@ -321,7 +321,7 @@ for (const {
       clearsLocalFiles: deployment === 'replace',
     });
     assert.equal(Reflect.get(result.value, 'installedVersion'), installedVersion);
-    assert.ok(result.value.resources.some(({ id }) => id === 'workflow:verify'));
+    assert.ok(result.value.resources.some(({ id }) => id === 'skill:source-review'));
     assert.deepEqual(calls, expectedCalls);
     assert.deepEqual(await readFile(setup.config), originalConfig);
 

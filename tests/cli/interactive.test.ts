@@ -132,11 +132,8 @@ test('shows the complete installation preview and publishes only after confirmat
   cli.type('\n');
   await cli.waitFor('Current installation: Not installed');
   await cli.waitFor('Installation preview');
-  await cli.waitFor(
-    'Skills: debug, develop, investigate, review, setup-git, setup-models, setup-project, verify',
-  );
+  await cli.waitFor('Skills: source-guidance, source-review');
   await cli.waitFor('README.md');
-  await cli.waitFor('Orchestration availability depends on the current Codex session.');
   await cli.waitFor(fixture.target);
   await cli.waitFor('Apply this installation?');
 
@@ -154,17 +151,17 @@ test('shows the complete installation preview and publishes only after confirmat
   assert.match(await readFile(fixture.config, 'utf8'), /"enabled":true/);
 });
 
-test('blocks interactive installation before confirmation if the package lacks orchestration', async (t) => {
+test('blocks interactive installation before confirmation if the package lacks required guidance', async (t) => {
   const fixture = await setupCli(t);
   const candidate = await copyCliPackage(fixture.home);
-  await rm(join(candidate.packageDirectory, 'content', 'workflows', 'orchestration.md'));
+  await rm(join(candidate.packageDirectory, 'content', 'guidance', 'implementation.md'));
   const cli = launch({ ...fixture, ...candidate }, 'install', 'en_US.UTF-8');
   await cli.waitFor('Language');
   cli.type('\n');
 
   await assert.rejects(cli.execution, (error: Error & { code?: number; stdout?: string }) => {
     assert.equal(error.code, 1);
-    assert.match(error.stdout ?? '', /PACKAGE_RESOURCE_MISSING[\s\S]*orchestration\.md/);
+    assert.match(error.stdout ?? '', /PACKAGE_RESOURCE_MISSING[\s\S]*implementation\.md/);
     assert.doesNotMatch(error.stdout ?? '', /Apply this installation\?/);
     return true;
   });
@@ -256,7 +253,7 @@ test('highlights Japanese by locale and uses Chinese throughout after changing t
   assert.match(stdout, /安装完成/);
   assert.match(stdout, /^候选版本: \d/m);
   assert.match(stdout, /^计划动作: 首次安装/m);
-  assert.match(stdout, /^工作流: .*verify\.md/m);
+  assert.doesNotMatch(stdout, /^(?:Workflows|工作流|ワークフロー):/m);
   assert.match(stdout, /^必要依赖: Codex CLI/m);
   assert.doesNotMatch(stdout, /Installation preview|Apply this installation\?/);
   assert.equal(stderr, '');
@@ -266,7 +263,7 @@ test('blocks an invalid packaged reference before interactive confirmation', asy
   const fixture = await setupCli(t);
   const candidate = await copyCliPackage(fixture.home);
   await writeFile(
-    join(candidate.packageDirectory, 'content', 'workflows', 'verify.md'),
+    join(candidate.packageDirectory, 'content', 'guidance', 'verification.md'),
     '[Missing](missing.md)\n',
   );
   const cli = launch({ ...fixture, ...candidate }, 'install', 'zh_CN.UTF-8');
@@ -279,7 +276,7 @@ test('blocks an invalid packaged reference before interactive confirmation', asy
     assert.ok(typeof error.stdout === 'string');
     assert.match(
       error.stdout,
-      /安装摘要[\s\S]*包内资源引用无效。 \(INVALID_PLUGIN_REFERENCE\)[\s\S]*verify\.md: missing\.md/,
+      /安装摘要[\s\S]*包内资源引用无效。 \(INVALID_PLUGIN_REFERENCE\)[\s\S]*verification\.md: missing\.md/,
     );
     assert.doesNotMatch(error.stdout, /确认执行安装/);
     return true;

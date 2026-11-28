@@ -398,7 +398,7 @@ export async function generateCodexPlugin(
 ): Promise<string> {
   const pluginDirectory = resolveCodexPluginDirectory(marketplaceDirectory);
   const version = await readPackageVersion(packageDirectory);
-  const files = await readPluginFiles(resources, packageDirectory, 'codex');
+  const files = await readPluginFiles(resources, packageDirectory);
 
   // 生成入口仅接收待创建的来源目录，已发布目录由安装流程另行处理。
   await mkdir(marketplaceDirectory);
@@ -408,7 +408,7 @@ export async function generateCodexPlugin(
     $schema: 'https://agent-plugins.org/schemas/1.0.0/plugin.schema.json',
     name: PLUGIN_NAME,
     version,
-    description: '用于开发、缺陷修复和代码审查的工程规范。',
+    description: '按项目规范指导源码写法、审查代码差异。',
     extensions: {
       'com.openai': {
         interface: { composerIcon: `./${PLUGIN_ICON}`, logo: `./${PLUGIN_ICON}` },
@@ -437,5 +437,5 @@ export async function validateCodexPackageResources(
   resources: readonly Resource[],
   packageDirectory: string,
 ): Promise<void> {
-  await readPluginFiles(resources, packageDirectory, 'codex');
+  await readPluginFiles(resources, packageDirectory);
 }

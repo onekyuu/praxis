@@ -1,15 +1,5 @@
 export type ClientId = 'codex' | 'claude-code';
-export type EntryId =
-  | 'debug'
-  | 'develop'
-  | 'investigate'
-  | 'review'
-  | 'setup-git'
-  | 'setup-models'
-  | 'setup-project'
-  | 'verify';
-export type WorkflowId =
-  EntryId | 'index' | 'orchestration' | 'codex-models' | 'claude-code-models' | 'multi-model';
+export type EntryId = 'source-guidance' | 'source-review';
 
 export type GuidanceId =
   | 'backend'
@@ -22,7 +12,7 @@ export type GuidanceId =
   | 'python'
   | 'react'
   | 'rust'
-  | 'tdd'
+  | 'testing'
   | 'typescript'
   | 'verification'
   | 'writing';
@@ -33,8 +23,6 @@ export interface Selection {
 
 export type Resource = {
   readonly source: string;
-  /** Shared Markdown links to this source when the selected client supplies a replacement. */
-  readonly replacesSource?: string;
 } & (
   | {
       readonly kind: 'skill';
@@ -45,11 +33,6 @@ export type Resource = {
       readonly kind: 'guidance';
       readonly id: `guidance:${GuidanceId}`;
       readonly guidance: GuidanceId;
-    }
-  | {
-      readonly kind: 'workflow';
-      readonly id: `workflow:${WorkflowId}`;
-      readonly workflow: WorkflowId;
     }
 );
 

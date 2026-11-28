@@ -10,7 +10,7 @@ pnpm build
 pnpm test
 ```
 
-命令行及 Codex 接入逻辑在 `src/`；随插件交付的任务入口、工作流和规范分别在 `content/skills/`、`content/workflows/` 和 `content/guidance/`。修改工作流时，可从对应的任务入口检查使用场景和引用。
+命令行及 Codex 接入逻辑在 `src/`；随插件交付的两个入口在 `content/skills/`，共享规范在 `content/guidance/`。修改入口时核对相应的规范引用和宿主生成产物。
 
 `pnpm build` 将 CLI 编译到 `dist/`。`pnpm test` 将测试编译到 `.test-dist/` 再运行。要单独检查安装交互和打包清单，可以传入相对于测试编译目录的 JavaScript 路径：
 

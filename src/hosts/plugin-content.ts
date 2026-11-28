@@ -1,8 +1,8 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
-import { basename, dirname, join, relative, resolve, sep } from 'node:path';
+import { dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
-import type { ClientId, Resource } from '../contracts.js';
+import type { Resource } from '../contracts.js';
 
 export class PluginPackageError extends Error {
   constructor(
@@ -58,22 +58,17 @@ function resolveResourcePath(resource: Resource): string {
   if (resource.kind === 'skill') {
     return join('skills', resource.entry, 'SKILL.md');
   }
-  if (resource.kind === 'workflow') {
-    return join('references', 'workflows', basename(resource.source));
-  }
   return join(GUIDANCE_DIRECTORY, `${resource.guidance}.md`);
 }
 
 export function resourcePaths(resources: readonly Resource[]): readonly {
   source: string;
   destination: string;
-  replacesSource?: string;
 }[] {
   return [
     { source: 'content/guidance/README.md', destination: join(GUIDANCE_DIRECTORY, 'README.md') },
     ...resources.map((resource) => ({
       source: resource.source,
-      replacesSource: resource.replacesSource,
       destination: resolveResourcePath(resource),
     })),
   ];
@@ -95,30 +90,17 @@ export async function writeManifest(path: string, manifest: object): Promise<voi
   await writeFile(path, JSON.stringify(manifest, null, 2) + '\n');
 }
 
-export async function readPluginFiles(
-  resources: readonly Resource[],
-  packageDirectory: string,
-  client: ClientId,
-) {
+export async function readPluginFiles(resources: readonly Resource[], packageDirectory: string) {
   const paths = resourcePaths(resources);
   const destinations = new Map<string, string>();
-  for (const { source, destination, replacesSource } of paths) {
+  for (const { source, destination } of paths) {
     destinations.set(resolve(packageDirectory, source), destination);
-    if (replacesSource) destinations.set(resolve(packageDirectory, replacesSource), destination);
   }
   const files = new Map<string, string | Buffer>();
   for (const { source: relativeSource, destination } of paths) {
     const source = resolve(packageDirectory, relativeSource);
     const markdown = (await readPackageFile(packageDirectory, relativeSource)).toString('utf8');
-    files.set(
-      destination,
-      rewritePluginReferences(
-        markdown.replaceAll('--client <client>', `--client ${client}`),
-        source,
-        destination,
-        destinations,
-      ),
-    );
+    files.set(destination, rewritePluginReferences(markdown, source, destination, destinations));
   }
   files.set(PLUGIN_ICON, await readPackageFile(packageDirectory, `content/${PLUGIN_ICON}`));
   return files;

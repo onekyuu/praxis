@@ -28,12 +28,12 @@ export async function generateClaudeCodePlugin(
     version,
     author: { name: 'Praxis' },
     icon: `./${PLUGIN_ICON}`,
-    description: '用于开发、缺陷修复和代码审查的工程规范。',
+    description: '按项目规范指导源码写法、审查代码差异。',
   });
   await writeManifest(join(marketplaceDirectory, '.claude-plugin', 'marketplace.json'), {
     name: marketplaceName,
     owner: { name: 'Praxis' },
-    description: '个人安装的 Praxis 工作流和工程规范。',
+    description: 'Praxis 编码指导与源码审查。',
     plugins: [{ name: 'praxis', source: './plugins/praxis' }],
   });
   return version;
@@ -57,7 +57,7 @@ export async function readClaudeCodeFiles(
   resources: readonly Resource[],
   packageDirectory: string,
 ) {
-  const files = await readPluginFiles(resources, packageDirectory, 'claude-code');
+  const files = await readPluginFiles(resources, packageDirectory);
   for (const [source, destination] of extraDocuments) {
     files.set(destination, await readPackageFile(packageDirectory, source));
   }

@@ -98,33 +98,13 @@ test('packs the scoped package for the public npm registry at the repository ver
   assert.equal(manifest.publishConfig.access, 'public');
 });
 
-test('generates both clients with bundled Skills, workflows and guidance from the same npm tarball', async (t) => {
+test('generates both clients with the two source skills and guidance from the same npm tarball', async (t) => {
   const { archive, entries } = await packFixture(t);
   const expected = [
     'assets/icon.png',
     'hosts/claude-code/README.md',
-    'hosts/claude-code/skills/setup-models/SKILL.md',
-    'skills/debug/SKILL.md',
-    'skills/develop/SKILL.md',
-    'skills/investigate/SKILL.md',
-    'skills/review/SKILL.md',
-    'skills/setup-git/SKILL.md',
-    'skills/setup-models/SKILL.md',
-    'skills/setup-project/SKILL.md',
-    'skills/verify/SKILL.md',
-    'workflows/README.md',
-    'workflows/claude-code-models.md',
-    'workflows/codex-models.md',
-    'workflows/debug.md',
-    'workflows/develop.md',
-    'workflows/investigate.md',
-    'workflows/multi-model.md',
-    'workflows/orchestration.md',
-    'workflows/review.md',
-    'workflows/setup-git.md',
-    'workflows/setup-models.md',
-    'workflows/setup-project.md',
-    'workflows/verify.md',
+    'skills/source-guidance/SKILL.md',
+    'skills/source-review/SKILL.md',
     'guidance/README.md',
     'guidance/backend.md',
     'guidance/boundaries.md',
@@ -136,7 +116,7 @@ test('generates both clients with bundled Skills, workflows and guidance from th
     'guidance/python.md',
     'guidance/react.md',
     'guidance/rust.md',
-    'guidance/tdd.md',
+    'guidance/testing.md',
     'guidance/typescript.md',
     'guidance/verification.md',
     'guidance/writing.md',
@@ -177,46 +157,14 @@ test('generates both clients with bundled Skills, workflows and guidance from th
   );
   installation.child.stdin?.end();
   const { stdout, stderr } = await installation;
-  assert.match(stdout, /^Workflows: .*orchestration\.md/m);
+  assert.match(stdout, /^Skills: source-guidance, source-review$/m);
   assert.match(stdout, /Installation complete/);
   assert.equal(stderr, '');
   assert.deepEqual((await readdir(join(fixture.target, 'skills'))).sort(), [
-    'debug',
-    'develop',
-    'investigate',
-    'review',
-    'setup-git',
-    'setup-models',
-    'setup-project',
-    'verify',
+    'source-guidance',
+    'source-review',
   ]);
-  const workflows = join(fixture.target, 'references', 'workflows');
-  assert.match(
-    await readFile(join(fixture.target, 'skills', 'review', 'SKILL.md'), 'utf8'),
-    /\]\(\.\.\/\.\.\/references\/workflows\/review\.md\)/,
-  );
-  assert.match(await readFile(join(workflows, 'review.md'), 'utf8'), /\]\(orchestration\.md\)/);
-  assert.match(
-    await readFile(join(fixture.target, 'skills', 'setup-models', 'SKILL.md'), 'utf8'),
-    /\]\(\.\.\/\.\.\/references\/workflows\/setup-models\.md\)/,
-  );
-  const setupWorkflow = await readArchiveFile(archive, 'package/content/workflows/setup-models.md');
-  assert.equal(
-    await readFile(join(workflows, 'setup-models.md'), 'utf8'),
-    setupWorkflow
-      .replaceAll('--client <client>', '--client codex')
-      .replace('](../skills/setup-models/SKILL.md)', '](../../skills/setup-models/SKILL.md)'),
-  );
-  for (const file of ['codex-models.md', 'multi-model.md', 'orchestration.md']) {
-    assert.equal(
-      await readFile(join(workflows, file), 'utf8'),
-      (await readArchiveFile(archive, `package/content/workflows/${file}`)).replaceAll(
-        '--client <client>',
-        '--client codex',
-      ),
-      file,
-    );
-  }
+  assert.deepEqual(await readdir(join(fixture.target, 'references')), ['guidance']);
   await assertRoleModelFilesUnchanged();
 
   const catalog = JSON.parse(
@@ -244,7 +192,7 @@ test('generates both clients with bundled Skills, workflows and guidance from th
   }
   const readme = await readFile(join(plugin, 'README.md'), 'utf8');
   assert.match(readme, /Claude Code/);
-  assert.match(readme, /\/praxis:review/);
+  assert.match(readme, /\/praxis:source-review/);
   assert.deepEqual(
     await readFile(join(plugin, 'LICENSE')),
     await readFile(join(REPOSITORY, 'LICENSE')),
@@ -253,11 +201,7 @@ test('generates both clients with bundled Skills, workflows and guidance from th
     (await readdir(join(plugin, 'skills'))).sort(),
     (await readdir(join(fixture.target, 'skills'))).sort(),
   );
-  assert.match(await readFile(join(plugin, 'skills/setup-models/SKILL.md'), 'utf8'), /Claude Code/);
-  assert.match(
-    await readFile(join(plugin, 'references/workflows/claude-code-models.md'), 'utf8'),
-    /2\.1\.332/,
-  );
+  assert.deepEqual(await readdir(join(plugin, 'references')), ['guidance']);
 });
 
 test('leaves out unlisted files and obsolete build output', async (t) => {

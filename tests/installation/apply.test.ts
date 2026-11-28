@@ -168,14 +168,14 @@ test('requires a new preview before replacing files when only attachment was con
   assert.equal(setup.preview.maintenance, 'retry-attachment');
   assert.equal(setup.preview.clearsLocalFiles, false);
   const config = await readFile(setup.config);
-  const workflow = join(setup.targetDirectory, 'references', 'workflows', 'verify.md');
-  await rm(workflow);
+  const guidanceFile = join(setup.targetDirectory, 'references', 'guidance', 'verification.md');
+  await rm(guidanceFile);
 
   await assert.rejects(applyInstall(setup.preview, setup.options), {
     code: 'INSTALL_PREVIEW_CHANGED',
     message: 'Preview installation again.',
   });
-  await assert.rejects(stat(workflow), { code: 'ENOENT' });
+  await assert.rejects(stat(guidanceFile), { code: 'ENOENT' });
   assert.equal(await readFile(setup.note, 'utf8'), 'preserve local edit');
   assert.deepEqual(JSON.parse(await readFile(setup.recordPath, 'utf8')), setup.record);
   assert.deepEqual(await readFile(setup.config), config);
@@ -389,29 +389,10 @@ test('publishes a complete plugin and pending ownership record before host regis
         true,
       );
       assert.deepEqual((await readdir(join(targetDirectory, 'skills'))).sort(), [
-        'debug',
-        'develop',
-        'investigate',
-        'review',
-        'setup-git',
-        'setup-models',
-        'setup-project',
-        'verify',
+        'source-guidance',
+        'source-review',
       ]);
-      assert.deepEqual((await readdir(join(targetDirectory, 'references', 'workflows'))).sort(), [
-        'README.md',
-        'codex-models.md',
-        'debug.md',
-        'develop.md',
-        'investigate.md',
-        'multi-model.md',
-        'orchestration.md',
-        'review.md',
-        'setup-git.md',
-        'setup-models.md',
-        'setup-project.md',
-        'verify.md',
-      ]);
+      assert.deepEqual(await readdir(join(targetDirectory, 'references')), ['guidance']);
       assert.equal((await readdir(join(targetDirectory, 'references', 'guidance'))).length, 15);
       assert.equal(
         (await stat(join(targetDirectory, 'references', 'guidance', 'README.md'))).isFile(),
@@ -451,7 +432,7 @@ for (const link of ['../../guidance/missing.md', '../../../outside.md']) {
     });
     await cp(join(PACKAGE_DIRECTORY, 'package.json'), join(packageDirectory, 'package.json'));
     await writeFile(
-      join(packageDirectory, 'content', 'skills', 'develop', 'SKILL.md'),
+      join(packageDirectory, 'content', 'skills', 'source-guidance', 'SKILL.md'),
       `[Invalid reference](${link})\n`,
     );
     // 文件存在也不能让插件引用暂存目录中的其他内容。

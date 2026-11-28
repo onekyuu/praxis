@@ -6,12 +6,12 @@ Praxis CLI 通过 npm 安装一次，Codex 和 Claude Code 的插件分别接入
 
 先用 `node --version` 和 `npm --version` 确认 Node.js 为 24 或更高版本，且 npm 可用。再检查所选客户端。
 
-| 客户端      | Praxis 建议版本                                            | 检查方式                                                                                                                         |
-| ----------- | ---------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
-| Codex       | Codex CLI 0.163.0 或更高版本                               | 用 `codex --version` 查看版本。`codex plugin add --help` 应列出安装命令，`codex plugin marketplace add --help` 应包含 `--json`。 |
-| Claude Code | Claude Code 2.1.332 或更高版本，支持用户级插件和原生子代理 | 用 `claude --version` 查看版本。`claude plugin install --help` 应包含 `--scope` 和 `--json`，`claude --help` 可查看 `--agents`。 |
+| 客户端      | Praxis 建议版本                                | 检查方式                                                                                                                         |
+| ----------- | ---------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| Codex       | Codex CLI 0.163.0 或更高版本                   | 用 `codex --version` 查看版本。`codex plugin add --help` 应列出安装命令，`codex plugin marketplace add --help` 应包含 `--json`。 |
+| Claude Code | Claude Code 2.1.332 或更高版本，支持用户级插件 | 用 `claude --version` 查看版本。`claude plugin install --help` 应包含 `--scope` 和 `--json`。                                    |
 
-Codex CLI 0.163.0 已验证安装、启用状态查询和卸载。Claude Code 2.1.332 已验证用户级插件接入和两个子代理分别完成审查。更早版本能否完成整套流程尚未核实。[Claude Code 验收记录](../experiments/reports/claude-code-deepseek-fe03/README.md)
+在 Claude Code 中可用 `claude plugin details praxis@praxis-local` 查看开发来源的组件清单。当前源码构建的预期入口为 `source-guidance` 和 `source-review`。
 
 ## 安装共享 CLI
 
@@ -25,12 +25,12 @@ npm install --global @onekyuu/praxis
 
 ## 接入并核对客户端
 
-| 客户端      | 安装插件                              | 查看安装结果                         | 新会话里调用                         |
-| ----------- | ------------------------------------- | ------------------------------------ | ------------------------------------ |
-| Codex       | `praxis install --client codex`       | `praxis status --client codex`       | 键入 `$` 并选择 `praxis:investigate` |
-| Claude Code | `praxis install --client claude-code` | `praxis status --client claude-code` | 输入 `/praxis:investigate`           |
+| 客户端      | 安装插件                              | 查看安装结果                         | 新会话里调用                             |
+| ----------- | ------------------------------------- | ------------------------------------ | ---------------------------------------- |
+| Codex       | `praxis install --client codex`       | `praxis status --client codex`       | 键入 `$` 并选择 `praxis:source-guidance` |
+| Claude Code | `praxis install --client claude-code` | `praxis status --client claude-code` | 输入 `/praxis:source-guidance`           |
 
-交互安装会显示目标目录、版本和文件操作。确认后，检查状态输出中的已安装版本和客户端报告的插件版本，两者应一致，且插件应显示已启用。新开会话后，可以询问“这个项目如何运行测试？”。
+交互安装会显示目标目录、版本和文件操作。确认后，检查状态输出中的已安装版本和客户端报告的插件版本，两者应一致，且插件应显示已启用。新开会话后，可以询问“编辑这个模块前，应采用哪些项目约定？”。
 
 Codex App 与 Codex CLI 共用同一用户配置时只需接入一次。Claude Code 使用用户级（`user`）安装。需要同时使用两个客户端时，分别执行两行命令。
 
@@ -42,7 +42,7 @@ Codex App 与 Codex CLI 共用同一用户配置时只需接入一次。Claude C
 
 两个客户端都根据运行的 Praxis CLI 选择来源。从 npm 发行包运行 `praxis` 使用 `praxis@praxis`。在源码仓库执行 `pnpm build` 后，用 `node dist/index.js install --client codex` 或 `node dist/index.js install --client claude-code` 安装开发版 `praxis@praxis-local`。从同一入口执行 `status` 或 `uninstall` 管理对应安装。npm 发行版使用 `upgrade` 更新，开发版从源码构建。两版的技能名称相同，使用时启用需要的一版。
 
-每个客户端在自己的目录下分别使用 `marketplace` 和 `marketplace-local`，各自保存插件和安装记录。启用长期角色配置时，仍沿用该客户端的配置。
+每个客户端在自己的目录下分别使用 `marketplace` 和 `marketplace-local`，各自保存插件和安装记录。升级保留该客户端原有的 Git 与角色模型设置。
 
 **从旧来源切换到支持双来源的发行版时**，先用旧 CLI 卸载已接入的插件，再更新全局 CLI。Praxis 0.7.0–0.7.2 使用 `praxis uninstall --client codex` 或 `praxis uninstall --client claude-code`，两个客户端都已接入时分别执行。0.6.x 及更早版本使用 `praxis uninstall` 移除 Codex 插件。若 Claude 提示其他作用域仍在使用旧来源，先核对并迁移那些安装。更新后，用新版 CLI 对所需客户端分别执行上述安装命令。长期角色配置会保留。
 

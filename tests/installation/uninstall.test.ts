@@ -107,12 +107,12 @@ test('uninstalls only Praxis and preserves a shared marketplace and its other pl
   const projectFile = join(project, 'orchestration.md');
   await mkdir(project);
   await writeFile(projectFile, 'keep project workflow\n');
-  const workflows = join(targetDirectory, 'references', 'workflows');
-  const orchestration = join(workflows, 'orchestration.md');
-  assert.ok((await stat(join(workflows, 'README.md'))).isFile());
-  assert.ok((await stat(join(workflows, 'verify.md'))).isFile());
-  assert.ok((await stat(orchestration)).isFile());
-  const manual = join(targetDirectory, 'skills', 'develop', 'SKILL.md');
+  const guidance = join(targetDirectory, 'references', 'guidance');
+  const implementation = join(guidance, 'implementation.md');
+  assert.ok((await stat(join(guidance, 'README.md'))).isFile());
+  assert.ok((await stat(join(guidance, 'verification.md'))).isFile());
+  assert.ok((await stat(implementation)).isFile());
+  const manual = join(targetDirectory, 'skills', 'source-guidance', 'SKILL.md');
   const extra = join(targetDirectory, 'extra.txt');
   await writeFile(manual, 'manual edits\n');
   await writeFile(extra, 'remove extra\n');
@@ -135,8 +135,8 @@ test('uninstalls only Praxis and preserves a shared marketplace and its other pl
   });
 
   await assert.rejects(stat(targetDirectory), { code: 'ENOENT' });
-  await assert.rejects(stat(workflows), { code: 'ENOENT' });
-  await assert.rejects(stat(orchestration), { code: 'ENOENT' });
+  await assert.rejects(stat(guidance), { code: 'ENOENT' });
+  await assert.rejects(stat(implementation), { code: 'ENOENT' });
   assert.equal(await readFile(projectFile, 'utf8'), 'keep project workflow\n');
   assert.equal(await readFile(outside, 'utf8'), 'keep outside file\n');
   assert.equal(await readFile(manifestPath, 'utf8'), sharedCatalog);
