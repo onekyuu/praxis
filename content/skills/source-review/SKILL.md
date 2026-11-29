@@ -12,3 +12,5 @@ description: Use to review a completed local change or a requested source diff, 
 逐片核对实际差异。新增模块、工程决定或发现写前漏选时，从同一索引补选，并写明触发位置。例如原计划只改格式，实际将保存失败从返回结果改为异步拒绝，就保留 W03 并补读 F08，追到消费失败结果的调用方。
 
 按[源码审查证据](../../guidance/verification.md)报告已审、未审和未知片段。分列写前选择与审查时新增的条款，将每条发现关联到文件、行、具体诊断或契约及其影响。只读审查交付报告即结束。获准修正时，把意见交给实际写入者，让修改和局部复查沿用原发现标识，并注明修正后的版本。
+
+宿主提供插件根目录和 `PRAXIS_HOOK_CONTEXT` 时，用 `node hooks/record.mjs` 的标准输入登记动作。主动审查先提交 `type: "claim"` 和 `phase: "review"`，自动续轮沿用交接的 `actionId` 并用 `type: "check-action"` 核实。只有首次领取返回的 `dispatch` 可派发。补选条款用 `type: "guidance"` 、`stage: "review"` 和当前 `actionId` 登记，沿用返回的片段版本及依据。用 `type: "report"` 交回原动作、逐片覆盖的版本与依据、带标识的发现和结论；机械诊断注明实际检查的文件版本。获准修正的写入者用 `type: "disposition"` 登记原发现及处置原因，随后只复查实际修正。登记失败时仍向主会话交付已有报告并说明缺口。

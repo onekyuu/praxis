@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { execFile } from 'node:child_process';
+import { execFile, spawnSync } from 'node:child_process';
 import { cp, mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -77,6 +77,7 @@ test('builds and includes a Node ESM CLI entry when packing from a clean source 
     'The configured CLI entry is missing from the tarball.',
   );
   assert.ok(entries.includes('package/dist/cli.js'));
+  assert.ok(entries.includes('package/dist/hooks/record.mjs'));
   assert.match(await readArchiveFile(archive, `package/${entry}`), /^#!\/usr\/bin\/env node\r?\n/);
   assert.ok(
     'engines' in manifest && typeof manifest.engines === 'object' && manifest.engines !== null,
@@ -130,6 +131,29 @@ test('generates both clients with the two source skills and guidance from the sa
   const unpacked = await mkdtemp(join(dirname(archive), 'unpacked-'));
   await execFileAsync('tar', ['-xzf', archive, '-C', unpacked], { timeout: 5_000 });
   const packageDirectory = join(unpacked, 'package');
+  const registration = spawnSync(
+    process.execPath,
+    [join(packageDirectory, 'dist/hooks/record.mjs')],
+    {
+      cwd: unpacked,
+      input: JSON.stringify({ type: 'check-action', actionId: 'missing' }),
+      encoding: 'utf8',
+      timeout: 5000,
+      env: {
+        ...process.env,
+        PRAXIS_HOOK_CONTEXT: JSON.stringify({
+          workspace: unpacked,
+          session: 'test',
+          root: 'no-task',
+          turn: 'first',
+          actor: 'main',
+        }),
+        PRAXIS_STATE_DIR: join(dirname(archive), 'state'),
+      },
+    },
+  );
+  assert.equal(registration.status, 0, registration.stderr);
+  assert.deepEqual(JSON.parse(registration.stdout), { status: 'expired' });
   const claudeMarketplace = join(unpacked, 'claude-marketplace');
   await execFileAsync(
     process.execPath,
@@ -222,6 +246,7 @@ test('leaves out unlisted files and obsolete build output', async (t) => {
     (path) =>
       !/^package\/(README\.md|LICENSE|package\.json)$/.test(path) &&
       !/^package\/dist\/.+\.js$/.test(path) &&
+      path !== 'package/dist/hooks/record.mjs' &&
       !path.startsWith('package/content/'),
   );
   assert.deepEqual(unexpected, []);
