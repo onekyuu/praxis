@@ -293,7 +293,7 @@
               "source": "user.role = role"
             }
           ],
-          "verification": "../../runs/admin-web-role-navigation-20261128/replay.json",
+          "verification": "../admin-web-role-navigation-20261128/replay.json",
           "area": "生产源码",
           "id": "F-01",
           "strength": "条件性"
