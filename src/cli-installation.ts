@@ -11,6 +11,7 @@ import {
   getInstallStatus,
   InstallationFailure,
   type InstallPreview,
+  type InstallStatus,
   previewLocalInstall,
   previewUninstall,
 } from './installation.js';
@@ -88,6 +89,7 @@ export async function runStatus(language: Language, client: ClientId): Promise<v
     `${messages.conflicts}: ${status.conflict ? formatIssue(status.conflict, messages) : messages.none}`,
     `${labels.next}: ${labels.nextActions[status.nextAction]}`,
     `${labels.tasks}: ${labels.taskVerification[status.taskVerification]}`,
+    ...hookStatusLines(status, messages),
   );
   console.log(lines.join('\n'));
 }
@@ -124,7 +126,9 @@ async function applyCommand(command: InstallationCommand, messages: CliMessages)
     return;
   }
   if (installOptions) {
-    await applyInstall(preview.value, installOptions);
+    const result = await applyInstall(preview.value, installOptions);
+    if (result.hookDefinitionsChanged) console.log(messages.status.hookDefinitionsChanged);
+    console.log(hookStatusLines(await getInstallStatus(installOptions), messages).join('\n'));
     console.log(
       preview.value.maintenance === 'unchanged'
         ? messages.preflight.alreadyCurrent
@@ -237,4 +241,14 @@ export function formatFailure(error: unknown, messages: CliMessages): string[] {
     return [formatIssue(error.code, messages)];
   }
   return [];
+}
+
+export function hookStatusLines(status: InstallStatus, messages: CliMessages): string[] {
+  const labels = messages.status;
+  return [
+    `${labels.skillFiles}: ${messages.resources[status.skills]} (${messages.hostStates[status.host.state]})`,
+    `${labels.hookFiles}: ${messages.resources[status.hooks.deployment]}`,
+    `${labels.hookState}: ${labels.hookStates[status.hooks.state]}`,
+    labels.hookCoverage[status.hooks.state],
+  ];
 }

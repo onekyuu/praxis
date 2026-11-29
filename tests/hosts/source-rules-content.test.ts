@@ -51,7 +51,8 @@ for (const client of ['codex', 'claude-code'] as const) {
 for (const client of ['codex', 'claude-code'] as const) {
   test(`${client} exposes the installed package version for a rule selection`, async (t) => {
     const root = await plugin(t, client);
-    const manifest = client === 'codex' ? 'plugin.json' : '.claude-plugin/plugin.json';
+    const manifest =
+      client === 'codex' ? '.codex-plugin/plugin.json' : '.claude-plugin/plugin.json';
     const { version } = JSON.parse(await readFile(join(root, manifest), 'utf8'));
     const index = await readFile(join(root, 'references/guidance/README.md'), 'utf8');
     assert.ok(index.includes('Praxis 包版本：' + version), version);
@@ -61,6 +62,7 @@ for (const client of ['codex', 'claude-code'] as const) {
 test('same-version packages identify the exact W03 body handed to the writer', async (t) => {
   const source = await mkdtemp(join(tmpdir(), 'praxis-rule-text-'));
   t.after(() => rm(source, { recursive: true, force: true }));
+  await cp(join(packageRoot, 'dist/hooks'), join(source, 'dist/hooks'), { recursive: true });
   await cp(join(packageRoot, 'content'), join(source, 'content'), { recursive: true });
   await cp(join(packageRoot, 'LICENSE'), join(source, 'LICENSE'));
   await writeFile(join(source, 'package.json'), '{"version":"1.2.3-dev"}');

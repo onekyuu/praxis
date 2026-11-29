@@ -1,10 +1,11 @@
+import { readFile } from 'node:fs/promises';
 import { findPackageJSON } from 'node:module';
-import { dirname } from 'node:path';
+import { dirname, join } from 'node:path';
 
 import { selectResources } from '../catalog.js';
 import type { ClientId } from '../contracts.js';
 import { readPackageVersion } from '../hosts/plugin-content.js';
-import { hostRunner, isHostError } from './adapter.js';
+import { installAdapter, hostRunner, isHostError } from './adapter.js';
 import { InstallApplyError } from './errors.js';
 import { getInstallHostStatus, type InstallHostStatus } from './host-status.js';
 import {
@@ -12,6 +13,7 @@ import {
   checkNewMarketplace,
   findOwnedInstall,
   hasCompletePlugin,
+  hasPluginFiles,
   resolveInstallPaths,
   statIfPresent,
   type StatusOptions,
@@ -24,6 +26,11 @@ export interface InstallStatus {
   readonly candidateVersion: string | null;
   readonly version: string | null;
   readonly resources: 'absent' | 'incomplete' | 'complete' | 'unverified';
+  readonly skills: InstallStatus['resources'];
+  readonly hooks: {
+    readonly deployment: InstallStatus['resources'];
+    readonly state: 'available' | 'pending-trust' | 'disabled' | 'unknown';
+  };
   readonly publication: 'absent' | 'pending' | 'attached' | 'retained' | 'unverified';
   readonly conflict?: 'TARGET_UNOWNED' | 'INVALID_TARGET' | 'SOURCE_CONFLICT';
   readonly host: InstallHostStatus;
@@ -57,6 +64,10 @@ export async function getInstallStatus(
     InstallStatus,
     'client' | 'targetDirectory' | 'candidateVersion' | 'taskVerification'
   >;
+  let components: Pick<InstallStatus, 'skills' | 'hooks'> = {
+    skills: 'unverified',
+    hooks: { deployment: 'unverified', state: 'unknown' },
+  };
   let local: Pick<InstallStatus, 'resources' | 'publication' | 'version'> = {
     version: null,
     resources: 'unverified',
@@ -70,12 +81,31 @@ export async function getInstallStatus(
       if (!selected.ok) {
         throw new InstallApplyError(selected.error.code, selected.error.message);
       }
+      const files = installAdapter(client).files(selected.value.resources);
+      components = {
+        skills: (await hasPluginFiles(
+          targetDirectory,
+          files.filter((path) => path.startsWith('skills/') || path.startsWith('references/')),
+        ))
+          ? 'complete'
+          : 'incomplete',
+        hooks: {
+          deployment: (await hasPluginFiles(
+            targetDirectory,
+            files.filter((path) => path.startsWith('hooks/')),
+          ))
+            ? 'complete'
+            : 'incomplete',
+          state: 'unknown',
+        },
+      };
       const resources = (await hasCompletePlugin(targetDirectory, selected.value.resources, client))
         ? 'complete'
         : 'incomplete';
       local = { resources, version: existing.record.version, publication: existing.record.status };
       await checkLocalMarketplace(root, client, client === 'codex');
     } else {
+      components = { skills: 'absent', hooks: { deployment: 'absent', state: 'unknown' } };
       local = { resources: 'absent', version: null, publication: 'absent' };
       if (client === 'claude-code' && (await statIfPresent(root))?.isDirectory()) {
         if ((await checkLocalMarketplace(root, client)) !== 'shared') {
@@ -90,9 +120,24 @@ export async function getInstallStatus(
       }
     }
     const host = await getInstallHostStatus(client, root, hostRunner(client, options));
+    components = {
+      ...components,
+      hooks: {
+        ...components.hooks,
+        state:
+          host.state === 'disabled'
+            ? 'disabled'
+            : components.hooks.deployment === 'complete' &&
+                host.state === 'enabled' &&
+                host.version === local.version
+              ? await getHookState(client, targetDirectory, options)
+              : 'unknown',
+      },
+    };
     return {
       ...base,
       ...local,
+      ...components,
       ...(sharedMarketplace && { sharedMarketplace }),
       host,
       nextAction: getStatusNextAction(local, host, candidateVersion),
@@ -108,6 +153,7 @@ export async function getInstallStatus(
       return {
         ...base,
         ...local,
+        ...components,
         conflict: error.code,
         host: { state: isHostError(error) ? 'source-conflict' : 'not-checked' },
         nextAction: 'resolve-conflict',
@@ -150,4 +196,54 @@ function getStatusNextAction(
     return 'retry-attachment';
   }
   return host.state === 'disabled' ? 'enable-plugin' : 'reload-or-start-new-session';
+}
+
+async function getHookState(
+  client: ClientId,
+  targetDirectory: string,
+  options: StatusOptions,
+): Promise<InstallStatus['hooks']['state']> {
+  try {
+    if (options.readHookState) return await options.readHookState();
+    if (client === 'codex') {
+      if (options.runCodex) return 'unknown';
+      const { readCodexHookState } = await import('../hosts/codex-hook-status.js');
+      return await readCodexHookState(targetDirectory, options.cwd);
+    }
+    return await readClaudeHookPolicy(options);
+  } catch {
+    return 'unknown';
+  }
+}
+
+async function readClaudeHookPolicy(options: StatusOptions): Promise<'disabled' | 'unknown'> {
+  const cwd = options.cwd ?? process.cwd();
+  let disabled: boolean | undefined;
+  for (const path of [
+    join(process.env.CLAUDE_CONFIG_DIR || join(options.homeDirectory, '.claude'), 'settings.json'),
+    join(cwd, '.claude', 'settings.json'),
+    join(cwd, '.claude', 'settings.local.json'),
+  ]) {
+    const settings = await readSettings(path);
+    if ('disableAllHooks' in settings) {
+      if (typeof settings.disableAllHooks !== 'boolean') return 'unknown';
+      disabled = settings.disableAllHooks;
+    }
+  }
+  // No positive availability claim: managed policy and session overrides may be invisible.
+  return disabled === true ? 'disabled' : 'unknown';
+}
+
+async function readSettings(path: string): Promise<Record<string, unknown>> {
+  let raw: string;
+  try {
+    raw = await readFile(path, 'utf8');
+  } catch (error) {
+    if (error instanceof Error && 'code' in error && error.code === 'ENOENT') return {};
+    throw error;
+  }
+  const settings: unknown = JSON.parse(raw);
+  if (!settings || typeof settings !== 'object' || Array.isArray(settings))
+    throw new Error('Invalid hook settings');
+  return settings as Record<string, unknown>;
 }

@@ -77,7 +77,10 @@ test('builds and includes a Node ESM CLI entry when packing from a clean source 
     'The configured CLI entry is missing from the tarball.',
   );
   assert.ok(entries.includes('package/dist/cli.js'));
-  assert.ok(entries.includes('package/dist/hooks/record.mjs'));
+  for (const script of ['record', 'codex', 'claude-code'])
+    assert.ok(entries.includes('package/dist/hooks/' + script + '.mjs'));
+  for (const client of ['codex', 'claude-code'])
+    assert.ok(entries.includes('package/content/hosts/' + client + '/hooks.json'));
   assert.match(await readArchiveFile(archive, `package/${entry}`), /^#!\/usr\/bin\/env node\r?\n/);
   assert.ok(
     'engines' in manifest && typeof manifest.engines === 'object' && manifest.engines !== null,
@@ -104,6 +107,8 @@ test('generates both clients with the two source skills and guidance from the sa
   const expected = [
     'assets/icon.png',
     'hosts/claude-code/README.md',
+    'hosts/claude-code/hooks.json',
+    'hosts/codex/hooks.json',
     'skills/source-guidance/SKILL.md',
     'skills/source-review/SKILL.md',
     'guidance/README.md',
@@ -198,11 +203,40 @@ test('generates both clients with the two source skills and guidance from the sa
   );
   assert.equal(codexCatalog.name, 'praxis');
   const plugin = join(claudeMarketplace, catalog.plugins[0].source);
-  const codexManifest = JSON.parse(await readFile(join(fixture.target, 'plugin.json'), 'utf8'));
+  for (const [root, client] of [
+    [plugin, 'claude-code'],
+    [fixture.target, 'codex'],
+  ]) {
+    const { hooks } = JSON.parse(await readFile(join(root, 'hooks/hooks.json'), 'utf8'));
+    const run = spawnSync(hooks.UserPromptSubmit[0].hooks[0].command, {
+      shell: true,
+      cwd: unpacked,
+      encoding: 'utf8',
+      timeout: 5000,
+      input: JSON.stringify({
+        hook_event_name: 'UserPromptSubmit',
+        cwd: unpacked,
+        session_id: 'archive',
+        turn_id: 'request',
+        prompt_id: 'request',
+        prompt: 'Explain this project',
+      }),
+      env: {
+        ...process.env,
+        [client === 'codex' ? 'PLUGIN_ROOT' : 'CLAUDE_PLUGIN_ROOT']: root,
+        PRAXIS_STATE_DIR: join(dirname(archive), 'state'),
+      },
+    });
+    assert.equal(run.status, 0, run.stderr);
+    assert.equal(JSON.parse(run.stdout).hookSpecificOutput.hookEventName, 'UserPromptSubmit');
+  }
+  const codexManifest = JSON.parse(
+    await readFile(join(fixture.target, '.codex-plugin/plugin.json'), 'utf8'),
+  );
   const claudeManifest = JSON.parse(
     await readFile(join(plugin, '.claude-plugin/plugin.json'), 'utf8'),
   );
-  const presentation = codexManifest.extensions['com.openai'].interface;
+  const presentation = codexManifest.interface;
   const icon = await readFile(join(REPOSITORY, 'content/assets/icon.png'));
   for (const [root, path] of [
     [fixture.target, presentation.composerIcon],
@@ -246,7 +280,7 @@ test('leaves out unlisted files and obsolete build output', async (t) => {
     (path) =>
       !/^package\/(README\.md|LICENSE|package\.json)$/.test(path) &&
       !/^package\/dist\/.+\.js$/.test(path) &&
-      path !== 'package/dist/hooks/record.mjs' &&
+      !/^package\/dist\/hooks\/(?:record|codex|claude-code)\.mjs$/.test(path) &&
       !path.startsWith('package/content/'),
   );
   assert.deepEqual(unexpected, []);

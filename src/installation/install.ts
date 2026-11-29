@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, rename, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rename, rm } from 'node:fs/promises';
 import { dirname, join, relative, sep } from 'node:path';
 
 import { marketplaceName } from '../distribution.js';
@@ -22,6 +22,7 @@ import {
   checkNewMarketplace,
   checkSameInstall,
   describeInstallFailure,
+  hasPluginFiles,
   updateInstallRecord,
   readOwnedInstall,
   resolveApplyPaths,
@@ -36,7 +37,7 @@ import { inspectInstallMaintenance, planInstallHostActions, type InstallPreview 
 export async function applyInstall(
   preview: InstallPreview,
   options: ApplyInstallOptions,
-): Promise<void> {
+): Promise<{ readonly hookDefinitionsChanged: boolean }> {
   const publishes = preview.deployment === 'create' || preview.deployment === 'replace';
   const unchanged = preview.deployment === 'none' && preview.maintenance === 'unchanged';
   const retryAttachment =
@@ -107,7 +108,7 @@ export async function applyInstall(
       run,
     });
     if (maintenance === 'unchanged') {
-      return;
+      return { hookDefinitionsChanged: false };
     }
     if (maintenance === 'retry-attachment') {
       if (unchanged) {
@@ -136,7 +137,7 @@ export async function applyInstall(
           await inspectHostAfterFailure(client, root, run),
         );
       }
-      return;
+      return { hookDefinitionsChanged: false };
     }
   }
   if (!publishes) {
@@ -147,6 +148,7 @@ export async function applyInstall(
   let backup: string | undefined;
   let step: InstallStep = 'generate';
   let published = false;
+  let hookDefinitionsChanged = false;
   try {
     stagingDirectory = await mkdtemp(join(stagingParent, '.praxis-stage-'));
     backup = join(stagingDirectory, 'previous-plugin');
@@ -166,6 +168,13 @@ export async function applyInstall(
     };
     const stagedPlugin = pluginDirectory(stagedMarketplace);
     await writeInstallRecord(stagedPlugin, record);
+    if (client === 'codex' && existing) {
+      const previousDefinition = (await hasPluginFiles(targetDirectory, ['hooks/hooks.json']))
+        ? await readFile(join(targetDirectory, 'hooks', 'hooks.json')).catch(() => undefined)
+        : undefined;
+      const currentDefinition = await readFile(join(stagedPlugin, 'hooks', 'hooks.json'));
+      hookDefinitionsChanged = !previousDefinition?.equals(currentDefinition);
+    }
 
     step = 'publish';
     await checkPublicationTarget(client, home, root, existing);
@@ -210,6 +219,7 @@ export async function applyInstall(
       await rm(stagingDirectory, { recursive: true, force: true });
     }
   }
+  return { hookDefinitionsChanged };
 }
 
 async function verifyAttachedVersion(

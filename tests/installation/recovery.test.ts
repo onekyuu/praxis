@@ -58,7 +58,7 @@ async function setupInstall(t: TestContext) {
     }
     assert.deepEqual(args, ['plugin', 'add', 'praxis@praxis-local']);
     const manifest: unknown = JSON.parse(
-      await readFile(join(targetDirectory, 'plugin.json'), 'utf8'),
+      await readFile(join(targetDirectory, '.codex-plugin/plugin.json'), 'utf8'),
     );
     assert.ok(
       typeof manifest === 'object' &&
@@ -147,6 +147,9 @@ test('keeps the previous plugin when validation of the staged package fails', as
   await cp(join(PACKAGE_DIRECTORY, 'content'), join(packageDirectory, 'content'), {
     recursive: true,
   });
+  await cp(join(PACKAGE_DIRECTORY, 'dist', 'hooks'), join(packageDirectory, 'dist', 'hooks'), {
+    recursive: true,
+  });
   await writeFile(join(packageDirectory, 'package.json'), '{"version":"2.0.0"}');
   const upgraded = { ...options, packageDirectory };
   const confirmed = await preview(upgraded);
@@ -219,6 +222,9 @@ test('reports the old Codex version after a denied upgrade and retries only atta
   assert.equal(previous.host.state, 'enabled');
   const packageDirectory = await mkdtemp(join(options.homeDirectory, 'upgrade-'));
   await cp(join(PACKAGE_DIRECTORY, 'content'), join(packageDirectory, 'content'), {
+    recursive: true,
+  });
+  await cp(join(PACKAGE_DIRECTORY, 'dist', 'hooks'), join(packageDirectory, 'dist', 'hooks'), {
     recursive: true,
   });
   await writeFile(join(packageDirectory, 'package.json'), '{"version":"2.0.0"}');

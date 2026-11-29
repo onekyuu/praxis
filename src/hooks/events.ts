@@ -193,7 +193,8 @@ export async function processEvent(
     async (session) => {
       const task = session.tasks[event.root];
       if (event.type === 'request') {
-        const before = task && !task.closed && JSON.stringify([task.mode, task.scope]);
+        const before =
+          task && !task.closed && JSON.stringify([task.mode, task.scope, task.allowFix]);
         const result = await submitRequest(
           session,
           event,
@@ -204,13 +205,13 @@ export async function processEvent(
         if (
           task &&
           !task.closed &&
-          (task.suspended || before !== JSON.stringify([task.mode, task.scope]))
+          (task.suspended || before !== JSON.stringify([task.mode, task.scope, task.allowFix]))
         ) {
           const allowed = (task.actions ?? []).filter(
             (a) =>
               !task.suspended &&
               task.mode !== 'question' &&
-              (task.mode === 'edit' || a.phase === 'review') &&
+              ((task.mode === 'edit' && task.allowFix !== false) || a.phase === 'review') &&
               a.fragments.every((f) => within(f.path, task.scope)),
           );
           handleAction(task, {

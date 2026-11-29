@@ -145,7 +145,7 @@ test('已安装的 Codex 插件高于目标版本时跳过整个升级', async (
     'codex',
     '--yes',
   ]);
-  for (const file of ['plugin.json', '.praxis-install.json']) {
+  for (const file of ['.codex-plugin/plugin.json', '.praxis-install.json']) {
     const path = join(fixture.target, file);
     const baseline = JSON.parse(await readFile(path, 'utf8'));
     await writeFile(path, JSON.stringify({ ...baseline, version: '0.4.0' }));
@@ -261,7 +261,12 @@ async function hostWrites(path: string): Promise<string[]> {
   return (await readFile(path, 'utf8'))
     .trim()
     .split('\n')
-    .filter((call) => !call.includes(' list ') && !call.endsWith(' --help'));
+    .filter(
+      (call) =>
+        !call.includes(' list ') &&
+        !call.endsWith(' --help') &&
+        call !== 'app-server --listen stdio://',
+    );
 }
 
 for (const continuation of [
@@ -557,3 +562,14 @@ for (const client of ['codex', 'claude-code'] as const) {
     assert.deepEqual(await npmWrites(fixture.npmLog), []);
   });
 }
+
+test('Codex upgrade compares deployed hook definitions before requesting re-trust', async (t) => {
+  const fixture = await setupUpgrade(t);
+  await runCommand(fixture, ['install', '--client', 'codex', '--yes']);
+  await writeFile(join(fixture.target, 'hooks', 'hooks.json'), '{}\n');
+  const result = await runCommand(fixture);
+  assert.match(result.stdout, /Hook definitions changed.*trust.*again/i);
+  assert.match(result.stdout, /Skill files: Files present/);
+  assert.match(result.stdout, /Hook trust\/policy: Unknown/);
+  assert.equal(await installedVersion(fixture.packageDirectory), '0.3.0');
+});

@@ -12,7 +12,8 @@
   },
   "files": [
     "dist/**/*.js",
-    "dist/hooks/record.mjs",
+    "dist/hooks/*.mjs",
+    "content/hosts/*/hooks.json",
     "content/assets/icon.png",
     "content/hosts/claude-code/README.md",
     "content/skills/source-guidance/SKILL.md",
@@ -21,7 +22,7 @@
   ],
   "scripts": {
     "test": "pnpm run test:build && cd .test-dist && node --test",
-    "test:build": "rm -rf .test-dist && tsc -p tsconfig.test.json",
+    "test:build": "rm -rf .test-dist && tsc && tsc -p tsconfig.test.json",
     "build": "tsc",
     "prepack": "rm -rf dist && tsc --sourceMap false",
     "start": "node dist/index.js",

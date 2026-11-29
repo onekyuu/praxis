@@ -70,7 +70,7 @@ if (args.join(' ') === 'plugin marketplace add --help') {
   const installed = [];
   if (state.root && state.enabled) {
     const target = path.join(state.root, 'plugins', 'praxis');
-    const { version } = JSON.parse(fs.readFileSync(path.join(target, 'plugin.json'), 'utf8'));
+    const { version } = JSON.parse(fs.readFileSync(path.join(target, '.codex-plugin/plugin.json'), 'utf8'));
     installed.push({
       pluginId: 'praxis@' + marketplaceName, installed: true, enabled: true, version: state.hostVersion ?? version,
       source: { source: 'local', path: target },
@@ -96,7 +96,7 @@ if (args.join(' ') === 'plugin marketplace add --help') {
   if (args[1] === 'add' && state.deferPluginAdd) process.exit(0);
   state.enabled = args[1] === 'add';
   if (state.enabled) {
-    state.hostVersion = JSON.parse(fs.readFileSync(path.join(state.root, 'plugins', 'praxis', 'plugin.json'), 'utf8')).version;
+    state.hostVersion = JSON.parse(fs.readFileSync(path.join(state.root, 'plugins', 'praxis', '.codex-plugin/plugin.json'), 'utf8')).version;
   }
   fs.writeFileSync(config, JSON.stringify(state) + '\\n');
 } else {

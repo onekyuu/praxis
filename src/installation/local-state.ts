@@ -20,11 +20,13 @@ export interface ApplyInstallOptions {
   readonly runCodex?: HostRunner;
   readonly runClaude?: HostRunner;
   readonly verifyAttachment?: boolean;
+  readonly readHookState?: () => Promise<'available' | 'pending-trust' | 'disabled' | 'unknown'>;
+  readonly cwd?: string;
 }
 
 export type StatusOptions = Pick<
   ApplyInstallOptions,
-  'homeDirectory' | 'runCodex' | 'runClaude'
+  'homeDirectory' | 'runCodex' | 'runClaude' | 'readHookState' | 'cwd'
 > & { readonly client?: ClientId };
 
 export interface InstallRecord {
@@ -174,7 +176,15 @@ export async function hasCompletePlugin(
   resources: ResolvedSelection['resources'],
   client: ClientId,
 ): Promise<boolean> {
-  for (const path of installAdapter(client).files(resources)) {
+  return hasPluginFiles(targetDirectory, installAdapter(client).files(resources));
+}
+
+export async function hasPluginFiles(
+  targetDirectory: string,
+  paths: readonly string[],
+): Promise<boolean> {
+  if (paths.length === 0) return false;
+  for (const path of paths) {
     const file = join(targetDirectory, path);
     if (
       (await checkDirectoryPath(targetDirectory, dirname(file))) !== dirname(file) ||

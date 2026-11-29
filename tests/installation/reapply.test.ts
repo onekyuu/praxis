@@ -54,7 +54,7 @@ async function installFixture(t: TestContext, legacyVersion?: '0.1.0' | '0.1.1' 
     if (args[1] === 'add') {
       assert.deepEqual(args, ['plugin', 'add', 'praxis@praxis-local']);
       const manifest: unknown = JSON.parse(
-        await readFile(join(targetDirectory, 'plugin.json'), 'utf8'),
+        await readFile(join(targetDirectory, '.codex-plugin/plugin.json'), 'utf8'),
       );
       assert.ok(typeof manifest === 'object' && manifest !== null && 'version' in manifest);
       installedVersion = manifest.version;
@@ -161,6 +161,20 @@ async function installFixture(t: TestContext, legacyVersion?: '0.1.0' | '0.1.1' 
   };
 }
 
+test('repairs the same-version Codex installation that exposed only Skills', async (t) => {
+  const { options, previewCandidate, targetDirectory } = await installFixture(t);
+  await cp(
+    join(targetDirectory, '.codex-plugin/plugin.json'),
+    join(targetDirectory, 'plugin.json'),
+  );
+  await rm(join(targetDirectory, '.codex-plugin'), { recursive: true });
+  await rm(join(targetDirectory, 'hooks'), { recursive: true });
+  const preview = await previewCandidate();
+  assert.equal(preview.maintenance, 'repair-files');
+  assert.equal((await applyInstall(preview, options)).hookDefinitionsChanged, true);
+  await assert.rejects(stat(join(targetDirectory, 'plugin.json')), { code: 'ENOENT' });
+  await stat(join(targetDirectory, '.codex-plugin/plugin.json'));
+});
 test('leaves an attached and complete same-version installation untouched', async (t) => {
   const { calls, options, previewCandidate, root, targetDirectory } = await installFixture(t);
   const skill = join(targetDirectory, 'skills', 'source-guidance', 'SKILL.md');
@@ -246,6 +260,9 @@ async function assertLegacyUpgrade(t: TestContext, oldVersion: '0.1.0' | '0.1.1'
   await assert.rejects(stat(join(workflows, 'orchestration.md')), { code: 'ENOENT' });
   const upgradedPackage = await mkdtemp(join(options.homeDirectory, 'upgrade-'));
   await cp(join(PACKAGE_DIRECTORY, 'content'), join(upgradedPackage, 'content'), {
+    recursive: true,
+  });
+  await cp(join(PACKAGE_DIRECTORY, 'dist', 'hooks'), join(upgradedPackage, 'dist', 'hooks'), {
     recursive: true,
   });
   const updatedSkill = join(upgradedPackage, 'content', 'skills', 'source-guidance', 'SKILL.md');

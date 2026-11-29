@@ -14,6 +14,7 @@ export interface ClosedTask {
   id: string;
   closed: true;
   closedAt: number;
+  turns?: string[];
 }
 
 export interface StoreIdentity {
@@ -40,12 +41,14 @@ interface StoredRecord<T> {
 }
 
 export function closeTask(
-  session: Session<{ closed?: unknown }>,
+  session: Session<{ closed?: unknown; turns?: string[] }>,
   rootId: string,
   now = Date.now(),
 ) {
   if (!Object.hasOwn(session.tasks, rootId) || session.tasks[rootId].closed) return;
   const tombstone: ClosedTask = { id: rootId, closed: true, closedAt: now };
+  const aliases = session.tasks[rootId].turns?.filter((turn) => turn !== rootId);
+  if (aliases?.length) tombstone.turns = aliases;
   session.tasks[rootId] = tombstone;
   if (session.active === rootId) delete session.active;
 }

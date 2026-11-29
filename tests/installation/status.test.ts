@@ -420,3 +420,66 @@ test('reports a conflicting Codex marketplace while preserving verified local fa
   assert.deepEqual(result.host, { state: 'source-conflict' });
   assert.equal(result.nextAction, 'resolve-conflict');
 });
+
+for (const enabled of [true, false]) {
+  test(`separates Skill availability, hook files and ${enabled ? 'unknown trust' : 'disabled hooks'}`, async (t) => {
+    const fixture = await installFixture(t);
+    const result = await getInstallStatus({
+      homeDirectory: fixture.homeDirectory,
+      async runCodex(args) {
+        return JSON.stringify(
+          args[1] === 'marketplace'
+            ? { marketplaces: fixture.marketplaces }
+            : { installed: [{ ...fixture.plugin, enabled }] },
+        );
+      },
+    });
+    assert.partialDeepStrictEqual(result, {
+      skills: 'complete',
+      hooks: { deployment: 'complete', state: enabled ? 'unknown' : 'disabled' },
+      taskVerification: 'unverified',
+    });
+  });
+}
+
+test('missing hook script keeps Skills available and requests same-version repair', async (t) => {
+  const fixture = await installFixture(t);
+  await rm(join(fixture.targetDirectory, 'hooks', 'record.mjs'), { force: true });
+  const result = await getInstallStatus({
+    homeDirectory: fixture.homeDirectory,
+    async runCodex(args) {
+      return JSON.stringify(
+        args[1] === 'marketplace'
+          ? { marketplaces: fixture.marketplaces }
+          : { installed: [fixture.plugin] },
+      );
+    },
+  });
+  assert.partialDeepStrictEqual(result, {
+    skills: 'complete',
+    resources: 'incomplete',
+    hooks: { deployment: 'incomplete', state: 'unknown' },
+    nextAction: 'repair-files',
+  });
+});
+
+for (const state of ['available', 'pending-trust', 'disabled', 'unknown'] as const) {
+  test(`reports verified hook state ${state} without claiming task execution`, async (t) => {
+    const fixture = await installFixture(t);
+    const result = await getInstallStatus({
+      homeDirectory: fixture.homeDirectory,
+      readHookState: async () => state,
+      async runCodex(args) {
+        return JSON.stringify(
+          args[1] === 'marketplace'
+            ? { marketplaces: fixture.marketplaces }
+            : { installed: [fixture.plugin] },
+        );
+      },
+    });
+    assert.partialDeepStrictEqual(result, {
+      hooks: { deployment: 'complete', state },
+      taskVerification: 'unverified',
+    });
+  });
+}

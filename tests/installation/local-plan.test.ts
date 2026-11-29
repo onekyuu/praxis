@@ -42,6 +42,9 @@ async function localFixture(t: TestContext) {
   await cp(join(PACKAGE_DIRECTORY, 'content'), join(packageDirectory, 'content'), {
     recursive: true,
   });
+  await cp(join(PACKAGE_DIRECTORY, 'dist', 'hooks'), join(packageDirectory, 'dist', 'hooks'), {
+    recursive: true,
+  });
   await writeFile(join(packageDirectory, 'package.json'), '{"version":"2.0.0"}\n');
   const recordPath = join(targetDirectory, '.praxis-install.json');
 

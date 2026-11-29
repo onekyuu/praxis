@@ -91,8 +91,9 @@ test('generates a complete Codex plugin with links between skills and shared gui
   assert.deepEqual(
     codexPluginFiles(resources).toSorted(),
     [
-      'plugin.json',
+      '.codex-plugin/plugin.json',
       'assets/icon.png',
+      ...(await readdir(join(pluginDirectory, 'hooks'))).map((name) => 'hooks/' + name),
       ...documents.map((file) => relative(pluginDirectory, file)),
     ].sort(),
   );
@@ -105,6 +106,9 @@ for (const link of ['missing.md', '../../../outside.md']) {
     const { directory, marketplaceDirectory, resources } = await fixture(t);
     const packageFixture = join(directory, 'package');
     await mkdir(packageFixture);
+    await cp(join(packageDirectory, 'dist/hooks'), join(packageFixture, 'dist/hooks'), {
+      recursive: true,
+    });
     await cp(join(packageDirectory, 'content'), join(packageFixture, 'content'), {
       recursive: true,
     });
@@ -132,6 +136,9 @@ test('writes an official Codex plugin manifest with the npm package version', as
   const { directory, marketplaceDirectory, pluginDirectory, resources } = await fixture(t);
   const packageFixture = join(directory, 'package');
   await mkdir(packageFixture);
+  await cp(join(packageDirectory, 'dist/hooks'), join(packageFixture, 'dist/hooks'), {
+    recursive: true,
+  });
   await cp(join(packageDirectory, 'content'), join(packageFixture, 'content'), { recursive: true });
   await writeFile(
     join(packageFixture, 'package.json'),
@@ -140,10 +147,11 @@ test('writes an official Codex plugin manifest with the npm package version', as
 
   await generateCodexPlugin(resources, marketplaceDirectory, packageFixture);
 
-  const manifestPath = join(pluginDirectory, 'plugin.json');
-  assert.ok(existsSync(manifestPath), '应生成插件根目录的 plugin.json');
+  const manifestPath = join(pluginDirectory, '.codex-plugin/plugin.json');
+  assert.ok(existsSync(manifestPath), '应生成 Codex 原生插件清单');
   const manifest = JSON.parse(await readFile(manifestPath, 'utf8'));
-  assert.equal(manifest.$schema, 'https://agent-plugins.org/schemas/1.0.0/plugin.schema.json');
+  assert.equal(manifest.hooks, './hooks/hooks.json');
+  assert.equal(existsSync(join(pluginDirectory, 'plugin.json')), false);
   assert.equal(manifest.name, 'praxis');
   assert.equal(manifest.version, '2.5.7');
   assert.ok(typeof manifest.description === 'string' && manifest.description.length > 0);
