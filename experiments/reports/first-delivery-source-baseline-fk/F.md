@@ -10,7 +10,7 @@
 
 切换控件把 ID 传给 navigateAs。回调用 id <= 2 选工作台，页面许可却读取当前用户的 role。把用户 2 改为干部仍会被送去无权访问的工作台。编号写入 URL 和账号本身的示范名称不另计。
 
-定位　[src/main.tsx:73](../../../../schedule-miniapp-phase5-f/admin-web/src/main.tsx#L73) · [src/main.tsx:130](../../../../schedule-miniapp-phase5-f/admin-web/src/main.tsx#L130) · [src/main.tsx:42](../../../../schedule-miniapp-phase5-f/admin-web/src/main.tsx#L42) · [src/mock/api.ts:181](../../../../schedule-miniapp-phase5-f/admin-web/src/mock/api.ts#L181) · [核对材料](../../runs/admin-web-role-navigation-20261128/replay.json)
+定位　[src/main.tsx:73](../../../../schedule-miniapp-phase5-f/admin-web/src/main.tsx#L73) · [src/main.tsx:130](../../../../schedule-miniapp-phase5-f/admin-web/src/main.tsx#L130) · [src/main.tsx:42](../../../../schedule-miniapp-phase5-f/admin-web/src/main.tsx#L42) · [src/mock/api.ts:181](../../../../schedule-miniapp-phase5-f/admin-web/src/mock/api.ts#L181) · [核对材料](../admin-web-role-navigation-20261128/replay.json)
 
 ### F-02　领导资格在列表和可写权限中采用不同权威来源
 

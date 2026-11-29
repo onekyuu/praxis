@@ -19,4 +19,6 @@ pnpm test tests/cli/interactive.test.js tests/cli/noninteractive.test.js
 pnpm test tests/packaging/package.test.js
 ```
 
-提交变更时，请说明用户可观察到的行为和验证结果。
+提交变更时，commit message 只写一行标题，格式为 `<type>: <summary>`。根据改动选择类型（如 `feat`、`fix`、`docs`、`chore`），用简短的英文动词短语概括改动，例如 `docs: clarify commit message format`。
+
+提交 PR 时，请在描述中说明改动目的、影响和验证结果。涉及用户行为变化时，请说明改动前后的差异。

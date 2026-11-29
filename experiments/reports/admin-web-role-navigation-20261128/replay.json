@@ -1,0 +1,10 @@
+{
+  "delivery": "b10a093709a785859080338198bec252c2007e5c",
+  "userId": 2,
+  "before": "admin",
+  "after": "minister",
+  "saved": "已保存 示范子公司管理员 的角色与单位。",
+  "url": "http://admin.test/?user=2#dashboard",
+  "heading": "当前角色无权访问",
+  "account": "示范子公司管理员\n干部 · 示范子公司"
+}
