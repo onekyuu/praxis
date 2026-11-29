@@ -19,7 +19,7 @@ export async function generateClaudeCodePlugin(
   packageDirectory: string,
 ): Promise<string> {
   const version = await readPackageVersion(packageDirectory);
-  const files = await readClaudeCodeFiles(resources, packageDirectory);
+  const files = await readClaudeCodeFiles(resources, packageDirectory, version);
   const pluginDirectory = join(marketplaceDirectory, 'plugins', 'praxis');
   await mkdir(marketplaceDirectory);
   await writePluginFiles(pluginDirectory, files);
@@ -56,8 +56,9 @@ export function claudeCodePluginFiles(resources: readonly Resource[]): readonly 
 export async function readClaudeCodeFiles(
   resources: readonly Resource[],
   packageDirectory: string,
+  version?: string,
 ) {
-  const files = await readPluginFiles(resources, packageDirectory);
+  const files = await readPluginFiles(resources, packageDirectory, version);
   for (const [source, destination] of extraDocuments) {
     files.set(destination, await readPackageFile(packageDirectory, source));
   }
