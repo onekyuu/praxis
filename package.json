@@ -44,9 +44,7 @@
   "packageManager": "pnpm@12.16.1",
   "type": "module",
   "dependencies": {
-    "@inquirer/prompts": "^8.7.5",
-    "toml-eslint-parser": "1.0.3",
-    "yaml": "^2.9.1"
+    "@inquirer/prompts": "^8.7.5"
   },
   "devDependencies": {
     "@types/node": "^24.19.2",

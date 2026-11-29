@@ -7,7 +7,7 @@ import { test, type TestContext } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 
-import { seedRoleModelFiles, setupCli, startCli } from '../cli/codex-fixture.js';
+import { setupCli, startCli } from '../cli/codex-fixture.js';
 
 const REPOSITORY = fileURLToPath(new URL('../../../', import.meta.url));
 const execFileAsync = promisify(execFile);
@@ -149,7 +149,6 @@ test('generates both clients with the two source skills and guidance from the sa
 
   await symlink(join(REPOSITORY, 'node_modules'), join(packageDirectory, 'node_modules'), 'dir');
   const fixture = await setupCli(t, 'praxis');
-  const assertRoleModelFilesUnchanged = await seedRoleModelFiles(fixture.home);
   const installation = startCli(
     { ...fixture, entry: join(packageDirectory, 'dist', 'index.js') },
     ['install', '--client', 'codex', '--yes', '--lang', 'en'],
@@ -165,7 +164,6 @@ test('generates both clients with the two source skills and guidance from the sa
     'source-review',
   ]);
   assert.deepEqual(await readdir(join(fixture.target, 'references')), ['guidance']);
-  await assertRoleModelFilesUnchanged();
 
   const catalog = JSON.parse(
     await readFile(join(claudeMarketplace, '.claude-plugin/marketplace.json'), 'utf8'),
