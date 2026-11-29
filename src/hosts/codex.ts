@@ -398,7 +398,7 @@ export async function generateCodexPlugin(
 ): Promise<string> {
   const pluginDirectory = resolveCodexPluginDirectory(marketplaceDirectory);
   const version = await readPackageVersion(packageDirectory);
-  const files = await readPluginFiles(resources, packageDirectory);
+  const files = await readPluginFiles(resources, packageDirectory, version);
 
   // 生成入口仅接收待创建的来源目录，已发布目录由安装流程另行处理。
   await mkdir(marketplaceDirectory);

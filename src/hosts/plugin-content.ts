@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -90,7 +91,37 @@ export async function writeManifest(path: string, manifest: object): Promise<voi
   await writeFile(path, JSON.stringify(manifest, null, 2) + '\n');
 }
 
-export async function readPluginFiles(resources: readonly Resource[], packageDirectory: string) {
+function addSectionDigests(markdown: string): string {
+  const lines = markdown.replaceAll('\r\n', '\n').split('\n');
+  const headings: number[] = [];
+  let fence = '';
+  for (const [index, line] of lines.entries()) {
+    const marker = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line);
+    if (fence) {
+      if (marker?.[1].startsWith(fence) && !marker[2].trim()) fence = '';
+    } else if (marker) {
+      fence = marker[1];
+    } else if (/^ {0,3}#{1,6}[ \t]+\S/.test(line)) {
+      headings.push(index);
+    }
+  }
+  for (const [index, heading] of headings.entries()) {
+    const body = lines
+      .slice(heading + 1, headings[index + 1])
+      .join('\n')
+      .replace(/^(?:[ \t]*\n)+|(?:\n[ \t]*)+$/g, '');
+    if (!body.trim()) continue;
+    const digest = createHash('sha256').update(body, 'utf8').digest('hex');
+    lines[heading] += '\n\n> 正文 SHA-256：`' + digest + '`';
+  }
+  return lines.join('\n');
+}
+
+export async function readPluginFiles(
+  resources: readonly Resource[],
+  packageDirectory: string,
+  packageVersion?: string,
+) {
   const paths = resourcePaths(resources);
   const destinations = new Map<string, string>();
   for (const { source, destination } of paths) {
@@ -100,7 +131,15 @@ export async function readPluginFiles(resources: readonly Resource[], packageDir
   for (const { source: relativeSource, destination } of paths) {
     const source = resolve(packageDirectory, relativeSource);
     const markdown = (await readPackageFile(packageDirectory, relativeSource)).toString('utf8');
-    files.set(destination, rewritePluginReferences(markdown, source, destination, destinations));
+    const linked = rewritePluginReferences(markdown, source, destination, destinations);
+    if (relativeSource === 'content/guidance/README.md') {
+      const version = packageVersion ?? (await readPackageVersion(packageDirectory));
+      files.set(destination, linked.trimEnd() + '\n\nPraxis 包版本：' + version + '\n');
+    } else if (dirname(destination) === GUIDANCE_DIRECTORY) {
+      files.set(destination, addSectionDigests(linked));
+    } else {
+      files.set(destination, linked);
+    }
   }
   files.set(PLUGIN_ICON, await readPackageFile(packageDirectory, `content/${PLUGIN_ICON}`));
   return files;

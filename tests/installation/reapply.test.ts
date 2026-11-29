@@ -216,11 +216,17 @@ async function assertCompleteResources(targetDirectory: string, packageDirectory
   const guidanceFiles = (await readdir(sourceDirectory)).sort();
   assert.equal(guidanceFiles.length, 15);
   assert.deepEqual((await readdir(guidanceDirectory)).sort(), guidanceFiles);
+  const { version } = JSON.parse(await readFile(join(packageDirectory, 'package.json'), 'utf8'));
   for (const file of guidanceFiles) {
-    assert.equal(
-      await readFile(join(guidanceDirectory, file), 'utf8'),
-      await readFile(join(sourceDirectory, file), 'utf8'),
-    );
+    const source = await readFile(join(sourceDirectory, file), 'utf8');
+    const installed = await readFile(join(guidanceDirectory, file), 'utf8');
+    if (file === 'README.md') {
+      assert.equal(installed, source.trimEnd() + '\n\nPraxis 包版本：' + version + '\n');
+    } else {
+      const digest = /\n\n> 正文 SHA-256：`[a-f0-9]{64}`/g;
+      assert.match(installed, digest, file);
+      assert.equal(installed.replace(digest, ''), source, file);
+    }
   }
 }
 
