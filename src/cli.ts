@@ -2,7 +2,6 @@ import { parseArgs } from 'node:util';
 
 import { runInstallation, runStatus } from './cli-installation.js';
 import { CLI_MESSAGES, defaultLanguage, type CliMessages, type Language } from './cli-messages.js';
-import { runRoleModels, type RoleModelAction } from './cli-role-models.js';
 import { runUpgrade } from './cli-upgrade.js';
 import type { ClientId } from './contracts.js';
 
@@ -11,7 +10,6 @@ type Command = (
   | { readonly name: 'status'; readonly client: ClientId }
   | { readonly name: 'uninstall'; readonly client: ClientId; readonly yes: boolean }
   | { readonly name: 'upgrade'; readonly client: ClientId; readonly yes: boolean }
-  | { readonly name: 'role-models'; readonly action: RoleModelAction; readonly client: ClientId }
 ) & { readonly lang?: Language };
 
 class ClientInputError extends Error {
@@ -57,7 +55,6 @@ function printUsage(messages: CliMessages, write = console.log): void {
       '  status --client codex|claude-code [--lang zh|ja|en]',
       '  uninstall --client codex|claude-code [--yes] [--lang zh|ja|en]',
       '  upgrade --client codex|claude-code [--yes] [--lang zh|ja|en]',
-      '  role-models <inspect|preview|apply> --client codex|claude-code [--lang zh|ja|en]',
       '',
       `  -h, --help  ${messages.help.showUsage}`,
       '',
@@ -130,20 +127,7 @@ function parseCommand(args: readonly string[]): Command | { name: 'help'; lang: 
         throw new Error(input.unknownOption(token.rawName));
     }
   }
-  const [name, extra, trailing] = positionals;
-  if (name === 'role-models') {
-    if (trailing !== undefined) throw new Error(input.unexpectedArgument(trailing));
-    if (values.yes) throw new Error(input.commandOption('--yes', name));
-    if (values.help) return { name: 'help', lang: lang ?? systemLanguage };
-    if (extra !== 'inspect' && extra !== 'preview' && extra !== 'apply') {
-      throw new Error(input.roleModelAction);
-    }
-    if (!client) throw new ClientInputError(input.clientRequired, lang ?? systemLanguage);
-    return { name, action: extra, client, lang };
-  }
-  if (extra !== undefined) {
-    throw new Error(input.unexpectedArgument(extra));
-  }
+  const [name, extra] = positionals;
   if (
     name === undefined &&
     client === undefined &&
@@ -154,6 +138,9 @@ function parseCommand(args: readonly string[]): Command | { name: 'help'; lang: 
   }
   if (name !== 'install' && name !== 'status' && name !== 'uninstall' && name !== 'upgrade') {
     throw new Error(name === undefined ? input.missingCommand : input.unknownCommand(name));
+  }
+  if (extra !== undefined) {
+    throw new Error(input.unexpectedArgument(extra));
   }
   const yes = values.yes === true;
   if (yes && name === 'status') {
@@ -187,10 +174,6 @@ function readOptionValue(
 async function executeCommand(command: Command): Promise<void> {
   const language = command.lang ?? defaultLanguage();
   const { input } = CLI_MESSAGES[language];
-  if (command.name === 'role-models') {
-    await runRoleModels(command.action, command.client);
-    return;
-  }
   if (command.name === 'status') {
     await runStatus(language, command.client);
     return;

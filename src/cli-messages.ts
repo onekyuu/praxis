@@ -20,7 +20,6 @@ const ENGLISH = {
     commandOption: (option: string, command: string) =>
       `Option ${option} is not allowed for ${command}.`,
     clientRequired: 'Specify --client codex or --client claude-code.',
-    roleModelAction: 'Expected role-models inspect, preview, or apply.',
     installRequires: 'Non-interactive installation requires --yes.',
     uninstallRequires: 'Non-interactive removal requires --yes.',
     upgradeRequires: 'Non-interactive upgrade requires --yes.',
@@ -193,7 +192,6 @@ const CHINESE: CliMessages = {
     unsupportedClient: (value) => `不支持的客户端: ${value}`,
     commandOption: (option, command) => `命令 ${command} 不接受选项 ${option}。`,
     clientRequired: '请指定 --client codex 或 --client claude-code。',
-    roleModelAction: '请指定 role-models inspect、preview 或 apply。',
     installRequires: '非交互安装需要 --yes。',
     uninstallRequires: '非交互卸载需要 --yes。',
     upgradeRequires: '非交互升级需要 --yes。',
@@ -361,7 +359,6 @@ const JAPANESE: CliMessages = {
     unsupportedClient: (value) => `対応していないクライアント: ${value}`,
     commandOption: (option, command) => `${command} コマンドでは ${option} を指定できません。`,
     clientRequired: '--client codex または --client claude-code を指定してください。',
-    roleModelAction: 'role-models inspect、preview、apply のいずれかを指定してください。',
     installRequires: '非対話インストールには --yes が必要です。',
     uninstallRequires: '非対話でアンインストールするには、--yes を指定してください。',
     upgradeRequires: '非対話でアップグレードするには、--yes を指定してください。',

@@ -40,6 +40,7 @@ test('prints formal CLI usage and exits without entering the template prompts', 
   const { stdout, stderr } = await execution;
 
   assert.match(stdout, /Usage: praxis/);
+  assert.doesNotMatch(stdout, /role-models/);
   for (const command of ['install', 'status', 'uninstall']) {
     assert.match(stdout, new RegExp(`\\b${command}\\b`));
   }
@@ -205,33 +206,45 @@ test('returns exit code 130 when Ctrl-C interrupts a command prompt', async (t) 
   assert.equal(interrupted, true);
 });
 
-const CLIENT_COMMANDS = [
-  ['install'],
-  ['status'],
-  ['uninstall'],
-  ['upgrade'],
-  ['role-models', 'inspect'],
-  ['role-models', 'preview'],
-  ['role-models', 'apply'],
-];
-for (const command of CLIENT_COMMANDS) {
+for (const client of ['codex', 'claude-code']) {
+  for (const suffix of [
+    [],
+    ['inspect'],
+    ['preview'],
+    ['apply'],
+    ['--help'],
+    ['inspect', '--help'],
+  ]) {
+    const args = ['role-models', ...suffix, '--client', client];
+    test(`rejects retired command ${args.join(' ')} while stdin is open`, async (t) => {
+      const { execution } = await runNode(t, [ENTRY, ...args], true);
+      await assert.rejects(execution, {
+        code: 1,
+        killed: false,
+        stdout: '',
+        stderr: /^Unknown command: role-models\n$/,
+      });
+    });
+  }
+}
+
+for (const command of ['install', 'status', 'uninstall', 'upgrade']) {
   for (const client of ['codex', 'claude-code']) {
-    test(`dispatches explicit ${client} for ${command.join(' ')}`, async (t) => {
+    test(`dispatches explicit ${client} for ${command}`, async (t) => {
       const { execution } = await runNode(t, [
         '--input-type=module',
         '--eval',
         PRINT_COMMAND,
         '--',
         CLI,
-        ...command,
+        command,
         '--client',
         client,
       ]);
       const { stdout, stderr } = await execution;
       const parsed = JSON.parse(stdout);
       assert.equal(parsed.client, client);
-      assert.equal(parsed.name, command[0]);
-      if (command[1]) assert.equal(parsed.action, command[1]);
+      assert.equal(parsed.name, command);
       assert.equal(stderr, '');
     });
   }
@@ -242,14 +255,14 @@ for (const command of CLIENT_COMMANDS) {
     ['--client='],
     ['--client', 'unknown'],
   ]) {
-    test(`rejects invalid client ${JSON.stringify(suffix)} for ${command.join(' ')} before dispatch`, async (t) => {
+    test(`rejects invalid client ${JSON.stringify(suffix)} for ${command} before dispatch`, async (t) => {
       const { directory, execution } = await runNode(t, [
         '--input-type=module',
         '--eval',
         PRINT_COMMAND,
         '--',
         CLI,
-        ...command,
+        command,
         ...suffix,
       ]);
       await assert.rejects(execution, {
@@ -280,27 +293,10 @@ for (const client of ['codex', 'claude-code']) {
       assert.deepEqual(JSON.parse((await execution).stdout), { name, client, yes: true });
     });
   }
-  for (const command of [
-    ['status'],
-    ['role-models', 'inspect'],
-    ['role-models', 'preview'],
-    ['role-models', 'apply'],
-  ]) {
-    test(`rejects confirmation for ${command.join(' ')} on ${client}`, async (t) => {
-      const { execution } = await runNode(t, [
-        '--input-type=module',
-        '--eval',
-        PRINT_COMMAND,
-        '--',
-        CLI,
-        ...command,
-        '--client',
-        client,
-        '--yes',
-      ]);
-      await assert.rejects(execution, { code: 1, stdout: '', stderr: /--yes/ });
-    });
-  }
+  test(`rejects confirmation for status on ${client}`, async (t) => {
+    const { execution } = await runPraxis(t, ['status', '--client', client, '--yes']);
+    await assert.rejects(execution, { code: 1, stdout: '', stderr: /--yes/ });
+  });
 }
 for (const { lang, error, heading } of [
   { lang: 'en', error: /Specify --client codex or --client claude-code/, heading: /Usage: praxis/ },

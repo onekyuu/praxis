@@ -4,13 +4,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 
 import { setupClaudeCodeCli } from './claude-code-fixture.js';
-import {
-  type CliLocale,
-  copyCliPackage,
-  seedRoleModelFiles,
-  setupCli,
-  startCli,
-} from './codex-fixture.js';
+import { type CliLocale, copyCliPackage, setupCli, startCli } from './codex-fixture.js';
 
 function runWithoutTerminal(
   fixture: Awaited<ReturnType<typeof setupCli>>,
@@ -206,7 +200,6 @@ test('reports an ownership conflict in status without changing files', async (t)
 
 test('requires --yes for non-interactive removal and prints the Japanese warning before removing', async (t) => {
   const fixture = await setupCli(t);
-  const assertRoleModelFilesUnchanged = await seedRoleModelFiles(fixture.home);
   await runWithoutTerminal(fixture, ['install', '--client', 'codex', '--yes']);
   const config = await readFile(fixture.config, 'utf8');
   const note = join(fixture.target, 'local-note.txt');
@@ -236,7 +229,6 @@ test('requires --yes for non-interactive removal and prints the Japanese warning
   assert.equal(stderr, '');
   await assert.rejects(access(fixture.target), { code: 'ENOENT' });
   assert.match(await readFile(fixture.config, 'utf8'), /"unrelated":"keep me"/);
-  await assertRoleModelFilesUnchanged();
 });
 
 test('reports nothing to remove when uninstall is repeated', async (t) => {

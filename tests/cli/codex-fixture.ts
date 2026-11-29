@@ -1,16 +1,5 @@
-import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
-import {
-  cp,
-  mkdir,
-  mkdtemp,
-  readFile,
-  realpath,
-  rm,
-  stat,
-  symlink,
-  writeFile,
-} from 'node:fs/promises';
+import { cp, mkdir, mkdtemp, realpath, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { delimiter, dirname, join } from 'node:path';
 import type { TestContext } from 'node:test';
@@ -133,36 +122,6 @@ export async function copyCliPackage(home: string) {
     'dir',
   );
   return { packageDirectory, entry: join(packageDirectory, 'dist', 'index.js') };
-}
-
-export async function seedRoleModelFiles(home: string) {
-  const files = [
-    {
-      path: join(home, '.local', 'share', 'praxis', 'role-models.json'),
-      text: JSON.stringify({
-        version: 1,
-        clients: { codex: { review: [{ seat: 'primary', model: 'review-model' }] } },
-      }),
-    },
-    {
-      path: join(home, '.codex', 'agents', 'praxis-review.toml'),
-      text: 'name = "praxis-review"\nmodel = "review-model"\n# Keep my comment\n',
-    },
-  ];
-  const before = await Promise.all(
-    files.map(async ({ path, text }) => {
-      await mkdir(dirname(path), { recursive: true });
-      await writeFile(path, text);
-      return { path, text, original: await stat(path) };
-    }),
-  );
-  return async () => {
-    for (const { path, text, original } of before) {
-      assert.equal(await readFile(path, 'utf8'), text, path);
-      const current = await stat(path);
-      assert.deepEqual([current.ino, current.mtimeMs], [original.ino, original.mtimeMs], path);
-    }
-  };
 }
 
 export function startCli(

@@ -12,7 +12,6 @@ import {
 import { join } from 'node:path';
 import { test } from 'node:test';
 
-import { seedRoleModelFiles } from './codex-fixture.js';
 import { installedVersion, npmWrites, runCommand, setupUpgrade } from './upgrade-fixture.js';
 
 for (const latest of ['0.3.0', ['0.3.0']] satisfies (string | [string])[]) {
@@ -93,7 +92,6 @@ test('npm 成功退出但回读版本不符时报告实际版本和更新失败'
 
 test('升级从已确认的 CLI 与 Codex 版本开始，并用新版入口同步插件', async (t) => {
   const fixture = await setupUpgrade(t);
-  const assertRoleModelFilesUnchanged = await seedRoleModelFiles(fixture.home);
   await runCommand(fixture, ['install', '--client', 'codex', '--yes']);
   await appendFile(
     join(fixture.candidate, 'content', 'guidance', 'verification.md'),
@@ -113,7 +111,6 @@ test('升级从已确认的 CLI 与 Codex 版本开始，并用新版入口同�
     await readFile(join(fixture.target, 'references', 'guidance', 'verification.md'), 'utf8'),
     /升级包特有的验证规则/,
   );
-  await assertRoleModelFilesUnchanged();
 });
 
 test('已有插件目标归属不明时阻止 npm 更新并保留目标', async (t) => {

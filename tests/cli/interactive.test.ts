@@ -352,21 +352,13 @@ test('shows the target ownership conflict in Chinese before the confirmation ste
 });
 
 for (const terminal of [false, true]) {
-  for (const command of [
-    ['install'],
-    ['status'],
-    ['upgrade'],
-    ['uninstall'],
-    ['role-models', 'inspect'],
-    ['role-models', 'preview'],
-    ['role-models', 'apply'],
-  ]) {
+  for (const command of ['install', 'status', 'upgrade', 'uninstall']) {
     for (const suffix of [[], ['--client'], ['--client='], ['--client', 'unknown']]) {
-      test(`rejects ${command.join(' ')} ${suffix.join(' ')} with terminal=${terminal} before prompts or host access`, async (t) => {
+      test(`rejects ${command} ${suffix.join(' ')} with terminal=${terminal} before prompts or host access`, async (t) => {
         const fixture = await setupCli(t);
         const execution = startCli(
           fixture,
-          [...command, ...suffix],
+          [command, ...suffix],
           { LC_ALL: 'en_US.UTF-8' },
           terminal ? ['--import', TERMINAL_INPUT] : [],
         );
