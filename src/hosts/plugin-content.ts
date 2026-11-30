@@ -3,7 +3,7 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
-import type { Resource } from '../contracts.js';
+import type { ClientId, Resource } from '../contracts.js';
 
 export class PluginPackageError extends Error {
   constructor(
@@ -75,6 +75,53 @@ export function resourcePaths(resources: readonly Resource[]): readonly {
   ];
 }
 
+const sharedHookModules = [
+  'actions.js',
+  'action-evidence.js',
+  'action-findings.js',
+  'action-reports.js',
+  'delivery.js',
+  'delivery-attribution.js',
+  'delivery-comparison.js',
+  'delivery-hunks.js',
+  'delivery-snapshot.js',
+  'events.js',
+  'guidance.js',
+  'paths.js',
+  'requests.js',
+  'store.js',
+  'task-delivery.js',
+  'host-input.js',
+  'record.mjs',
+];
+
+function hookModules(client: ClientId) {
+  const adapter =
+    client === 'codex'
+      ? ['codex.mjs', 'codex-adapter.js', 'codex-patch.js']
+      : ['claude-code.mjs', 'claude-code-adapter.js'];
+  return [...sharedHookModules, ...adapter].map((name) => 'hooks/' + name);
+}
+
+export function hookFiles(client: ClientId) {
+  return ['hooks/hooks.json', 'hooks/package.json', ...hookModules(client)];
+}
+
+async function addHookFiles(
+  files: Map<string, string | Buffer>,
+  client: ClientId,
+  packageDirectory: string,
+) {
+  files.set(
+    'hooks/hooks.json',
+    await readPackageFile(packageDirectory, 'content/hosts/' + client + '/hooks.json'),
+  );
+  files.set('hooks/package.json', '{"type":"module"}\n');
+  for (const destination of hookModules(client)) {
+    files.set(destination, await readPackageFile(packageDirectory, 'dist/' + destination));
+  }
+}
+
 export async function writePluginFiles(
   pluginDirectory: string,
   files: ReadonlyMap<string, string | Buffer>,
@@ -118,6 +165,7 @@ function addSectionDigests(markdown: string): string {
 }
 
 export async function readPluginFiles(
+  client: ClientId,
   resources: readonly Resource[],
   packageDirectory: string,
   packageVersion?: string,
@@ -142,6 +190,7 @@ export async function readPluginFiles(
     }
   }
   files.set(PLUGIN_ICON, await readPackageFile(packageDirectory, `content/${PLUGIN_ICON}`));
+  await addHookFiles(files, client, packageDirectory);
   return files;
 }
 

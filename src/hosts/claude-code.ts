@@ -6,6 +6,7 @@ import type { Resource } from '../contracts.js';
 import {
   readPackageVersion,
   PLUGIN_ICON,
+  hookFiles,
   readPackageFile,
   resourcePaths,
   readPluginFiles,
@@ -48,6 +49,7 @@ export function claudeCodePluginFiles(resources: readonly Resource[]): readonly 
   return [
     '.claude-plugin/plugin.json',
     PLUGIN_ICON,
+    ...hookFiles('claude-code'),
     ...extraDocuments.map(([, destination]) => destination),
     ...resourcePaths(resources).map(({ destination }) => destination),
   ];
@@ -58,7 +60,7 @@ export async function readClaudeCodeFiles(
   packageDirectory: string,
   version?: string,
 ) {
-  const files = await readPluginFiles(resources, packageDirectory, version);
+  const files = await readPluginFiles('claude-code', resources, packageDirectory, version);
   for (const [source, destination] of extraDocuments) {
     files.set(destination, await readPackageFile(packageDirectory, source));
   }

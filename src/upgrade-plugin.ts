@@ -109,17 +109,18 @@ export async function applyUpgradePlugin(
   approved: string,
   packageDirectory: string,
   targetVersion: string,
-): Promise<InstallStatus> {
+): Promise<InstallStatus & { readonly hookDefinitionsChanged?: boolean }> {
   if (plan.confirmation !== approved || plan.downgrade) {
     throw new UpgradePluginError('INSTALL_PREVIEW_CHANGED');
   }
   if (!plan.preview) return plan.status;
+  let hookDefinitionsChanged = false;
   if (plan.preview.maintenance !== 'unchanged') {
-    await applyInstall(plan.preview, {
+    ({ hookDefinitionsChanged } = await applyInstall(plan.preview, {
       packageDirectory,
       homeDirectory: homedir(),
       verifyAttachment: true,
-    });
+    }));
   }
   const status = await readUpgradePlugin(packageDirectory, plan.status.client);
   if (
@@ -132,5 +133,5 @@ export async function applyUpgradePlugin(
   ) {
     throw new UpgradePluginError(status.conflict ?? 'INSTALL_PREVIEW_CHANGED');
   }
-  return status;
+  return { ...status, hookDefinitionsChanged };
 }

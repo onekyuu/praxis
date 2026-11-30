@@ -3,7 +3,7 @@ import { findPackageJSON } from 'node:module';
 import { dirname } from 'node:path';
 import { promisify } from 'node:util';
 
-import { formatFailure, printPreview } from './cli-installation.js';
+import { formatFailure, hookStatusLines, printPreview } from './cli-installation.js';
 import {
   CLI_MESSAGES,
   messagesForClient,
@@ -201,6 +201,7 @@ async function syncPlugin(
 ) {
   const status = await applyUpgradePlugin(plan, approval, packageDirectory, version);
   const lines = statusLines(messages, version, status);
+  if (status.hookDefinitionsChanged) lines.push(messages.status.hookDefinitionsChanged);
   if (!plan.preview) lines.push(messages.upgrade.noPlugin);
   else if (plan.preview.maintenance !== 'unchanged') lines.push(messages.installComplete);
   console.log(lines.join('\n'));
@@ -216,6 +217,7 @@ function statusLines(messages: CliMessages, cliVersion?: string, plugin?: Instal
       `${messages.status.publication}: ${messages.remaining[publication]}`,
       `${messages.status.host}: ${messages.hostStates[host.state]}`,
       `${messages.status.hostVersion}: ${'version' in host ? host.version : unchecked}`,
+      ...hookStatusLines(plugin, messages),
     );
   }
   return lines;

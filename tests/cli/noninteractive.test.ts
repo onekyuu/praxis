@@ -112,7 +112,9 @@ test('uses Japanese for a confirmed same-version installation with no changes', 
   const after = await stat(recordPath);
   assert.deepEqual([after.ino, after.mtimeMs], [before.ino, before.mtimeMs]);
   const calls = (await readFile(fixture.hostLog, 'utf8')).trim().split('\n');
-  assert.ok(calls.every((call) => call.includes(' list ')));
+  assert.ok(
+    calls.every((call) => call.includes(' list ') || call === 'app-server --listen stdio://'),
+  );
 });
 
 test('reports current files, version, host state, and reload in English without writing', async (t) => {
@@ -122,7 +124,9 @@ test('reports current files, version, host state, and reload in English without 
   const recordPath = join(fixture.target, '.praxis-install.json');
   const record = await readFile(recordPath, 'utf8');
   const before = await stat(recordPath);
-  const manifest: unknown = JSON.parse(await readFile(join(fixture.target, 'plugin.json'), 'utf8'));
+  const manifest: unknown = JSON.parse(
+    await readFile(join(fixture.target, '.codex-plugin/plugin.json'), 'utf8'),
+  );
   assert.ok(typeof manifest === 'object' && manifest !== null && 'version' in manifest);
   assert.equal(typeof manifest.version, 'string');
   await rm(fixture.hostLog);
@@ -149,7 +153,7 @@ test('reports current files, version, host state, and reload in English without 
   assert.deepEqual([after.ino, after.mtimeMs], [before.ino, before.mtimeMs]);
   assert.equal(
     await readFile(fixture.hostLog, 'utf8'),
-    'plugin marketplace list --json\nplugin list --marketplace praxis-local --json\n',
+    'plugin marketplace list --json\nplugin list --marketplace praxis-local --json\napp-server --listen stdio://\n',
   );
 });
 
@@ -413,4 +417,75 @@ test('Claude removal explains retained files when another scope still uses the p
   const calls = await readFile(fixture.hostLog, 'utf8');
   assert.match(calls, /plugin uninstall praxis@praxis-local/);
   assert.doesNotMatch(calls, /marketplace remove/);
+});
+
+for (const client of ['codex', 'claude-code'] as const) {
+  test(`reports Skills and hook state separately on ${client} install and status`, async (t) => {
+    const fixture = client === 'codex' ? await setupCli(t) : await setupClaudeCodeCli(t);
+    const installed = await runWithoutTerminal(fixture, ['install', '--client', client, '--yes']);
+    const status = await runWithoutTerminal(fixture, ['status', '--client', client]);
+    for (const { stdout } of [installed, status]) {
+      assert.match(stdout, /Skill files: Files present/);
+      assert.match(stdout, /Hook files: Files present/);
+      assert.match(stdout, /Hook trust\/policy: Unknown/);
+      assert.match(stdout, /Ordinary requests: Automatic triggering is unverified/);
+    }
+  });
+}
+
+test('Codex definition replacement asks for re-trust, script repair alone does not', async (t) => {
+  const fixture = await setupCli(t);
+  await runWithoutTerminal(fixture, ['install', '--client', 'codex', '--yes']);
+  await writeFile(join(fixture.target, 'hooks', 'hooks.json'), '{}\n');
+  await rm(join(fixture.target, 'hooks', 'record.mjs'));
+  const changed = await runWithoutTerminal(fixture, ['install', '--client', 'codex', '--yes']);
+  assert.match(changed.stdout, /Hook definitions changed.*trust.*again/i);
+  await rm(join(fixture.target, 'hooks', 'record.mjs'));
+  const repaired = await runWithoutTerminal(fixture, ['install', '--client', 'codex', '--yes']);
+  assert.match(repaired.stdout, /Repair missing files/);
+  assert.doesNotMatch(repaired.stdout, /Hook definitions changed/);
+  await access(join(fixture.target, 'hooks', 'record.mjs'));
+});
+
+test('Claude hook policy disables automatic requests while Skill files remain complete', async (t) => {
+  const fixture = await setupClaudeCodeCli(t);
+  await mkdir(join(fixture.home, '.claude'), { recursive: true });
+  await writeFile(join(fixture.home, '.claude', 'settings.json'), '{"disableAllHooks":true}');
+  const result = await runWithoutTerminal(fixture, ['install', '--client', 'claude-code', '--yes']);
+  assert.match(result.stdout, /Skill files: Files present \(Plugin enabled\)/);
+  assert.match(result.stdout, /Hook trust\/policy: Disabled/);
+  assert.match(result.stdout, /Ordinary requests: Automatic triggering is disabled/);
+});
+
+test('Claude hook settings respect local overrides and unreadable policy remains unknown', async (t) => {
+  const fixture = await setupClaudeCodeCli(t);
+  await mkdir(join(fixture.home, '.claude'), { recursive: true });
+  await writeFile(join(fixture.home, '.claude', 'settings.json'), '{"disableAllHooks":true}');
+  const local = join(fixture.home, '.claude', 'settings.local.json');
+  await writeFile(local, '{"disableAllHooks":false}');
+  const installed = await runWithoutTerminal(fixture, [
+    'install',
+    '--client',
+    'claude-code',
+    '--yes',
+  ]);
+  assert.match(installed.stdout, /Hook trust\/policy: Unknown/);
+  await writeFile(local, '{');
+  const status = await runWithoutTerminal(fixture, ['status', '--client', 'claude-code']);
+  assert.match(status.stdout, /Hook trust\/policy: Unknown/);
+  assert.match(status.stdout, /Skill files: Files present/);
+});
+
+test('Claude repairs a missing hook script at the same version', async (t) => {
+  const fixture = await setupClaudeCodeCli(t);
+  await runWithoutTerminal(fixture, ['install', '--client', 'claude-code', '--yes']);
+  const script = join(fixture.target, 'hooks', 'claude-code.mjs');
+  await rm(script);
+  const before = await runWithoutTerminal(fixture, ['status', '--client', 'claude-code']);
+  assert.match(before.stdout, /Hook files: Files missing/);
+  assert.match(before.stdout, /Skill files: Files present/);
+  const result = await runWithoutTerminal(fixture, ['install', '--client', 'claude-code', '--yes']);
+  assert.match(result.stdout, /Repair missing files/);
+  await access(script);
+  assert.match(result.stdout, /Hook files: Files present/);
 });

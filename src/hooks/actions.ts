@@ -1,182 +1,41 @@
 import { randomUUID } from 'node:crypto';
+import type {
+  Action,
+  ActionEvent,
+  ActionFragment,
+  ActionResult,
+  ActionTask,
+  InitializedTask,
+} from './action-types.js';
+import { key, reply, usable } from './action-evidence.js';
+import { concerns, disposition, summarize } from './action-findings.js';
+import { receiveReport } from './action-reports.js';
 
-export interface FragmentIdentity {
-  id: string;
-  version: string;
-  coverageVersion?: string;
-  contract?: string;
-  comparison?: string;
-}
-export interface ActionFragment extends FragmentIdentity {
-  after?: string;
-  actor?: string;
-  path: string;
-  clauses?: string[];
-  diagnosticClauses?: string[];
-  noApplicableReason?: string;
-  unknown?: boolean;
-  fixActionId?: string;
-  findingIds?: string[];
-  line?: number;
-  layer?: string;
-}
-export interface ClauseEvidence {
-  id: string;
-  status: string;
-  evidence?: string;
-  kind?: string;
-  version?: string;
-}
-export interface ActionCoverage extends FragmentIdentity {
-  read?: boolean;
-  clauses?: (ClauseEvidence | string)[];
-}
-export interface ReportFinding {
-  id: string;
-  fragmentId: string;
-  message: string;
-}
-export interface Finding extends ReportFinding {
-  actionId: string;
-  fragment: ActionFragment;
-  status: string;
-  automatic: boolean;
-  fixActionId?: string;
-  correctedFragmentId?: string;
-  reason?: string;
-}
-export interface DispositionResult {
-  findingId: string;
-  status: string;
-  reason?: string;
-  fragmentIds?: string[];
-}
-export interface ActionReport {
-  coverage: ActionCoverage[];
-  findings: ReportFinding[];
-  conclusion: string;
-  persisted?: boolean;
-}
-export interface ReportEvent {
-  actionId?: string;
-  actor: string;
-  coverage?: ActionCoverage[];
-  findings?: ReportFinding[];
-  conclusion?: string;
-}
-export type ActionPhase = 'review' | 'fix' | 'recheck';
-export interface Action {
-  id: string;
-  phase: ActionPhase;
-  executor: string;
-  fragments: ActionFragment[];
-  findingIds: string[];
-  status: 'pending' | 'completed' | 'closed';
-  fixActionIds?: string[];
-  expiresAt?: number;
-  reports?: ActionReport[];
-  conflicts?: string[];
-  disposition?: DispositionResult[];
-  collected?: boolean;
-  closeReason?: string;
-}
-export interface ActionTask {
-  id?: string;
-  mode: string;
-  actor: string;
-  kind?: string;
-  closed?: boolean;
-  status?: string;
-  actions?: Action[];
-  findings?: Finding[];
-}
-interface Ledger {
-  actions: Action[];
-  findings: Finding[];
-}
-type InitializedTask = ActionTask & Ledger;
-export interface ActionEvent extends ReportEvent {
-  type: string;
-  phase?: string;
-  now?: number;
-  executor?: string;
-  expiresAt?: number;
-  fragmentIds?: string[];
-  findingIds?: string[];
-  results?: DispositionResult[];
-  visibleReports?: ReportEvent[];
-  runningActors?: string[];
-  canCollect?: boolean;
-  keep?: string[];
-  reason?: string;
-  reportId?: string;
-}
-export interface ActionDispatch {
-  actionId: string;
-  phase: ActionPhase;
-  executor: string;
-  fragments: ActionFragment[];
-  findingIds: string[];
-}
-export interface CollectDispatch {
-  phase: 'collect';
-  actionIds: string[];
-}
-export interface FragmentSummary extends FragmentIdentity {
-  path: string;
-  status: 'unknown' | 'reviewed' | 'unreviewed';
-  passed: boolean;
-  applicabilityKnown: boolean;
-  applicableClauses: string[];
-  verifiedClauses: string[];
-  missingClauses: string[];
-}
-export interface ActionSummary {
-  reviewed: string[];
-  unreviewed: string[];
-  unknown: string[];
-  passed: string[];
-  unresolved: Finding[];
-  withdrawn: string[];
-  fragments: FragmentSummary[];
-  reports: (ActionReport & { actionId: string })[];
-}
-export interface ActionResult {
-  status: 'expired' | 'unavailable' | 'duplicate' | 'registered' | 'conflict';
-  actionId?: string;
-  reusedActionIds?: string[];
-  dispatch?: ActionDispatch | CollectDispatch;
-  done?: boolean;
-  summary?: ActionSummary;
-}
+export type {
+  FragmentIdentity,
+  ActionFragment,
+  ClauseEvidence,
+  ActionCoverage,
+  ReportFinding,
+  Finding,
+  DispositionResult,
+  ActionReport,
+  ReportEvent,
+  ActionPhase,
+  Action,
+  ActionTask,
+  ActionEvent,
+  ActionDispatch,
+  CollectDispatch,
+  FragmentSummary,
+  ActionSummary,
+  ActionResult,
+} from './action-types.js';
 
 function initialize(task: ActionTask): asserts task is InitializedTask {
   task.actions ??= [];
   task.findings ??= [];
 }
-
-const key = (fragment: FragmentIdentity) =>
-  JSON.stringify([
-    fragment.id,
-    fragment.coverageVersion ?? fragment.version,
-    fragment.contract ?? null,
-    fragment.comparison ?? null,
-  ]);
-const exactKey = (fragment: FragmentIdentity) =>
-  JSON.stringify([
-    fragment.id,
-    fragment.version,
-    fragment.contract ?? null,
-    fragment.comparison ?? null,
-  ]);
-const usable = (fragment: ActionFragment) => fragment.id && fragment.version && !fragment.unknown;
-const reply = (status: ActionResult['status']): ActionResult => ({ status });
-const concerns = (finding: Finding, fragment: ActionFragment) =>
-  fragment.id === finding.fragmentId ||
-  (finding.fixActionId &&
-    fragment.fixActionId === finding.fixActionId &&
-    (fragment.findingIds?.includes(finding.id) ||
-      (!fragment.findingIds && fragment.path === finding.fragment.path)));
 
 function claim(
   task: InitializedTask,
@@ -191,7 +50,8 @@ function claim(
     return reply('expired');
   if (task.mode === 'question' || (phase !== 'review' && phase !== 'fix' && phase !== 'recheck'))
     return reply('unavailable');
-  if (phase !== 'review' && task.mode !== 'edit') return reply('unavailable');
+  if (phase !== 'review' && (task.mode !== 'edit' || task.allowFix === false))
+    return reply('unavailable');
   const previous = task.actions.filter((action) => action.phase === phase);
   if ((task.kind ?? task.mode) === 'review' && previous.length)
     return { status: 'duplicate', actionId: previous[0].id };
@@ -278,252 +138,6 @@ function claim(
   };
 }
 
-function canonical(value: unknown): unknown {
-  if (Array.isArray(value)) return value.map(canonical);
-  if (value && typeof value === 'object')
-    return Object.fromEntries(
-      Object.keys(value)
-        .sort()
-        .map((name) => [name, canonical((value as Record<string, unknown>)[name])]),
-    );
-  return value;
-}
-const applicabilityKnown = (fragment: ActionFragment) =>
-  Boolean(fragment.clauses?.length || fragment.noApplicableReason?.trim());
-const clauseVerified = (fragment: ActionFragment, clause: ClauseEvidence | string, id: string) =>
-  typeof clause !== 'string' &&
-  clause.id === id &&
-  ['verified', 'exception'].includes(clause.status) &&
-  typeof clause.evidence === 'string' &&
-  Boolean(clause.evidence.trim()) &&
-  ((!(fragment.diagnosticClauses ?? []).includes(id) && clause.kind !== 'diagnostic') ||
-    clause.version === fragment.version);
-
-const same = (left: unknown, right: unknown) =>
-  JSON.stringify(canonical(left)) === JSON.stringify(canonical(right));
-
-function receiveReport(task: Ledger, action: Action, event: ReportEvent): ActionResult {
-  if (action.phase === 'fix') return reply('conflict');
-  const incoming = {
-    coverage: (event.coverage ?? []).map((item) => {
-      const snapshot = action.fragments.find((fragment) => exactKey(fragment) === exactKey(item));
-      const { coverageVersion, ...record } = item;
-      return snapshot?.coverageVersion
-        ? { ...record, coverageVersion: snapshot.coverageVersion }
-        : record;
-    }),
-    findings: event.findings ?? [],
-    conclusion: event.conclusion ?? '',
-  };
-  action.reports ??= [];
-  if (action.reports.some((report) => same(report, incoming))) return reply('duplicate');
-  action.conflicts ??= [];
-  let conflict = false;
-  for (const previous of action.reports) {
-    for (const item of incoming.coverage) {
-      const old = previous.coverage.find(
-        (entry) =>
-          entry.id === item.id &&
-          (exactKey(entry) === exactKey(item) ||
-            !action.fragments.some((fragment) => exactKey(fragment) === exactKey(entry)) ||
-            !action.fragments.some((fragment) => exactKey(fragment) === exactKey(item))),
-      );
-      const findingsChanged =
-        old &&
-        !same(
-          previous.findings
-            .filter((finding) => finding.fragmentId === item.id)
-            .sort((a, b) => a.id.localeCompare(b.id)),
-          incoming.findings
-            .filter((finding) => finding.fragmentId === item.id)
-            .sort((a, b) => a.id.localeCompare(b.id)),
-        );
-      if (old && (!same(old, item) || findingsChanged)) {
-        const snapshots = action.fragments.filter(
-          (fragment) =>
-            exactKey(fragment) === exactKey(item) || exactKey(fragment) === exactKey(old),
-        );
-        for (const snapshot of snapshots)
-          if (!action.conflicts.includes(key(snapshot))) action.conflicts.push(key(snapshot));
-        conflict = true;
-      }
-    }
-  }
-  for (const item of incoming.findings) {
-    const fragment = action.fragments.find((f) => f.id === item.fragmentId);
-    if (!item.id || !fragment) continue;
-    const old = task.findings.find((finding) => finding.id === item.id);
-    if (old) {
-      if (old.fragmentId !== item.fragmentId || old.message !== item.message) {
-        action.conflicts.push(key(fragment));
-        conflict = true;
-      }
-      continue;
-    }
-    task.findings.push({
-      ...structuredClone(item),
-      actionId: action.id,
-      fragment: structuredClone(fragment),
-      status: 'unresolved',
-      automatic:
-        action.phase === 'review' &&
-        incoming.coverage.some(
-          (coverage) => exactKey(coverage) === exactKey(fragment) && coverage.read === true,
-        ),
-    });
-  }
-  action.reports.push(structuredClone(incoming));
-  action.status = 'completed';
-  if (action.phase === 'recheck') {
-    for (const finding of task.findings.filter((item) => action.findingIds.includes(item.id))) {
-      const fragment = action.fragments.find((item) => concerns(finding, item));
-      const checked = incoming.coverage.find(
-        (item) => fragment && exactKey(item) === exactKey(fragment) && item.read === true,
-      );
-      const clausesComplete =
-        checked &&
-        fragment &&
-        applicabilityKnown(fragment) &&
-        (fragment.clauses ?? []).every((id) =>
-          checked.clauses?.some((clause) => clauseVerified(fragment, clause, id)),
-        );
-      if (
-        !conflict &&
-        clausesComplete &&
-        !incoming.findings.some((item) => item.fragmentId === fragment?.id)
-      )
-        finding.status = 'resolved';
-    }
-  }
-  return reply(conflict ? 'conflict' : 'registered');
-}
-
-function summarize(task: Ledger, fragments: ActionFragment[]): ActionSummary {
-  const result: ActionSummary = {
-    reviewed: [],
-    unreviewed: [],
-    unknown: [],
-    passed: [],
-    unresolved: [],
-    withdrawn: [],
-    fragments: [],
-    reports: [],
-  };
-  for (const action of task.actions) {
-    for (const report of action.reports ?? [])
-      result.reports.push({ actionId: action.id, ...report });
-  }
-  result.unresolved = task.findings.filter(
-    (finding) =>
-      finding.status !== 'resolved' &&
-      finding.status !== 'exception' &&
-      fragments.some((fragment) => concerns(finding, fragment)),
-  );
-  result.withdrawn = [
-    ...new Set(
-      task.actions
-        .flatMap((action) => action.fragments.map((fragment) => fragment.id))
-        .filter(
-          (id) =>
-            !fragments.some(
-              (fragment) =>
-                fragment.id === id ||
-                task.findings.some(
-                  (finding) => finding.fragmentId === id && concerns(finding, fragment),
-                ),
-            ),
-        ),
-    ),
-  ];
-  for (const fragment of fragments) {
-    const actions = task.actions.filter((action) =>
-      action.fragments.some((old) => key(old) === key(fragment)),
-    );
-    const coverage = actions.flatMap((action) =>
-      (action.reports ?? []).flatMap((report) =>
-        report.coverage.filter((item) => item.id === fragment.id),
-      ),
-    );
-    const valid = coverage.filter((item) => key(item) === key(fragment) && item.read === true);
-    const conflicted = actions.some((action) => action.conflicts?.includes(key(fragment)));
-    const status =
-      !usable(fragment) || conflicted || (coverage.length && !valid.length)
-        ? 'unknown'
-        : valid.length
-          ? 'reviewed'
-          : 'unreviewed';
-    const applicableClauses = fragment.clauses ?? [];
-    const verifiedClauses = applicableClauses.filter((id) =>
-      valid.some((item) => item.clauses?.some((clause) => clauseVerified(fragment, clause, id))),
-    );
-    const missingClauses = applicableClauses.filter((id) => !verifiedClauses.includes(id));
-    const passed =
-      status === 'reviewed' &&
-      applicabilityKnown(fragment) &&
-      !missingClauses.length &&
-      !result.unresolved.some((finding) => concerns(finding, fragment));
-    result[status].push(fragment.id);
-    if (passed) result.passed.push(fragment.id);
-    result.fragments.push({
-      id: fragment.id,
-      path: fragment.path,
-      version: fragment.version,
-      contract: fragment.contract,
-      comparison: fragment.comparison,
-      status,
-      passed,
-      applicabilityKnown: applicabilityKnown(fragment),
-      applicableClauses,
-      verifiedClauses,
-      missingClauses,
-    });
-  }
-  return result;
-}
-
-function disposition(task: InitializedTask, action: Action, event: ActionEvent): ActionResult {
-  if (action.phase !== 'fix' || task.mode !== 'edit') return reply('conflict');
-  const results = event.results ?? [];
-  if (action.disposition) {
-    if (same(action.disposition, results)) return reply('duplicate');
-    for (const result of results) {
-      const finding = task.findings.find(
-        (item) => item.id === result.findingId && action.findingIds.includes(item.id),
-      );
-      if (
-        finding &&
-        !same(
-          action.disposition.find((item) => item.findingId === finding.id),
-          result,
-        )
-      ) {
-        finding.status = 'unresolved';
-        finding.reason = 'Conflicting disposition';
-      }
-    }
-    return reply('conflict');
-  }
-  for (const result of results) {
-    const finding = task.findings.find(
-      (item) => item.id === result.findingId && action.findingIds.includes(item.id),
-    );
-    if (
-      !finding ||
-      !['fixed', 'unresolved', 'exception'].includes(result.status) ||
-      !result.reason?.trim()
-    )
-      return reply('conflict');
-  }
-  for (const result of results) {
-    const finding = task.findings.find((item) => item.id === result.findingId)!;
-    finding.status = result.status;
-    finding.reason = result.reason;
-  }
-  action.disposition = structuredClone(results);
-  action.status = 'completed';
-  return reply('registered');
-}
-
 function stop(
   task: InitializedTask,
   event: ActionEvent,
@@ -555,7 +169,7 @@ function stop(
       for (const record of action.reports ?? []) record.persisted = false;
     }
   }
-  const collect = [];
+  const collect: string[] = [];
   for (const action of task.actions.filter((item) => item.status === 'pending')) {
     const hasVisible =
       visible.actions.find((item) => item.id === action.id)?.status === 'completed';
@@ -605,7 +219,8 @@ export function handleAction(
   const action = task.actions.find((candidate) => candidate.id === event.actionId);
   if (!action) return reply('expired');
   if (action.executor !== event.actor) return reply('conflict');
-  if (action.phase === 'fix' && task.mode !== 'edit') return reply('expired');
+  if (action.phase === 'fix' && (task.mode !== 'edit' || task.allowFix === false))
+    return reply('expired');
   if (
     action.status === 'closed' ||
     (action.expiresAt !== undefined && (event.now ?? NaN) >= action.expiresAt)

@@ -60,6 +60,7 @@ export interface Target {
   policy?: string;
 }
 export interface HookEvent extends ActionEvent, GuidanceEvent {
+  allowFix?: boolean;
   workspace: string;
   session: string;
   root: string;

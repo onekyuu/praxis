@@ -5,6 +5,7 @@ import type { Task } from './task-types.js';
 import type { ClosedTask, Session } from './store.js';
 
 export interface RequestEvent {
+  allowFix?: boolean;
   root: string;
   mode?: string;
   scope?: unknown;
@@ -42,7 +43,11 @@ export async function submitRequest<B>(
 ) {
   const { root, mode, scope = ['.'], turn, actor, relation } = event;
   const previous = session.tasks[root];
-  if (previous?.closed) return expired();
+  if (
+    previous?.closed ||
+    Object.values(session.tasks).some((task) => task.closed && task.turns?.includes(turn))
+  )
+    return expired();
   if (previous && previous.actor !== actor) return expired();
   if (previous?.turns.includes(turn)) return duplicate();
   if (relation === 'unknown' && previous && session.active === root) {
@@ -50,6 +55,7 @@ export async function submitRequest<B>(
     return { status: 'unavailable' as const, gaps: ['无法确认请求关联，已暂停自动派发'] };
   }
   if (relation === 'supplement' && previous && session.active === root) {
+    if (event.allowFix === false) previous.allowFix = false;
     if (event.scope !== undefined) {
       if (!Array.isArray(scope) || !scope.every(validPath)) {
         previous.suspended = true;
@@ -81,6 +87,7 @@ export async function submitRequest<B>(
     root,
     actor,
     kind: mode,
+    allowFix: event.allowFix,
     mode,
     scope,
     turn,

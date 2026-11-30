@@ -54,6 +54,26 @@ const ENGLISH = {
     host: 'Codex status',
     next: 'Next step',
     tasks: 'Task execution',
+    skillFiles: 'Skill files',
+    hookFiles: 'Hook files',
+    hookState: 'Hook trust/policy',
+    hookStates: {
+      available: 'Available',
+      'pending-trust': 'Pending trust',
+      disabled: 'Disabled',
+      unknown: 'Unknown',
+    },
+    hookCoverage: {
+      available:
+        'Ordinary requests: Hooks enabled for supported tools; task execution remains unverified.',
+      'pending-trust':
+        'Ordinary requests: Automatic triggering requires trusting the current hook definitions.',
+      disabled: 'Ordinary requests: Automatic triggering is disabled by plugin or hook policy.',
+      unknown:
+        'Ordinary requests: Automatic triggering is unverified; check hook trust and policy in the host.',
+    },
+    hookDefinitionsChanged:
+      'Hook definitions changed. Review and trust the current hooks again in Codex.',
     taskVerification: { unverified: 'Unverified' },
     nextActions: {
       install: 'Run praxis install --client codex.',
@@ -226,6 +246,22 @@ const CHINESE: CliMessages = {
     host: 'Codex 状态',
     next: '下一步',
     tasks: '任务执行',
+    skillFiles: 'Skill 文件',
+    hookFiles: '钩子文件',
+    hookState: '钩子信任或策略',
+    hookStates: {
+      available: '可用',
+      'pending-trust': '待信任',
+      disabled: '已禁用',
+      unknown: '未知',
+    },
+    hookCoverage: {
+      available: '普通请求：支持工具的钩子已启用；任务执行仍未验证。',
+      'pending-trust': '普通请求：需信任当前钩子定义才能自动触发。',
+      disabled: '普通请求：插件或钩子策略已禁用自动触发。',
+      unknown: '普通请求：自动触发未验证，请在宿主中检查钩子信任和策略。',
+    },
+    hookDefinitionsChanged: '钩子定义已变化，请在 Codex 中审阅并重新信任当前钩子。',
     taskVerification: { unverified: '未验证' },
     nextActions: {
       install: '运行 praxis install --client codex 安装。',
@@ -393,6 +429,22 @@ const JAPANESE: CliMessages = {
     host: 'Codex の状態',
     next: '次の手順',
     tasks: 'タスクの実行',
+    skillFiles: 'Skill ファイル',
+    hookFiles: 'フックファイル',
+    hookState: 'フックの信頼・ポリシー',
+    hookStates: {
+      available: '利用可能',
+      'pending-trust': '信頼待ち',
+      disabled: '無効',
+      unknown: '不明',
+    },
+    hookCoverage: {
+      available: '通常の依頼：対応ツールのフックは有効です。タスク実行は未検証です。',
+      'pending-trust': '通常の依頼：自動実行には現在のフック定義を信頼する必要があります。',
+      disabled: '通常の依頼：プラグインまたはフックのポリシーで自動実行が無効です。',
+      unknown: '通常の依頼：自動実行は未検証です。ホストで信頼とポリシーを確認してください。',
+    },
+    hookDefinitionsChanged: 'フック定義が変わりました。Codex で確認し、再度信頼してください。',
     taskVerification: { unverified: '未検証' },
     nextActions: {
       install: 'praxis install --client codex を実行してください。',

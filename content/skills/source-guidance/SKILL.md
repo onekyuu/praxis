@@ -11,4 +11,4 @@ description: Use before the first edit to production or test source in a module.
 
 交付的指导应让写入者知道在何处按哪条约定修改。为后续审查保留各模块的选择和依据。单独咨询写法时，交付指导即完成。
 
-宿主提供插件根目录和 `PRAXIS_HOOK_CONTEXT` 时，从该插件调用 `node hooks/record.mjs`，通过标准输入提交 `type: "guidance"`、目标 `module`、生效的 `policy` 和所选 `rules`。每条提交 `section`、包 `version`、正文 SHA-256 `digest`、实际取得的 `body`、项目依据 `project` 及适用的 `exception`。缺少宿主关联或登记失败时，把指导直接交给写入者并说明登记缺口。
+使用本次钩子提示中带有 `PRAXIS_HOOK_CONTEXT` 的登记命令调用插件的 `hooks/record.mjs`，通过标准输入提交 `type: "guidance"`、目标 `module`、生效的 `policy` 和所选 `rules`。每条提交 `section`、包 `version`、正文 SHA-256 `digest`、实际取得的 `body`、项目依据 `project` 及适用的 `exception`。缺少宿主关联或登记失败时，把指导直接交给写入者并说明登记缺口。

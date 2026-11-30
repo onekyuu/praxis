@@ -55,6 +55,9 @@ async function setupConfirmedInstall(t: TestContext, installedVersion = '1.0.0')
   await cp(join(PACKAGE_DIRECTORY, 'content'), join(packageDirectory, 'content'), {
     recursive: true,
   });
+  await cp(join(PACKAGE_DIRECTORY, 'dist', 'hooks'), join(packageDirectory, 'dist', 'hooks'), {
+    recursive: true,
+  });
   const manifest = join(packageDirectory, 'package.json');
   await writeFile(manifest, '{"version":"2.0.0"}');
   const selection = { client: 'codex' } as const;
@@ -383,7 +386,7 @@ test('publishes a complete plugin and pending ownership record before host regis
         return '{"marketplaces":[]}';
       }
       assert.deepEqual(JSON.parse(await readFile(recordPath, 'utf8')), expectedRecord);
-      assert.equal((await stat(join(targetDirectory, 'plugin.json'))).isFile(), true);
+      assert.equal((await stat(join(targetDirectory, '.codex-plugin/plugin.json'))).isFile(), true);
       assert.equal(
         (await stat(join(marketplaceDirectory, '.agents', 'plugins', 'marketplace.json'))).isFile(),
         true,
@@ -428,6 +431,9 @@ for (const link of ['../../guidance/missing.md', '../../../outside.md']) {
     const { homeDirectory, preview } = await setupInstall(t);
     const packageDirectory = await mkdtemp(join(homeDirectory, 'package-'));
     await cp(join(PACKAGE_DIRECTORY, 'content'), join(packageDirectory, 'content'), {
+      recursive: true,
+    });
+    await cp(join(PACKAGE_DIRECTORY, 'dist', 'hooks'), join(packageDirectory, 'dist', 'hooks'), {
       recursive: true,
     });
     await cp(join(PACKAGE_DIRECTORY, 'package.json'), join(packageDirectory, 'package.json'));
