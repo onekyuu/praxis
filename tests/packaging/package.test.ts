@@ -54,11 +54,21 @@ async function readArchiveFile(archive: string, path: string): Promise<string> {
   return stdout;
 }
 
-test('excludes test sources and compiled tests from the npm tarball', async (t) => {
-  const { entries } = await packFixture(t);
-  const testFiles = entries.filter((path) => /^package\/(?:tests|\.test-dist)\//.test(path));
-
-  assert.deepEqual(testFiles, []);
+test('excludes experiments and tests from the candidate tarball', async (t) => {
+  const { entries } = await packFixture(t, async (source) => {
+    for (const [path, contents] of [
+      ['experiments/evaluators/process/report.mjs', 'export {};\n'],
+      ['experiments/runs/local/session-events.jsonl', '{}\n'],
+    ]) {
+      const file = join(source, path);
+      await mkdir(dirname(file), { recursive: true });
+      await writeFile(file, contents);
+    }
+  });
+  const developmentFiles = entries.filter((path) =>
+    /^package\/(?:experiments|tests|\.test-dist)\//.test(path),
+  );
+  assert.deepEqual(developmentFiles, []);
 });
 
 test('builds and includes a Node ESM CLI entry when packing from a clean source directory', async (t) => {
@@ -136,6 +146,7 @@ test('generates both clients with the two source skills and guidance from the sa
   const unpacked = await mkdtemp(join(dirname(archive), 'unpacked-'));
   await execFileAsync('tar', ['-xzf', archive, '-C', unpacked], { timeout: 5_000 });
   const packageDirectory = join(unpacked, 'package');
+  const { version } = JSON.parse(await readFile(join(packageDirectory, 'package.json'), 'utf8'));
   const registration = spawnSync(
     process.execPath,
     [join(packageDirectory, 'dist/hooks/record.mjs')],
@@ -207,6 +218,14 @@ test('generates both clients with the two source skills and guidance from the sa
     [plugin, 'claude-code'],
     [fixture.target, 'codex'],
   ]) {
+    const guidance = join(root, 'references/guidance');
+    assert.deepEqual(
+      (await readdir(guidance)).map((name) => 'guidance/' + name).sort(),
+      expected.filter((path) => path.startsWith('guidance/')).sort(),
+      client,
+    );
+    const index = await readFile(join(guidance, 'README.md'), 'utf8');
+    assert.equal(/^Praxis 包版本：(.+)$/m.exec(index)?.[1], version, client);
     const { hooks } = JSON.parse(await readFile(join(root, 'hooks/hooks.json'), 'utf8'));
     const run = spawnSync(hooks.UserPromptSubmit[0].hooks[0].command, {
       shell: true,
@@ -236,6 +255,8 @@ test('generates both clients with the two source skills and guidance from the sa
   const claudeManifest = JSON.parse(
     await readFile(join(plugin, '.claude-plugin/plugin.json'), 'utf8'),
   );
+  assert.equal(codexManifest.version, version);
+  assert.equal(claudeManifest.version, version);
   const presentation = codexManifest.interface;
   const icon = await readFile(join(REPOSITORY, 'content/assets/icon.png'));
   for (const [root, path] of [
@@ -265,9 +286,6 @@ test('leaves out unlisted files and obsolete build output', async (t) => {
     await mkdir(join(source, 'dist'));
     await writeFile(join(source, 'dist', 'obsolete.js'), 'export {};\n');
     await writeFile(join(source, 'notes.txt'), 'Not part of the release.\n');
-    const runDirectory = join(source, 'experiments', 'runs', 'local');
-    await mkdir(runDirectory, { recursive: true });
-    await writeFile(join(runDirectory, 'session-events.jsonl'), '{}\n');
     const planningDirectory = join(source, 'openspec', 'changes', 'local');
     await mkdir(planningDirectory, { recursive: true });
     await writeFile(join(planningDirectory, 'tasks.md'), '# Local planning\n');

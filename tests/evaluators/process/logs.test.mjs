@@ -76,6 +76,39 @@ test('边界之前及之后的独立请求不入账', async (t) => {
 const childMeta = (id, parent, second, parent_turn_id = 'one') =>
   meta(id, second, { subagent: { thread_spawn: { parent_thread_id: parent, parent_turn_id } } });
 
+test('Codex 子线程内嵌的父线程历史不计入子线程工作或用量', async (t) => {
+  const dir = await fixture(t);
+  await writeLog(dir, 'parent.jsonl', [meta('parent'), message(1, '委派'), end(3)]);
+  const inherited = [
+    childMeta('worker', 'parent', 2),
+    meta('parent', 2),
+    message(2, '复制的历史'),
+    row(2, 'event_msg', { type: 'token_count', info: { total_token_usage: {} } }),
+  ];
+  const run = async (rows) => {
+    await writeLog(dir, 'worker.jsonl', rows);
+    return loadRun({ ...manifest, logs: ['parent.jsonl', 'worker.jsonl'] }, dir);
+  };
+  const partial = await run(inherited);
+  assert.ok(partial.gaps.some((gap) => gap.includes('worker.jsonl')));
+  const complete = await run([
+    ...inherited,
+    row(2, 'event_msg', { type: 'thread_settings_applied', thread_id: 'worker' }),
+    message(2, '子线程执行'),
+  ]);
+  assert.deepEqual(
+    complete.events
+      .filter((event) => event.ref.startsWith('worker.jsonl'))
+      .map((event) => [event.ref, event.actor]),
+    [
+      ['worker.jsonl:1', 'worker'],
+      ['worker.jsonl:5', 'worker'],
+      ['worker.jsonl:6', 'worker'],
+    ],
+  );
+  assert.deepEqual(complete.gaps, []);
+});
+
 test('Codex 只纳入本轮根线程和关联子线程', async (t) => {
   const dir = await fixture(t);
   await writeLog(dir, 'parent.jsonl', [
