@@ -24,7 +24,7 @@ async function* linesOf(file, dir) {
 
 async function readEvents(file, dir, host, gaps) {
   const events = [];
-  let actor, turn, index = 0;
+  let actor, turn, childActor, inherited = false, index = 0;
   for await (const line of linesOf(file, dir)) {
     index++;
     if (!line.trim()) continue;
@@ -32,10 +32,23 @@ async function readEvents(file, dir, host, gaps) {
     try { raw = JSON.parse(line); }
     catch { gaps.push(`日志 ${file}:${index} 无法解析，此处覆盖未知`); continue; }
     if (host === 'claude') actor = raw.agentId ?? file.match(/[/\\]subagents[/\\]agent-([^/\\]+)\.jsonl$/)?.[1] ?? raw.sessionId;
-    if (raw.type === 'session_meta') actor = raw.payload.id;
+    if (host === 'codex' && raw.type === 'session_meta') {
+      if (!actor && raw.payload.source?.subagent?.thread_spawn) childActor = raw.payload.id;
+      actor = raw.payload.id;
+      inherited = Boolean(childActor && actor !== childActor);
+    }
+    // A forked rollout can replay its parent's history after the child's own header.
+    if (inherited && raw.type === 'event_msg' && raw.payload?.type === 'thread_settings_applied' &&
+        raw.payload.thread_id === childActor) {
+      actor = childActor;
+      turn = undefined;
+      inherited = false;
+    }
+    if (inherited) continue;
     if (raw.type === 'turn_context' || raw.payload?.type === 'task_started') turn = raw.payload.turn_id;
     events.push({ host, actor, turn: raw.payload?.turn_id ?? turn, ref: file + ':' + (index), time: raw.timestamp, raw });
   }
+  if (inherited) gaps.push(`子线程日志 ${file} 缺少恢复实际线程的边界，后续执行与用量未知`);
   return events;
 }
 

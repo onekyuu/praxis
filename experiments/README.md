@@ -1,11 +1,27 @@
 # Praxis 开发实验
 
+## 真实项目源码对照
+
+`experiments/reports/` 只收录供用户直接比较的真实项目实现。各组合使用同一项目的相同需求和起始版本。每个组合的 `a/` 存放未启用 Praxis 的实现，`b/` 存放启用 Praxis 的实现；同一组合使用相同客户端和模型。
+
+```text
+experiments/reports/
+├── Codex+GPT/
+│   ├── a/
+│   └── b/
+└── Claude Code+deepseek/
+    ├── a/
+    └── b/
+```
+
+今后验证 OpenCode 或 Pi Agent 时，在同一级添加对应的客户端与模型组合，并沿用相同的 `a/`、`b/` 结构。
+
 ## 运行过程验收器
 
 将本次实验的清单保存为 `run.json`，在仓库根目录用 Node.js 24 或更新版本运行。第二个参数指定报告目录。
 
 ```sh
-node experiments/evaluators/process/report.mjs run.json experiments/reports/my-run
+node experiments/evaluators/process/report.mjs run.json .omo/development-reports/my-run
 ```
 
 每次运行在指定目录写入 `process.md` 和 `usage.md`。前者按模块列出正文送达、写入者主动读取、审查及发现处置；后者列出逐笔用量、角色与实际模型小计、整场总量来源及差额。报告中的 `文件:行号` 指向 JSONL 的原始行号，压缩文件指向解压后的相同行号。
@@ -54,6 +70,4 @@ node experiments/evaluators/process/report.mjs run.json experiments/reports/my-r
 
 维护验收器时，运行 `node --test tests/evaluators/process/*.test.mjs`。回归测试在临时目录生成输入和输出，并在结束后清理。
 
-## 历史实验
-
-`evaluators/source-v0` 属于历史源码实验。历史结果见 [F/K 首次交付记录](reports/first-delivery-source-baseline-fk/README.md)和[身份切换校准报告](reports/admin-web-role-navigation-20261128/report.md)。实验材料独立于 Praxis 发布包。
+历史开发实验及本机验收报告可在 `.omo/development-reports/` 查阅。
