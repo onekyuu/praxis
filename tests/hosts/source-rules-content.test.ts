@@ -3,26 +3,10 @@ import { createHash } from 'node:crypto';
 import { cp, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
-import test, { type TestContext } from 'node:test';
-import { fileURLToPath } from 'node:url';
-
-import { selectResources } from '../../src/catalog.js';
-import { generateClaudeCodePlugin } from '../../src/hosts/claude-code.js';
-import { generateCodexPlugin } from '../../src/hosts/codex.js';
+import test from 'node:test';
+import { packageRoot, plugin } from './source-plugin-fixture.js';
+import { verifyEntry } from './guidance-coverage.js';
 import { localLinks } from './document-links.js';
-
-const packageRoot = fileURLToPath(new URL('../../../', import.meta.url));
-const generators = { codex: generateCodexPlugin, 'claude-code': generateClaudeCodePlugin };
-
-async function plugin(t: TestContext, client: keyof typeof generators, source = packageRoot) {
-  const directory = await mkdtemp(join(tmpdir(), 'praxis-rules-'));
-  t.after(() => rm(directory, { recursive: true, force: true }));
-  const marketplace = join(directory, 'marketplace');
-  const selected = selectResources({ client });
-  assert.ok(selected.ok);
-  await generators[client](selected.value.resources, marketplace, source);
-  return join(marketplace, 'plugins/praxis');
-}
 
 for (const client of ['codex', 'claude-code'] as const) {
   for (const [file, id] of [
@@ -69,6 +53,7 @@ test('same-version packages identify the exact W03 body handed to the writer', a
 
   for (const body of [
     '遵循包内配置。',
+    '  保留缩进与 Markdown 换行。  ',
     '遵循目标文件适用的配置。\n\n~~~md\n### 这是范例中的标题\n~~~',
   ]) {
     await writeFile(
@@ -78,6 +63,13 @@ test('same-version packages identify the exact W03 body handed to the writer', a
     const digest = createHash('sha256').update(body).digest('hex');
     for (const client of ['codex', 'claude-code'] as const) {
       const root = await plugin(t, client, source);
+      await verifyEntry(
+        root,
+        client,
+        'source-guidance',
+        [{ source: 'W03', intent: '项目格式', task: '7.2', target: 'writing.md#w03' }],
+        '1.2.3-dev',
+      );
       const guidance = join(root, 'references/guidance');
       const topic = await readFile(join(guidance, 'writing.md'), 'utf8');
       assert.ok(topic.includes('### W03\n\n> 正文 SHA-256：`' + digest + '`\n\n' + body), client);
