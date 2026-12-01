@@ -271,13 +271,78 @@ function roleOf(row) {
   return '角色未知';
 }
 
+function validatePricing(pricing) {
+  if (
+    typeof pricing?.currency !== 'string' ||
+    !/^[A-Z]{3}$/.test(pricing.currency) ||
+    typeof pricing.ref !== 'string' ||
+    !pricing.ref.trim() ||
+    !pricing.models ||
+    typeof pricing.models !== 'object' ||
+    Array.isArray(pricing.models) ||
+    !Object.keys(pricing.models).length
+  ) {
+    throw new Error('pricing 需要币种 currency、价表来源 ref 和按实际模型填写的费率 models。');
+  }
+  for (const [model, rate] of Object.entries(pricing.models)) {
+    const fields = ['input', 'cacheRead', 'output'];
+    if (rate && Object.hasOwn(rate, 'cacheWrite')) fields.push('cacheWrite');
+    if (!rate || fields.some((field) => !Number.isFinite(rate[field]) || rate[field] < 0))
+      throw new Error(model + ' 的每百万 token 费率必须为非负有限数。');
+  }
+  if (
+    pricing.referenceModel !== undefined &&
+    (typeof pricing.referenceModel !== 'string' ||
+      !Object.hasOwn(pricing.models, pricing.referenceModel))
+  )
+    throw new Error('pricing.referenceModel 必须对应 models 中的参考模型费率。');
+}
+
+function priceRow(pricing, model, claude, [input, output, read, write, , total]) {
+  if (model === '未知') return { reason: '实际模型未知' };
+  if (!Object.hasOwn(pricing.models, model)) return { reason: '缺少模型费率' };
+  const rate = pricing.models[model];
+  if (![input, output, read, total].every(count)) return { reason: '用量拆分不足' };
+
+  let ordinary = input;
+  let separateWrites = 0;
+  if (claude) {
+    if (!count(write) || input + output + read + write !== total)
+      return { reason: '用量拆分不足或与合计不符' };
+    if (write > 0 && rate.cacheWrite === undefined) return { reason: '缺少缓存写入费率' };
+    separateWrites = write;
+  } else {
+    ordinary -= read;
+    if (rate.cacheWrite !== undefined) {
+      if (!count(write)) return { reason: '用量拆分不足，缺少缓存写入数' };
+      ordinary -= write;
+      separateWrites = write;
+    }
+    if (ordinary < 0 || input + output !== total) return { reason: '缓存或总量与输入输出不符' };
+  }
+  const amount =
+    (ordinary * rate.input +
+      read * rate.cacheRead +
+      separateWrites * (rate.cacheWrite ?? 0) +
+      output * rate.output) /
+    1_000_000;
+  if (!Number.isFinite(amount)) return { reason: '金额超出计算范围' };
+  return { ordinary, amount };
+}
+
+const formatAmount = (amount) => Number(amount.toPrecision(12)).toString();
+
 export function renderUsage(manifest, run) {
+  const { pricing } = manifest;
+  if (pricing !== undefined) validatePricing(pricing);
   const gaps = [...run.gaps];
   const rows = responseRows(run.events, gaps);
   rows.push(...counterRows(run.events, rows, gaps));
   accountInclusiveCounters(rows, manifest, gaps);
   const groups = new Map();
   let subtotal;
+  let estimated = 0;
+  let pricedRows = 0;
   const lines = [
     '# 用量账',
     '',
@@ -298,9 +363,10 @@ export function renderUsage(manifest, run) {
       '缓存写入',
       '推理',
       '合计',
+      ...(pricing ? ['普通输入（计价）', '估算金额（' + pricing.currency + '）'] : []),
       '证据',
     ]),
-    tableRow(Array(13).fill('---')),
+    tableRow(Array(pricing ? 15 : 13).fill('---')),
   ];
   for (const row of rows) {
     const values = counts(row);
@@ -326,6 +392,17 @@ export function renderUsage(manifest, run) {
     const group = groups.get(key) ?? { role, model };
     if (count(values.at(-1))) group.tokens = (group.tokens ?? 0) + values.at(-1);
     groups.set(key, group);
+    const priceCells = [];
+    if (pricing) {
+      const price = priceRow(pricing, pricing.referenceModel ?? model, row.claude, values);
+      if (price.reason) {
+        priceCells.push(undefined, '未知（' + price.reason + '）');
+      } else {
+        estimated += price.amount;
+        pricedRows++;
+        priceCells.push(price.ordinary, formatAmount(price.amount));
+      }
+    }
     lines.push(
       tableRow([
         row.event.actor,
@@ -335,6 +412,7 @@ export function renderUsage(manifest, run) {
         row.model,
         model,
         ...values,
+        ...priceCells,
         refs.join('、'),
       ]),
     );
@@ -373,6 +451,30 @@ export function renderUsage(manifest, run) {
     }
   } else {
     lines.push('整场总量：未知（缺少完整且可回查的本场总量来源）。');
+  }
+  if (pricing) {
+    const money = pricing.currency + ' ' + formatAmount(estimated);
+    const complete =
+      pricedRows > 0 &&
+      pricedRows === rows.length &&
+      !gaps.length &&
+      meter?.complete &&
+      meter.ref &&
+      meter.basis === 'input+output+independent-cache' &&
+      meter.tokens === subtotal;
+    const basis = pricing.referenceModel
+      ? '统一参考模型 ' + pricing.referenceModel
+      : '按已核实的实际模型';
+    lines.push(
+      '',
+      '## 费用估算',
+      '',
+      '换算口径：' + basis,
+      '每百万 token 价表来源：' + pricing.ref,
+      '已估记录：' + pricedRows + '/' + rows.length,
+      '已估小计：' + (pricedRows ? money : '未知'),
+      '整场估算：' + (complete ? money : '未知（见逐笔估算及本场对账）。'),
+    );
   }
   if (gaps.length)
     lines.push('', '## 证据缺口', '', ...[...new Set(gaps)].map((gap) => '- ' + gap));
