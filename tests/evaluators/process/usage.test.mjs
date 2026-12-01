@@ -146,6 +146,70 @@ test('separates per-turn configuration and response aliases from actual routing'
   assert.match(report([context, r]), /\| config-alias \| response-alias \| 未知 \|.*rollout:1/);
 });
 const total = (tokens) => ({ tokens, basis, complete: true, ref: 'meter:1' });
+const tariffs = {
+  currency: 'USD',
+  ref: '实验冻结价表',
+  models: { actual: { input: 2, cacheRead: 0.2, output: 8, cacheWrite: 3 } },
+};
+const routed = [{ scope: 'run', model: 'actual', ref: 'proxy:1' }];
+
+test('prices Codex included cache and Claude independent cache once using the routed tariff', () => {
+  const c = codex('c', { ...input, cached_input_tokens: 6, cache_write_input_tokens: 1 }, 1);
+  const m = claude('m', { ...paid, cache_read_input_tokens: 6, cache_creation_input_tokens: 3 }, 2);
+  const md = report([c, c, m], { pricing: tariffs, routes: routed, total: total(33) });
+  // Codex: 3*2 + 6*.2 + 1*3 + 2*8. Claude: 10*2 + 6*.2 + 3*3 + 2*8.
+  assert.match(md, /0\.0000262/);
+  assert.match(md, /0\.0000462/);
+  assert.match(md, /整场估算：USD 0\.0000724/);
+  assert.match(md, /实验冻结价表/);
+});
+
+test('reports partial estimates without guessing prices, routes or missing cache evidence', () => {
+  const rows = [
+    claude('m', paid, 1),
+    codex('missing-cache', input, 2),
+    claude('unrouted', paid, 3),
+  ];
+  const routes = rows.slice(0, 2).map((r) => ({
+    responseId: r.raw.message?.id ?? r.raw.payload.response_id,
+    model: 'actual',
+    ref: r.ref,
+  }));
+  const md = report(rows, { pricing: tariffs, routes, total: total(36) });
+  assert.match(md, /已估小计：USD 0\.000036/);
+  assert.match(md, /整场估算：未知/);
+  assert.match(md, /实际模型未知/);
+  assert.match(md, /用量拆分不足/);
+});
+
+test('keeps token-only reports unchanged and rejects invalid price sheets', () => {
+  assert.doesNotMatch(report([]), /费用估算/);
+  assert.throws(
+    () => report([], { pricing: { ...tariffs, models: { x: { input: -1 } } } }),
+    /费率/,
+  );
+});
+
+test('explicit fixed-model comparisons preserve unknown routing and work without write tariffs', () => {
+  const pricing = {
+    ...tariffs,
+    referenceModel: 'benchmark',
+    models: { benchmark: { input: 2, cacheRead: 0.2, output: 8 } },
+  };
+  const row = codex('c', { ...input, cached_input_tokens: 6 }, 1);
+  const md = report([row], { pricing });
+  assert.match(md, /统一参考模型 benchmark/);
+  assert.match(md, /角色未知 \| 未知 \| 未知 \| 未知/);
+  assert.match(md, /已估小计：USD 0\.0000252/);
+  assert.match(md, /整场估算：未知/);
+  const writes = claude('w', { ...paid, cache_creation_input_tokens: 2 }, 2);
+  assert.match(report([writes], { pricing }), /缺少缓存写入费率/);
+  assert.match(report([row], { pricing, total: total(15) }), /整场估算：未知/);
+  assert.throws(
+    () => report([], { pricing: { ...pricing, referenceModel: 'missing' } }),
+    /参考模型费率/,
+  );
+});
 test('reconciles 80 attributed and 15 unknown against 100 with a residual of 5', () => {
   const md = report(
     [
