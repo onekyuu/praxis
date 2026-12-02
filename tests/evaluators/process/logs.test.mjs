@@ -505,3 +505,137 @@ test('Claude 根会话的最终拆分响应界定结束位置', async (t) => {
   assert.ok(!run.events.some((e) => e.ref === childFile + ':2'));
   assert.ok(run.events.some((e) => e.ref === 'parent.jsonl:4'));
 });
+
+test('无登记数据库的一场回放共用边界，继承只证明送达，分开计算主子用量', async (t) => {
+  const dir = await fixture(t);
+  const body = 'Keep this exact contract.';
+  const counter = (s, total_tokens) =>
+    row(s, 'event_msg', { type: 'token_count', info: { total_token_usage: { total_tokens } } });
+  const response = (s, id) =>
+    row(s, 'token_usage_record', {
+      response_id: id,
+      thread_id: 'worker',
+      model: 'alias',
+      usage: { input_tokens: 4, output_tokens: 1, total_tokens: 5 },
+    });
+  await writeLog(dir, 'parent.jsonl', [
+    meta('parent'),
+    counter(0, 100),
+    message(1, '本次请求'),
+    counter(2, 130),
+    end(3),
+    counter(4, 900),
+  ]);
+  await writeLog(dir, 'worker.jsonl', [
+    childMeta('worker', 'parent', 1),
+    meta('parent', 1),
+    message(1, body),
+    counter(1, 999),
+    row(1, 'event_msg', { type: 'thread_settings_applied', thread_id: 'worker' }),
+    response(2, 'w'),
+    response(2, 'w'),
+    row(2, 'event_msg', {
+      type: 'item_completed',
+      item: {
+        type: 'FileChange',
+        status: 'completed',
+        changes: { 'a.js': { type: 'add', content: 'hello' } },
+      },
+    }),
+  ]);
+  const config = {
+    ...manifest,
+    logs: ['parent.jsonl', 'worker.jsonl'],
+    modules: [{ path: 'a.js', clauses: [{ id: 'A', version: 'v1', path: 'rules.md', body }] }],
+    total: { tokens: 35, complete: true, basis: 'input+output+independent-cache', ref: 'meter:1' },
+  };
+  await writeFile(join(dir, 'run.json'), JSON.stringify(config));
+  const out = join(dir, 'out');
+  const cmd = spawnSync(process.execPath, [cli, join(dir, 'run.json'), out], { encoding: 'utf8' });
+  assert.equal(cmd.status, 0, cmd.stderr);
+  const [processMd, usageMd] = await Promise.all(
+    ['process', 'usage'].map((name) => readFile(join(out, name + '.md'), 'utf8')),
+  );
+  for (const report of [processMd, usageMd]) {
+    assert.match(report, /根会话 parent .*parent\.jsonl:3 → parent\.jsonl:5/);
+    assert.match(report, /子会话 worker .*worker\.jsonl:1 → worker\.jsonl:8/);
+  }
+  assert.match(
+    processMd,
+    /首次成功编辑 · worker\.jsonl:8[\s\S]*编辑前收到.*继承上下文 worker\.jsonl:3[\s\S]*未主动读取/,
+  );
+  assert.match(usageMd, /worker \| w .*alias \| 未知 .*worker\.jsonl:6、worker\.jsonl:7/);
+  assert.match(usageMd, /已知小计：35\b/);
+  assert.match(usageMd, /整场总量：35/);
+});
+
+test('快照一致而全部原生日志缺失时，报告分别列出净差异与未知过程', async (t) => {
+  const dir = await fixture(t);
+  const config = {
+    ...manifest,
+    workspace: '/trial',
+    reviewOnly: true,
+    workspaceSnapshots: 'case.json',
+  };
+  const before = { index: 'abc', files: { 'a.js': 'abc' } };
+  await writeFile(join(dir, 'case.json'), JSON.stringify({ ...config, before, after: before }));
+  await writeFile(join(dir, 'run.json'), JSON.stringify(config));
+  const out = join(dir, 'reports');
+  const result = spawnSync(process.execPath, [cli, join(dir, 'run.json'), out], {
+    encoding: 'utf8',
+  });
+  assert.equal(result.status, 0, result.stderr);
+  const md = await readFile(join(out, 'process.md'), 'utf8');
+  assert.match(md, /只读判定 · 未知/);
+  assert.match(md, /工作区快照 · 最终无差异 · case.json/);
+});
+
+test('显式选择复用线程的后续轮次时取该轮前最后一笔累计读数', async (t) => {
+  const dir = await fixture(t);
+  const begin = (n, turn_id) => row(n, 'event_msg', { type: 'task_started', turn_id });
+  const count = (n, total_tokens) =>
+    row(n, 'event_msg', { type: 'token_count', info: { total_token_usage: { total_tokens } } });
+  await writeLog(dir, 'parent.jsonl', [
+    meta('parent'),
+    begin(1, 'previous'),
+    count(2, 150),
+    end(3, 'previous'),
+    begin(4, 'selected'),
+    count(5, 155),
+    end(6, 'selected'),
+  ]);
+  const run = await loadRun({ ...manifest, end: undefined, turn: 'selected' }, dir);
+  assert.deepEqual(
+    run.events.map((e) => [e.ref, Boolean(e.baseline)]),
+    [
+      ['parent.jsonl:3', true],
+      ['parent.jsonl:5', false],
+      ['parent.jsonl:6', false],
+      ['parent.jsonl:7', false],
+    ],
+  );
+});
+
+test('Codex 委派仅返回任务名时用原生启动事件定位缺少的子日志', async (t) => {
+  const dir = await fixture(t);
+  const tool = row(1, 'response_item', {
+    type: 'function_call',
+    name: 'spawn_agent',
+    call_id: 's',
+    arguments: '{}',
+  });
+  const activity = row(2, 'event_msg', {
+    type: 'item_completed',
+    item: { type: 'SubAgentActivity', id: 's', kind: 'started', agent_thread_id: 'child' },
+  });
+  const reply = row(2, 'response_item', {
+    type: 'function_call_output',
+    call_id: 's',
+    output: '{"task_name":"/root/worker"}',
+  });
+  await writeLog(dir, 'parent.jsonl', [meta('parent'), tool, activity, reply, end(3)]);
+  const run = await loadRun(manifest, dir);
+  assert.match(run.gaps.join('\n'), /缺少子线程 child.*parent\.jsonl:3/);
+  await writeLog(dir, 'parent.jsonl', [meta('parent'), tool, reply, end(3)]);
+  assert.match((await loadRun(manifest, dir)).gaps.join('\n'), /委派 parent\.jsonl:2 未能关联/);
+});

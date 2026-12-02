@@ -81,13 +81,15 @@ node experiments/evaluators/process/report.mjs run.json .omo/development-reports
 
 ### 过程证据
 
-普通审查意见按原文及位置展示。需要自动核对具体差异与发现处置时，让审查者在助手消息中返回 JSON。例如以下报告覆盖 score.mjs 的 v1，明确列出了发现、诊断和期望修正。
+从原生主、子日志和本场清单即可回放。两份报告的“本场边界”列出同一时间窗内各会话的首末事件。用量账按响应去重，分别核对每个线程的计数器。可核实的整场计量填入 `total`，其引用应指向宿主汇总或经核实相互独立的计数器。路由缺证的请求保留在“实际模型未知”项。
 
-```json
-{"type":"review","path":"score.mjs","version":"v1","clauses":["S1"],"findings":[{"id":"F1","clause":"S1","location":"score.mjs:1","diagnosis":"A negative score escapes the lower bound.","replacement":"return Math.max(0, score);"}]}
-```
+显式启动 Claude Skill 时，沿命令事件的 UUID 找到同一会话紧随其指令展开的正文。工具调用须有成功返回，通过读取 Skill 入口启动时还需有相应的指导或审查动作。请求提醒、正文送达和实际写入者主动读取分别列出。Codex 的继承历史可用来定位已送达的明文，其工具动作和计数仍归原线程。加密交接或截断返回缺少完整正文时可查看报告保留的事件位置。
 
-空的 `findings` 表示明确无发现。按发现 ID 跟踪后续的写入者可见消息和成功修改。`recheck` 消息用同一 `path`、`version`、`finding` 和 `outcome`（`passed` 或 `persists`）给出复查结论。`decline` 消息携带具体 `reason` 和可回查的在先证据位置 `basis`。版本或证据缺失时保留未知；普通审查与具名 Skill 启动分别记录。
+普通 Markdown 审查报告可直接用于回放。验收器将报告中的源码位置、发现原文与同一审查者实际取得的 Git 差异关联。模块版本可填写完整 Git blob ID 或文件字节的 SHA-256。对于后者，Claude 完整 Read 返回的字节应同时匹配预期摘要和差异中的 Git blob。版本缺证时仍可确认报告已交付。原发现所指代码随后被成功修改，报告给出编辑位置并标记“已改待复查”。找到修正后对应代码的读取或差异以及针对该发现的复查结论时，追加两处原生位置。旧实验已有的结构化报告也可回放。
+
+评审者沿这些行号打开原始报告和补丁，抽查条款正文、触发条件、已有代码与本次改动的归属。脚本支持有源码位置的发现、明确的无发现结论及可关联的复查措辞。对于其他写法、脚本生成的改动及证据不足的片段，结合原始日志人工核实。
+
+独立只读审查使用 `reviewOnly: true` 和 `workspace`。报告检查整个工作区的原生编辑、补丁及可识别的 shell 写入，保留失败尝试和后续删除。需要核对净变化时，可用 `workspaceSnapshots` 指向本场快照 JSON。快照包含与清单一致的 `root`、`workspace`、`start`、`end`，以及 `before`、`after` 两份记录。每份记录包含暂存树标识 `index` 和以相对路径为键、文件摘要为值的 `files`。即使最终快照一致，成功的临时写入仍会使只读检查失败。
 
 维护验收器时，运行 `node --test tests/evaluators/process/*.test.mjs`。回归测试在临时目录生成输入和输出，并在结束后清理。
 

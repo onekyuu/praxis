@@ -24,6 +24,7 @@ async function* linesOf(file, dir) {
 
 async function readEvents(file, dir, host, gaps) {
   const events = [];
+  let history = [];
   let actor, turn, childActor, inherited = false, index = 0;
   for await (const line of linesOf(file, dir)) {
     index++;
@@ -38,15 +39,21 @@ async function readEvents(file, dir, host, gaps) {
       inherited = Boolean(childActor && actor !== childActor);
     }
     // A forked rollout can replay its parent's history after the child's own header.
+    let inheritedContext;
     if (inherited && raw.type === 'event_msg' && raw.payload?.type === 'thread_settings_applied' &&
         raw.payload.thread_id === childActor) {
       actor = childActor;
       turn = undefined;
       inherited = false;
+      inheritedContext = codexEvents(history);
+      history = [];
     }
-    if (inherited) continue;
+    if (inherited) {
+      history.push({ actor, ref: file + ':' + index, raw });
+      continue;
+    }
     if (raw.type === 'turn_context' || raw.payload?.type === 'task_started') turn = raw.payload.turn_id;
-    events.push({ host, actor, turn: raw.payload?.turn_id ?? turn, ref: file + ':' + (index), time: raw.timestamp, raw });
+    events.push({ host, actor, turn: raw.payload?.turn_id ?? turn, ref: file + ':' + index, time: raw.timestamp, raw, inheritedContext });
   }
   if (inherited) gaps.push(`子线程日志 ${file} 缺少恢复实际线程的边界，后续执行与用量未知`);
   return events;
@@ -140,6 +147,9 @@ export async function loadRun(manifest, dir) {
   }
   if (!manifest.end && manifest.host === 'codex') {
     const turn = manifest.turn ?? window.find(e => e.actor === manifest.root && e.turn)?.turn;
+    const first = window.findIndex(e => e.actor === manifest.root && e.turn === turn);
+    if (manifest.turn && first >= 0 && window.slice(0, first).some(e => e.actor === manifest.root && e.turn))
+      window = window.slice(first);
     const next = window.findIndex(e => e.actor === manifest.root && e.turn && e.turn !== turn);
     if (next >= 0) window = window.slice(0, next);
   }
@@ -169,8 +179,14 @@ export async function loadRun(manifest, dir) {
     const paired = codexEvents(window.filter(e => !(e.actor === manifest.root && manifest.turn && e.turn && e.turn !== manifest.turn)));
     const present = new Set(paired.map(event => event.actor));
     for (const actor of actors) {
-      for (const event of paired.filter(event => event.actor === actor)) {
+      const local = paired.filter(event => event.actor === actor);
+      for (const event of local) {
         const id = spawnedActor(event);
+        if (!id && event.call?.name?.split('.').at(-1) === 'spawn_agent' && event.result === undefined) {
+          const resolved = local.some(next => (next.call?.id === event.call.id ||
+            next.raw.payload?.item?.id === event.call.id) && (spawnedActor(next) || next.success === false));
+          if (!resolved) gaps.push(`委派 ${event.ref} 未能关联实际执行者，子线程证据未知`);
+        }
         if (!id) continue;
         actors.add(id);
         if (!present.has(id)) gaps.push(`缺少子线程 ${id}（委派见 ${event.ref}），写入者证据未知`);
@@ -188,8 +204,10 @@ export async function loadRun(manifest, dir) {
   for (const event of selected) {
     if (!firstTurns.has(event.actor) && event.turn) firstTurns.set(event.actor, event.turn);
   }
+  const turnStart = manifest.turn && root.find(event => event.turn === manifest.turn);
   for (const event of events) {
-    if (manifest.host !== 'codex' || !actors.has(event.actor) || !(Date.parse(event.time) < start)) continue;
+    const boundary = event.actor === manifest.root && turnStart ? Date.parse(turnStart.time) : start;
+    if (manifest.host !== 'codex' || !actors.has(event.actor) || !(Date.parse(event.time) < boundary)) continue;
     const count = event.raw.payload?.type === 'token_count' && event.raw.payload.info?.total_token_usage;
     const context = event.raw.type === 'turn_context' && event.turn && event.turn === firstTurns.get(event.actor);
     if (!count && !context) continue;

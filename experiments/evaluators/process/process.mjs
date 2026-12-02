@@ -1,126 +1,40 @@
-import path from 'node:path';
-
-function message(event) {
-  const raw = event.raw ?? {};
-  const payload = raw.payload?.type === 'message' ? raw.payload : raw.message;
-  const content = payload?.content;
-  return {
-    role: payload?.role,
-    text:
-      typeof content === 'string'
-        ? content
-        : (Array.isArray(content) ? content : [])
-            .filter((block) => ['text', 'input_text', 'output_text'].includes(block.type))
-            .map((block) => block.text)
-            .join('\n'),
-  };
-}
-
-function samePath(actual, target, event) {
-  if (typeof actual !== 'string' || !target) return false;
-  const normalized = path.normalize(actual);
-  const expected = path.normalize(target);
-  if (event?.workspace) {
-    const actualRoot = event.call?.args?.workdir || event.raw?.cwd || event.workspace;
-    return path.resolve(actualRoot, normalized) === path.resolve(event.workspace, expected);
-  }
-  if (path.isAbsolute(normalized) === path.isAbsolute(expected)) return normalized === expected;
-  const candidates = (event?.modulePaths ?? []).filter((file) =>
-    normalized.endsWith('/' + path.normalize(file)),
-  );
-  if (candidates.includes(target)) return !candidates.some((file) => file.length > target.length);
-  return !path.isAbsolute(expected) && normalized.endsWith('/' + expected);
-}
-
-function editedText(event, target) {
-  const name = event.call?.name?.split('.').at(-1);
-  const args = event.call?.args;
-  if (['Edit', 'Write'].includes(name) && samePath(args?.file_path, target, event))
-    return args.new_string ?? args.content ?? '';
-  if (name !== 'apply_patch') return undefined;
-  const patch = typeof args === 'string' ? args : args?.patch;
-  if (typeof patch !== 'string') return undefined;
-  const sections = patch.split(/^\*\*\* (?:Add File|Update File|Delete File): /m).slice(1);
-  for (const section of sections) {
-    const [file, ...hunk] = section.split('\n');
-    if (samePath(file.trim(), target, event))
-      return hunk
-        .filter((line) => line.startsWith('+'))
-        .map((line) => line.slice(1))
-        .join('\n');
-  }
-}
-
-function visibleText(event) {
-  if (typeof event.result === 'string') {
-    if (!event.call || event.success !== true) return '';
-    if (['exec_command', 'Bash'].includes(event.call.name?.split('.').at(-1))) {
-      return event.result.replace(
-        /^[\s\S]*?^Process exited with code 0\s*\n(?:Original token count: [^\n]*\n)?(?:Final output|Output):\n/m,
-        '',
-      );
-    }
-    if (event.call.name === 'Read') return event.result.replace(/^[ \t]*\d+\t/gm, '');
-    return event.result;
-  }
-  const { role, text } = message(event);
-  return ['user', 'developer', 'system'].includes(role) ? text : '';
-}
-
-function shellReads(event) {
-  const call = event.call;
-  if (!['exec_command', 'Bash'].includes(call?.name?.split('.').at(-1))) return [];
-  const cmd = call.args?.cmd ?? call.args?.command ?? '';
-  const paths = [];
-  for (const segment of cmd.split(/&&|[;|\n]/)) {
-    const words = segment.trim().match(/"[^"]*"|'[^']*'|[^\s]+/g) ?? [];
-    if (!['cat', 'sed', 'head', 'tail', 'nl', 'rg', 'grep', 'bat'].includes(words.shift()))
-      continue;
-    paths.push(
-      ...words
-        .filter((word) => !word.startsWith('-'))
-        .map((word) => word.replace(/^["']|["']$/g, '')),
-    );
-  }
-  return paths;
-}
-
-function reads(event, filename) {
-  const files = event.call?.name === 'Read' ? [event.call.args?.file_path] : shellReads(event);
-  return files.some((file) =>
-    filename === 'source-review/SKILL.md'
-      ? typeof file === 'string' &&
-        (path.normalize(file) === filename || path.normalize(file).endsWith('/' + filename))
-      : samePath(file, filename, event),
-  );
-}
-
-function positions(event) {
-  return [...new Set([event.call?.ref, event.ref].filter(Boolean))].join(' → ');
-}
+import {
+  hasBody,
+  message,
+  samePath,
+  editedText,
+  visibleText,
+  reads,
+  positions,
+} from './event-evidence.mjs';
+import { naturalReview, readOnlyEvidence } from './review-evidence.mjs';
 
 function guidance(events, actor, first, clause, gaps, editUncertain) {
   const visible = events.filter((event) => event.actor === actor);
-  const delivered = visible.find(
-    (event) => clause.body && visibleText(event).includes(clause.body),
-  );
+  const inheritedBody = (event) =>
+    event.inheritedContext?.find((original) => hasBody(original, clause));
+  const delivered = visible.find((event) => hasBody(event, clause) || inheritedBody(event));
   const reference = visible.find((event) => {
     const text = visibleText(event);
     return (clause.id && text.includes(clause.id)) || (clause.path && text.includes(clause.path));
   });
-  const others = events.filter(
-    (event) => event.actor !== actor && clause.body && visibleText(event).includes(clause.body),
-  );
+  const others = events.filter((event) => event.actor !== actor && hasBody(event, clause));
   const attempts = visible.filter((event) => reads(event, clause.path));
-  const read = attempts.find(
-    (event) => event.success === true && clause.body && visibleText(event).includes(clause.body),
-  );
+  const read = attempts.find((event) => event.success === true && hasBody(event, clause));
   const selected = delivered && first && events.indexOf(delivered) < events.indexOf(first);
-  let delivery = gaps.length ? '未知' : '未见';
+  const opaque = visible.find(
+    (event) =>
+      event.raw.payload?.type === 'agent_message' &&
+      event.raw.payload.content?.some((block) => block.type === 'encrypted_content'),
+  );
+  let delivery =
+    gaps.length || opaque ? '未知' + (opaque ? '（交接正文不可见） · ' + opaque.ref : '') : '未见';
   if (delivered) {
     let timing = editUncertain ? '已收到，编辑时序未知' : '已收到，编辑时序不适用';
     if (first) timing = selected ? '编辑前收到' : '编辑后收到';
     delivery = timing + ' · ' + positions(delivered);
+    const original = inheritedBody(delivered);
+    if (original) delivery += ' · 继承上下文 ' + original.ref;
   } else if (attempts.length) {
     delivery = '未知 · ' + attempts.map(positions).join('，');
   } else if (reference) {
@@ -177,35 +91,78 @@ function reviewAction(event, module) {
   );
 }
 
-function reviewStart(events, module) {
+function reminder(event) {
+  const a = event.raw.attachment;
+  if (
+    event.raw.type === 'attachment' &&
+    a?.type === 'hook_additional_context' &&
+    a.hookEvent === 'UserPromptSubmit'
+  ) {
+    return (Array.isArray(a.content) ? a.content.join('\n') : (a.content ?? '')).includes(
+      'source-guidance/SKILL.md',
+    );
+  }
+  const { role, text } = message(event);
+  return (
+    role === 'developer' &&
+    text.startsWith('源码实现：实际写入者在每个目标模块首次编辑前，按 ') &&
+    text.includes('source-guidance/SKILL.md') &&
+    text.includes('source-review/SKILL.md')
+  );
+}
+
+function skillStart(events, skill, actionMatches) {
   let failed;
   for (const [index, event] of events.entries()) {
+    const following = (predicate) =>
+      events.slice(index + 1).find((next) => next.actor === event.actor && predicate(next));
     if (
-      event.call?.name === 'Skill' &&
-      /^(?:praxis:)?source-review$/.test(event.call.args?.skill)
+      event.raw.type === 'user' &&
+      !event.raw.isMeta &&
+      event.raw.uuid &&
+      message(event)
+        .text.split('\n')
+        .includes('<command-name>/praxis:' + skill + '</command-name>')
     ) {
-      const result = events
-        .slice(index)
-        .find(
-          (next) =>
-            next.actor === event.actor && next.call?.ref === event.call.ref && next.success != null,
-        );
-      if (result?.success !== false)
-        return `已开始 · ${event.actor} · ${positions(result ?? event)}`;
-      failed = result;
+      const body = following(
+        (next) =>
+          next.raw.type === 'user' &&
+          next.raw.isMeta === true &&
+          next.raw.parentUuid === event.raw.uuid &&
+          message(next).text.startsWith('Base directory for this skill: ') &&
+          message(next)
+            .text.split('\n')[0]
+            .trimEnd()
+            .endsWith('/' + skill) &&
+          message(next).text.split('\n').slice(1).join('\n').trim(),
+      );
+      if (body) return '已开始 · ' + event.actor + ' · ' + event.ref + ' → ' + body.ref;
     }
     if (
-      !reads(event, 'source-review/SKILL.md') ||
+      event.call?.name === 'Skill' &&
+      [skill, 'praxis:' + skill].includes(event.call.args?.skill)
+    ) {
+      const result =
+        event.success != null
+          ? event
+          : following((next) => next.call?.ref === event.call.ref && next.success != null);
+      if (result?.success === true) return '已开始 · ' + event.actor + ' · ' + positions(result);
+      if (result?.success === false) failed = result;
+    }
+    if (
       !event.success ||
-      !/^name:\s*source-review\s*$/m.test(event.result)
+      !reads(event, skill + '/SKILL.md') ||
+      !visibleText(event)
+        .split('\n')
+        .some((line) => line.trim() === 'name: ' + skill)
     )
       continue;
-    const action = events
-      .slice(index + 1)
-      .find((next) => next.actor === event.actor && reviewAction(next, module));
-    if (action) return `已开始 · ${event.actor} · ${positions(event)}；${positions(action)}`;
+    if (actionMatches(event)) return '已开始 · ' + event.actor + ' · ' + positions(event);
+    const action = following(actionMatches);
+    if (action)
+      return '已开始 · ' + event.actor + ' · ' + positions(event) + '；' + positions(action);
   }
-  return failed ? `未证实（调用失败） · ${failed.actor} · ${positions(failed)}` : '未证实';
+  return failed ? '未证实（调用失败） · ' + failed.actor + ' · ' + positions(failed) : '未证实';
 }
 
 function findingEvidence(events, module, reportEvent, finding) {
@@ -297,7 +254,18 @@ function reviewEvidence(events, module, manifest, selected, gaps) {
     : manifest.reviewOnly === true
       ? '不适用'
       : '未证实';
-  const started = reviewStart(events, module);
+  const started = skillStart(events, 'source-review', (event) => reviewAction(event, module));
+  const natural = naturalReview(events, module);
+  const request = events.find((event) => {
+    const { role, text } = message(event);
+    if (role !== 'user' || event.call || event.raw.isMeta) return false;
+    return (
+      (event.raw.type === 'user' &&
+        /^<command-name>\/praxis:source-review<\/command-name>$/m.test(text)) ||
+      (text.includes(module.path) && /(?:请(?:只读)?审查|please review|^review\s)/i.test(text))
+    );
+  });
+  const prompt = events.find(reminder);
   const reports = events.filter((event) => reported(event, module));
   const sameVersion = reports.filter((event) => reported(event, module).version === module.version);
   const stale = reports.filter((event) => !sameVersion.includes(event));
@@ -316,8 +284,15 @@ function reviewEvidence(events, module, manifest, selected, gaps) {
     '### 审查',
     '',
     '- 钩子要求 · ' + required,
+    '- 审查请求 · ' +
+      (request
+        ? '已要求 · ' + request.actor + ' · ' + request.ref
+        : prompt
+          ? '交付前提醒 · ' + prompt.actor + ' · ' + prompt.ref
+          : '未证实'),
     '- Skill 开始 · ' + started,
-    '- 审查覆盖 · ' + coverage,
+    '- 审查覆盖 · ' + (natural.covered && !matching.length ? '该版差异已核对' : coverage),
+    ...natural.lines,
     ...stale.map(
       (event) => `- 旧版报告 ${reported(event, module).version} · ${event.actor} · ${event.ref}`,
     ),
@@ -363,13 +338,17 @@ function reviewEvidence(events, module, manifest, selected, gaps) {
     );
   }
   lines.push('', '### 发现与复查', '');
-  if (!matching.length) lines.push('- 纠偏 · 未知');
+  if (!matching.length && !natural.delivered) lines.push('- 纠偏 · 未知');
   for (const event of matching) {
     const { findings } = reported(event, module);
     if (!findings.length) lines.push('- 纠偏 · 不适用（明确无发现） · ' + event.ref);
     for (const finding of findings) lines.push(...findingEvidence(events, module, event, finding));
   }
-  return { lines, matching };
+  return {
+    lines,
+    covered: matching.length > 0 || natural.covered,
+    delivered: matching.length > 0 || natural.delivered,
+  };
 }
 
 export function renderProcess(manifest, run) {
@@ -386,11 +365,14 @@ export function renderProcess(manifest, run) {
     '',
     `宿主 ${manifest.host} ${manifest.version} · 根会话 ${manifest.root}`,
   ];
+  if (manifest.reviewOnly) lines.push(...readOnlyEvidence(events, workspace, run.gaps));
   let covered = 0;
+  let delivered = 0;
   for (const module of manifest.modules) {
     lines.push('', `## ${module.path} @ ${module.version}`);
     const attempts = events.filter((event) => editedText(event, module.path) !== undefined);
-    const writers = new Set(attempts.map((event) => event.actor));
+    const succeeded = attempts.filter((event) => event.success === true);
+    const writers = new Set((succeeded.length ? succeeded : attempts).map((event) => event.actor));
     if (!writers.size) {
       const soleRoot =
         !run.gaps.length && events.length && events.every((event) => event.actor === manifest.root);
@@ -413,6 +395,19 @@ export function renderProcess(manifest, run) {
         '',
         '首次成功编辑 · ' + (first ? positions(first) : uncertain ? '未知' : '未发生'),
       );
+      const local = events.filter((event) => event.actor === actor);
+      const prompt = local.find(reminder);
+      const started = skillStart(
+        local,
+        'source-guidance',
+        (event) =>
+          event.success === true &&
+          module.clauses.some((clause) => reads(event, clause.path) && hasBody(event, clause)),
+      );
+      lines.push(
+        '- 请求提醒 · ' + (prompt ? '已送达 · ' + prompt.ref : '未证实'),
+        '- 指导 Skill 启动 · ' + started,
+      );
       for (const clause of module.clauses) {
         const item = guidance(events, actor, first, clause, run.gaps, uncertain);
         lines.push(...item.lines);
@@ -421,12 +416,19 @@ export function renderProcess(manifest, run) {
     }
     const review = reviewEvidence(events, module, manifest, selected, run.gaps);
     lines.push(...review.lines);
-    if (review.matching.length) covered++;
+    if (review.covered) covered++;
+    if (review.delivered) delivered++;
   }
   lines.push(
     '',
     '全场审查 · ' +
-      (!covered ? '未知' : covered === manifest.modules.length ? '全部完成' : '部分完成'),
+      (!covered
+        ? delivered && delivered < manifest.modules.length
+          ? '部分完成'
+          : '未知'
+        : covered === manifest.modules.length
+          ? '全部完成'
+          : '部分完成'),
   );
   return lines.join('\n') + '\n';
 }

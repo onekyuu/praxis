@@ -239,7 +239,10 @@ function accountInclusiveCounters(rows, manifest, gaps) {
 
 function reviewBlock(block) {
   if (block.type === 'tool_use')
-    return block.name === 'Skill' && block.input?.skill === 'source-review';
+    return (
+      block.name === 'Skill' &&
+      ['source-review', 'praxis:source-review'].includes(block.input?.skill)
+    );
   if (block.type !== 'text' || typeof block.text !== 'string') return false;
   try {
     const doc = JSON.parse(block.text);
@@ -250,6 +253,11 @@ function reviewBlock(block) {
         (doc.type === 'recheck' && doc.finding && doc.outcome)),
     );
   } catch {
+    if (
+      /^#{1,6}\s+(?:源码审查报告|(?:source|code) review)\b/im.test(block.text) ||
+      /^#{1,6}\s+源码审查报告/m.test(block.text)
+    )
+      return /(?:\S+:\d+|无发现|未发现问题|no findings)/i.test(block.text);
     return /^(?:review|审查(?:结论)?)[：:]\s*.+(?:satisfies|passes|fails|findings?|violates|通过|符合|违反|发现)/im.test(
       block.text,
     );
