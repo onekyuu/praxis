@@ -1,14 +1,12 @@
 ---
 name: source-guidance
-description: Use before the first edit to production or test source in a module. 指导实际写入者选取项目规则，也适用于向接手者交接条款或单独咨询源码写法。
+description: Use before editing production or test source, including delegated implementation, or when asked for read-only coding guidance.
 ---
 
 # 编码指导
 
-确定目标文件后，在该模块首次编辑前，由实际写入者核对所属包、项目指令、生效配置和直接相关的调用方。从[规范索引](../../guidance/README.md)按本次工程决定读取适用小节。按照[项目约定与适用范围](../../guidance/implementation.md)指出应沿用的配置或接口位置、适用例外，以及能说明同一语义的本地范例。仅调整格式时，找到覆盖目标文件的 formatter 配置即可。
+实际写入者在首次修改每个目标模块前，先看目标文件、相关定义和直接调用方，确认所属包及目标目录生效的项目指令、版本和配置。按本次要做的工程决定从[规范索引](../../guidance/README.md)读到适用小节正文。按[项目约定](../../guidance/implementation.md)逐项判断哪些已有约定，哪些用随包默认值补足。只改格式时核对生效的 formatter 配置即可。
 
-委派时，把目标文件、所选小节的同版正文、包版本、正文摘要、项目依据和例外交给接手者。写入者核实后在当前任务中登记这份选择。只收到链接、编号或截断正文时，先从索引补读。由接手者决定目标模块时，在委派消息中指定由接手者在首次编辑前调用本入口。跨入约定不同的包，或原配置、条款发生变化时，按新的目标路径重新选取。
+委派时，把目标、适用正文、配置或调用位置及相关例外交给接手者，或把可访问的入口路径交给接手者，让其在首次编辑前自行选读。写入者收到的只有编号、链接或截断内容时，先补读完整小节并核实本地依据。改动跨入新模块或引入新的工程决定时，补查相应约定。
 
-交付的指导应让写入者知道在何处按哪条约定修改。为后续审查保留各模块的选择和依据。单独咨询写法时，交付指导即完成。
-
-使用本次钩子提示中带有 `PRAXIS_HOOK_CONTEXT` 的登记命令调用插件的 `hooks/record.mjs`，通过标准输入提交 `type: "guidance"`、目标 `module`、生效的 `policy` 和所选 `rules`。每条提交 `section`、包 `version`、正文 SHA-256 `digest`、实际取得的 `body`、项目依据 `project` 及适用的 `exception`。缺少宿主关联或登记失败时，把指导直接交给写入者并说明登记缺口。
+单独索取指导时，保持工作区只读，直接说明建议写法、本地依据和例外。实现任务中将指导用于改动，交付前按[源码审查](../source-review/SKILL.md)核对最终差异。

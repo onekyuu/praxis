@@ -26,7 +26,7 @@ Praxis 为 Codex 和 Claude Code 提供编码指导和源码审查。编辑时�
 - **Codex**：建议 Codex CLI 0.163.0 或更高版本，支持 `codex plugin` 的安装、查询和移除命令。
 - **Claude Code**：建议 2.1.332 或更高版本，支持用户级插件。
 
-首次安装时，先从 npm 安装一次共享 CLI。已有 0.7.2 或更早版本的用户，切换插件来源前请先阅读[旧安装迁移](docs/install.md#发行版开发版与旧安装迁移)。
+首次安装时，先从 npm 安装一次共享 CLI，再分别接入所需客户端。
 
 ```sh
 npm install --global @onekyuu/praxis

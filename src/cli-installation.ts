@@ -250,5 +250,10 @@ export function hookStatusLines(status: InstallStatus, messages: CliMessages): s
     `${labels.hookFiles}: ${messages.resources[status.hooks.deployment]}`,
     `${labels.hookState}: ${labels.hookStates[status.hooks.state]}`,
     labels.hookCoverage[status.hooks.state],
+    ...(status.skills === 'complete' &&
+    status.host.state === 'enabled' &&
+    status.hooks.state !== 'available'
+      ? [`${labels.explicitSkills}: source-guidance, source-review`]
+      : []),
   ];
 }

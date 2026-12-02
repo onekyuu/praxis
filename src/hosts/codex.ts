@@ -370,7 +370,7 @@ export function codexPluginFiles(resources: readonly Resource[]): readonly strin
   return [
     PLUGIN_MANIFEST,
     PLUGIN_ICON,
-    ...hookFiles('codex'),
+    ...hookFiles,
     ...resourcePaths(resources).map(({ destination }) => destination),
   ];
 }

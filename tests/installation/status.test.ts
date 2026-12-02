@@ -444,7 +444,7 @@ for (const enabled of [true, false]) {
 
 test('missing hook script keeps Skills available and requests same-version repair', async (t) => {
   const fixture = await installFixture(t);
-  await rm(join(fixture.targetDirectory, 'hooks', 'record.mjs'), { force: true });
+  await rm(join(fixture.targetDirectory, 'hooks', 'prompt.js'), { force: true });
   const result = await getInstallStatus({
     homeDirectory: fixture.homeDirectory,
     async runCodex(args) {

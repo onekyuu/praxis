@@ -75,37 +75,7 @@ export function resourcePaths(resources: readonly Resource[]): readonly {
   ];
 }
 
-const sharedHookModules = [
-  'actions.js',
-  'action-evidence.js',
-  'action-findings.js',
-  'action-reports.js',
-  'delivery.js',
-  'delivery-attribution.js',
-  'delivery-comparison.js',
-  'delivery-hunks.js',
-  'delivery-snapshot.js',
-  'events.js',
-  'guidance.js',
-  'paths.js',
-  'requests.js',
-  'store.js',
-  'task-delivery.js',
-  'host-input.js',
-  'record.mjs',
-];
-
-function hookModules(client: ClientId) {
-  const adapter =
-    client === 'codex'
-      ? ['codex.mjs', 'codex-adapter.js', 'codex-patch.js']
-      : ['claude-code.mjs', 'claude-code-adapter.js'];
-  return [...sharedHookModules, ...adapter].map((name) => 'hooks/' + name);
-}
-
-export function hookFiles(client: ClientId) {
-  return ['hooks/hooks.json', 'hooks/package.json', ...hookModules(client)];
-}
+export const hookFiles = ['hooks/hooks.json', 'hooks/package.json', 'hooks/prompt.js'] as const;
 
 async function addHookFiles(
   files: Map<string, string | Buffer>,
@@ -117,9 +87,7 @@ async function addHookFiles(
     await readPackageFile(packageDirectory, 'content/hosts/' + client + '/hooks.json'),
   );
   files.set('hooks/package.json', '{"type":"module"}\n');
-  for (const destination of hookModules(client)) {
-    files.set(destination, await readPackageFile(packageDirectory, 'dist/' + destination));
-  }
+  files.set('hooks/prompt.js', await readPackageFile(packageDirectory, 'dist/hooks/prompt.js'));
 }
 
 export async function writePluginFiles(

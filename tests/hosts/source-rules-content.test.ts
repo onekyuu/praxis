@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { cp, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { cp, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import test from 'node:test';
@@ -80,7 +80,7 @@ test('same-version packages identify the exact W03 body handed to the writer', a
   }
 });
 
-test('an unnumbered rule can be registered by its section and body digest', async (t) => {
+test('an unnumbered section has a verifiable packaged body digest', async (t) => {
   for (const client of ['codex', 'claude-code'] as const) {
     const root = await plugin(t, client);
     const path = join(root, 'references/guidance', 'design.md');
@@ -98,5 +98,38 @@ test('an unnumbered rule can be registered by its section and body digest', asyn
         'design.md#提取与保留',
       ),
     );
+  }
+});
+
+test('generated guidance selects defaults per decision and keeps consultation read-only', async (t) => {
+  for (const client of ['codex', 'claude-code'] as const) {
+    const root = await plugin(t, client);
+    const read = (path: string) => readFile(join(root, path), 'utf8');
+    const guidance = await read('skills/source-guidance/SKILL.md');
+    const review = await read('skills/source-review/SKILL.md');
+    const index = await read('references/guidance/README.md');
+    const policy = await read('references/guidance/implementation.md');
+    const topics = await readdir(join(root, 'references/guidance'));
+    for (const path of [
+      'skills/source-guidance/SKILL.md',
+      'skills/source-review/SKILL.md',
+      ...topics.map((file) => 'references/guidance/' + file),
+    ]) {
+      assert.doesNotMatch(
+        await read(path),
+        /PRAXIS_HOOK_CONTEXT|hooks\/record\.mjs|复制正文 SHA-256|补读登记/,
+        client + '/' + path,
+      );
+    }
+    assert.ok(localLinks(index).includes('react.md#c12'));
+    assert.match(guidance, /只读/);
+    assert.match(review, /临时文件/);
+    assert.match(review, /最终差异/);
+    assert.match(policy, /格式.*JSX/);
+    const react = await read('references/guidance/react.md');
+    const rule = react.split('\n### C12\n')[1].split('\n## ')[0];
+    for (const decision of ['默认', '内联数组', '重复 JSX', '相反约定', '文案']) {
+      assert.ok(rule.includes(decision), client + ' C12 ' + decision);
+    }
   }
 });
