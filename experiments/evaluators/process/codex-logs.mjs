@@ -1,3 +1,5 @@
+import { fileURLToPath } from 'node:url';
+
 function decode(value) {
   if (typeof value !== 'string') return value;
   try { return JSON.parse(value); } catch { return value; }
@@ -20,7 +22,7 @@ function nativeItem(event, item) {
     name = 'exec_command';
     const command = item.command ?? [];
     const cmd = command.length === 3 && /^-[a-z]*c$/.test(command[1]) ? command[2] : command.join(' ');
-    args = { cmd, cwd: item.cwd, parsed_cmd: item.parsed_cmd };
+    args = { cmd, cwd: item.cwd?.startsWith('file:///') ? fileURLToPath(item.cwd) : item.cwd, parsed_cmd: item.parsed_cmd };
     result = item.aggregated_output ?? '';
     if (item.exit_code != null) success = item.exit_code === 0;
   } else if (item.type === 'FileChange') {
@@ -59,6 +61,9 @@ export function codexEvents(events) {
 }
 
 export function spawnedActor(event) {
+  const item = event.raw?.payload?.item;
+  if (event.raw?.type === 'event_msg' && event.raw.payload.type === 'item_completed' &&
+      item?.type === 'SubAgentActivity' && item.kind === 'started') return item.agent_thread_id;
   if (event.call?.name?.split('.').at(-1) === 'spawn_agent' && event.result && event.success !== false) {
     return decode(event.result)?.agent_id;
   }

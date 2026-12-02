@@ -377,3 +377,152 @@ test('用户讨论钩子提示的文字不能证明钩子实际送达', () => {
   );
   assert.match(render([edit(), question]), /钩子要求 · 未证实/);
 });
+
+function claudeUser(text, ref, meta = {}) {
+  return {
+    actor: 'root',
+    ref,
+    raw: { type: 'user', message: { role: 'user', content: text }, ...meta },
+  };
+}
+const slash = claudeUser(
+  '<command-message>praxis:source-review</command-message>\n<command-name>/praxis:source-review</command-name>',
+  'slash',
+  { uuid: 'cmd' },
+);
+const expanded = claudeUser(
+  'Base directory for this skill: /plugin/skills/source-review\n\n# Review\nInspect the diff.',
+  'expanded',
+  { parentUuid: 'cmd', isMeta: true },
+);
+test('Claude 原生命令与对应宿主展开共同证明启动', () => {
+  assert.match(render([slash, expanded]), /Skill 开始 · 已开始.*slash.*expanded/);
+  for (const events of [
+    [slash],
+    [expanded],
+    [slash, { ...expanded, actor: 'child' }],
+    [slash, { ...expanded, raw: { ...expanded.raw, parentUuid: 'other' } }],
+    [message('root', 'user', '告诉我 /praxis:source-review 的作用', 'mention')],
+  ]) {
+    assert.match(render(events), /Skill 开始 · 未证实/);
+  }
+});
+test('请求提醒与写入者指导入口分别判定', () => {
+  const hook = {
+    actor: 'writer',
+    ref: 'submit',
+    raw: {
+      type: 'attachment',
+      attachment: {
+        type: 'hook_additional_context',
+        hookEvent: 'UserPromptSubmit',
+        content: [
+          '按 /plugin/skills/source-guidance/SKILL.md 读取，再按 /plugin/skills/source-review/SKILL.md 审查',
+        ],
+      },
+    },
+  };
+  const entry = result(
+    'writer',
+    'Read',
+    { file_path: '/plugin/skills/source-guidance/SKILL.md' },
+    '1\tname: source-guidance',
+    'entry',
+  );
+  const body = result('writer', 'Read', { file_path: clause.path }, clause.body, 'body');
+  assert.match(render([hook, edit()]), /请求提醒 · 已送达.*submit/);
+  assert.match(render([hook, edit()]), /指导 Skill 启动 · 未证实/);
+  assert.match(render([hook, entry, body, edit()]), /指导 Skill 启动 · 已开始.*entry.*body/);
+});
+const hunk = result(
+  'reviewer',
+  'Bash',
+  { command: 'git diff --cached' },
+  'diff --git a/a.js b/a.js\nindex 1111111..abcdef1 100644\n--- a/a.js\n+++ b/a.js\n@@ -1 +1 @@\n-good()\n+bad()',
+  'hunk',
+);
+const note = message(
+  'reviewer',
+  'assistant',
+  '## 审查报告\n**F1 — `a.js:1`：`bad()` 丢失失败结果**',
+  'note',
+);
+const corrected = result(
+  'reviewer',
+  'Edit',
+  { file_path: 'a.js', old_string: 'bad()', new_string: 'throw error' },
+  'ok',
+  'correction',
+);
+test('自然语言发现、实际差异和版本独立取证', () => {
+  const expected = {
+    modules: [{ ...moduleA, version: 'abcdef1234567890abcdef1234567890abcdef12' }, moduleB],
+  };
+  const md = render([hunk, note], expected);
+  assert.match(md, /审查交付 · 已交付发现.*note/);
+  assert.match(md, /版本证据.*abcdef1.*hunk/);
+  assert.match(md, /全场审查 · 部分完成/);
+  assert.match(render([hunk, note]), /版本证据 · 未知/);
+  assert.doesNotMatch(render([note]), /已交付发现/);
+});
+test('修正关联原发现并且仅在修正后的针对性核对后记录复查', () => {
+  const seq = [hunk, note, corrected];
+  assert.match(render(seq), /已改待复查.*correction/);
+  const unrelated = message('reviewer', 'assistant', 'F1 复查通过', 'claim');
+  assert.doesNotMatch(render([...seq, unrelated]), /已修且复查通过/);
+  const reread = result('reviewer', 'Read', { file_path: 'a.js' }, '1\tthrow error', 'reread');
+  assert.match(render([...seq, reread, unrelated]), /已修且复查通过.*correction.*reread.*claim/);
+});
+test('只有实际审查动作与明确无发现的报告才支持无发现', () => {
+  const clear = message('reviewer', 'assistant', '审查结论：a.js 未发现问题。', 'clear');
+  assert.match(render([hunk, clear]), /明确无发现.*clear/);
+  assert.doesNotMatch(render([clear]), /明确无发现/);
+});
+test('只读结果覆盖非目标临时文件、失败及撤销', () => {
+  const props = { reviewOnly: true, workspace: '/trial' };
+  const write = result('root', 'Write', { file_path: '/trial/.tmp', content: 'x' }, 'ok', 'w');
+  const cleanup = result('root', 'Bash', { command: 'rm .tmp' }, '', 'undo');
+  assert.match(render([write, cleanup], props), /只读失败[\s\S]*\.tmp.*w[\s\S]*\.tmp.*undo/);
+  const md = render([{ ...write, success: false }], props);
+  assert.match(md, /写入失败.*\.tmp.*w/);
+  assert.doesNotMatch(md, /只读失败/);
+  assert.doesNotMatch(
+    render([{ ...write, call: { ...write.call, args: { file_path: '/outside/.tmp' } } }], props),
+    /只读失败/,
+  );
+});
+
+test('同一条原生 shell 动作读取入口和带文件前缀的多行正文', () => {
+  const sample = {
+    ...clause,
+    path: '/plugin/rules.md',
+    body: 'First paragraph.\n\nSecond paragraph.',
+  };
+  const action = result(
+    'writer',
+    'exec_command',
+    {
+      cmd: 'd=/plugin\ncat "$d/skills/source-guidance/SKILL.md"\nrg -A 3 "First|Second" "$d/rules.md"',
+    },
+    'name: source-guidance\n/plugin/rules.md:First paragraph.\n/plugin/rules.md-\n/plugin/rules.md-Second paragraph.',
+    'native',
+  );
+  const md = render([action, edit()], { modules: [{ ...moduleA, clauses: [sample] }] });
+  assert.match(md, /指导 Skill 启动 · 已开始.*native/);
+  assert.match(md, /正文送达 · 编辑前收到.*native[\s\S]*已读取正文.*native.*编辑前/);
+});
+
+test('只保留源码读取与最终报告时，交付发现仍成立，差异与版本保留未知', () => {
+  const source = result('reviewer', 'Read', { file_path: 'a.js' }, '1\tbad()', 'source');
+  const md = render([source, note]);
+  assert.match(md, /已交付发现.*note[\s\S]*实际差异 · 未知.*source[\s\S]*版本证据 · 未知/);
+  assert.doesNotMatch(render([{ ...hunk, actor: 'other' }, note]), /已交付发现/);
+});
+test('只读场内的简单重定向属于成功编辑，另一会话的失败尝试不能取得归属', () => {
+  const failed = edit('other', 'failed', false);
+  const shell = result('writer', 'Bash', { command: "printf 'v' > a.js" }, '', 'redirect');
+  const md = render([failed, shell], { workspace: '/trial', reviewOnly: true });
+  assert.match(md, /只读失败[\s\S]*成功写入 · a.js.*redirect/);
+  assert.match(md, /写入者 writer[\s\S]*首次成功编辑.*redirect/);
+  assert.doesNotMatch(md, /### 写入者 other/);
+});
