@@ -36,7 +36,47 @@ export function samePath(actual, target, event) {
   return !path.isAbsolute(expected) && normalized.endsWith('/' + expected);
 }
 
+export function heredocChange(event) {
+  const command = event.call?.args?.command ?? event.call?.args?.cmd ?? '';
+  const match = command.match(
+    /^cat\s+>\s*([\w./-]+)\s+<<'([A-Za-z_]\w*)'\n([\s\S]*?)\n\2(?:\n([\s\S]*))?$/,
+  );
+  if (!match) return undefined;
+  const change = { file: match[1], added: match[3] + '\n', removed: '' };
+  if (!match[4]?.trim()) return change;
+  if (
+    /(?:permission denied|no such file(?: or directory)?|read-only file system|cannot (?:create|open))/i.test(
+      event.result ?? '',
+    )
+  )
+    return { ...change, uncertain: true };
+  const checks = match[4].trim().split(/\s*(?:&&|\n)\s*/);
+  if (
+    !checks.every((part) =>
+      /^git (?:status --short|diff(?: --check| HEAD)?(?: -- [\w./-]+)?)$/.test(part),
+    )
+  )
+    return { ...change, uncertain: true };
+  // A later command can mask redirection failure: require the full new file in its diff.
+  const sections = (event.result ?? '').split(/^diff --git /m).slice(1);
+  const confirmed = sections.some((section) => {
+    const lines = section.split('\n');
+    if (!lines.includes('+++ b/' + change.file)) return false;
+    const hunk = lines.findIndex((line) => /^@@ -\d+(?:,\d+)? \+1(?:,\d+)? @@/.test(line));
+    if (hunk < 0) return false;
+    const body =
+      lines
+        .slice(hunk + 1)
+        .filter((line) => /^[ +]/.test(line))
+        .map((line) => line.slice(1))
+        .join('\n') + '\n';
+    return body === change.added;
+  });
+  return { ...change, uncertain: !confirmed };
+}
+
 export function fileChanges(event) {
+  if (event.provenChanges) return event.provenChanges;
   const name = event.call?.name?.split('.').at(-1);
   const args = event.call?.args;
   if (['Edit', 'Write', 'MultiEdit', 'NotebookEdit'].includes(name)) {
@@ -47,6 +87,8 @@ export function fileChanges(event) {
   }
   if (['Bash', 'exec_command'].includes(name)) {
     const command = args?.command ?? args?.cmd ?? '';
+    const heredoc = heredocChange(event);
+    if (heredoc) return heredoc.uncertain ? [] : [heredoc];
     // Only identify literal targets of a single command. Arbitrary scripts need inspection.
     const target =
       command.match(/^touch\s+(?:--\s+)?([\w./-]+)\s*$/) ??

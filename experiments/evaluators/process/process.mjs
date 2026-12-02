@@ -7,6 +7,7 @@ import {
   reads,
   positions,
 } from './event-evidence.mjs';
+import { writeEvidence, unresolvedWrite } from './write-evidence.mjs';
 import { naturalReview, readOnlyEvidence } from './review-evidence.mjs';
 
 function guidance(events, actor, first, clause, gaps, editUncertain) {
@@ -21,7 +22,8 @@ function guidance(events, actor, first, clause, gaps, editUncertain) {
   const others = events.filter((event) => event.actor !== actor && hasBody(event, clause));
   const attempts = visible.filter((event) => reads(event, clause.path));
   const read = attempts.find((event) => event.success === true && hasBody(event, clause));
-  const selected = delivered && first && events.indexOf(delivered) < events.indexOf(first);
+  const selected =
+    !editUncertain && delivered && first && events.indexOf(delivered) < events.indexOf(first);
   const opaque = visible.find(
     (event) =>
       event.raw.payload?.type === 'agent_message' &&
@@ -31,7 +33,7 @@ function guidance(events, actor, first, clause, gaps, editUncertain) {
     gaps.length || opaque ? '未知' + (opaque ? '（交接正文不可见） · ' + opaque.ref : '') : '未见';
   if (delivered) {
     let timing = editUncertain ? '已收到，编辑时序未知' : '已收到，编辑时序不适用';
-    if (first) timing = selected ? '编辑前收到' : '编辑后收到';
+    if (first && !editUncertain) timing = selected ? '编辑前收到' : '编辑后收到';
     delivery = timing + ' · ' + positions(delivered);
     const original = inheritedBody(delivered);
     if (original) delivery += ' · 继承上下文 ' + original.ref;
@@ -44,7 +46,8 @@ function guidance(events, actor, first, clause, gaps, editUncertain) {
   if (attempts.length) active = '已发起，正文未知 · ' + attempts.map(positions).join('，');
   if (read) {
     active = '已读取正文 · ' + positions(read);
-    if (first) active += events.indexOf(read) < events.indexOf(first) ? ' · 编辑前' : ' · 编辑后';
+    if (first && !editUncertain)
+      active += events.indexOf(read) < events.indexOf(first) ? ' · 编辑前' : ' · 编辑后';
   }
   const lines = [
     `- ${clause.id} @ ${clause.version} 正文送达 · ${delivery}`,
@@ -105,7 +108,9 @@ function reminder(event) {
   const { role, text } = message(event);
   return (
     role === 'developer' &&
-    text.startsWith('源码实现：实际写入者在每个目标模块首次编辑前，按 ') &&
+    /^源码实现：实际写入者在(?:每个目标模块首次编辑|首次可能创建或修改目标模块的操作)前，按 /.test(
+      text,
+    ) &&
     text.includes('source-guidance/SKILL.md') &&
     text.includes('source-review/SKILL.md')
   );
@@ -357,9 +362,11 @@ export function renderProcess(manifest, run) {
   );
   const workspace = manifest.workspace ?? root?.raw?.cwd ?? root?.raw?.payload?.cwd;
   const modulePaths = manifest.modules.map((module) => module.path);
-  const events = run.events
-    .filter((event) => !event.baseline)
-    .map((event) => ({ ...event, workspace, modulePaths }));
+  const events = writeEvidence(
+    run.events
+      .filter((event) => !event.baseline)
+      .map((event) => ({ ...event, workspace, modulePaths })),
+  );
   const lines = [
     '# 过程记录',
     '',
@@ -373,6 +380,13 @@ export function renderProcess(manifest, run) {
     const attempts = events.filter((event) => editedText(event, module.path) !== undefined);
     const succeeded = attempts.filter((event) => event.success === true);
     const writers = new Set((succeeded.length ? succeeded : attempts).map((event) => event.actor));
+    const unresolved = events.filter(
+      (event) =>
+        unresolvedWrite(event, events) &&
+        (!event.uncertainFiles ||
+          event.uncertainFiles.some((file) => samePath(file, module.path, event))),
+    );
+    for (const event of unresolved) writers.add(event.actor);
     if (!writers.size) {
       const soleRoot =
         !run.gaps.length && events.length && events.every((event) => event.actor === manifest.root);
@@ -381,7 +395,12 @@ export function renderProcess(manifest, run) {
     const selected = new Set();
     for (const actor of writers) {
       const first = attempts.find((event) => event.actor === actor && event.success === true);
+      const unknown = unresolved.filter(
+        (event) =>
+          event.actor === actor && (!first || events.indexOf(event) < events.indexOf(first)),
+      );
       const uncertain =
+        unknown.length ||
         run.gaps.length ||
         attempts.some(
           (event) =>
@@ -393,7 +412,14 @@ export function renderProcess(manifest, run) {
         '',
         `### 写入者 ${actor}`,
         '',
-        '首次成功编辑 · ' + (first ? positions(first) : uncertain ? '未知' : '未发生'),
+        '首次成功编辑 · ' +
+          (unknown.length ? '时序待核实；首个已确认写入 · ' : '') +
+          (first
+            ? positions(first) + (first.writeBasis ? ' · 脚本正文 ' + first.writeBasis : '')
+            : uncertain
+              ? '未知'
+              : '未发生'),
+        ...unknown.map((event) => '- 时序待核实 · 命令写入效果未知 · ' + positions(event)),
       );
       const local = events.filter((event) => event.actor === actor);
       const prompt = local.find(reminder);

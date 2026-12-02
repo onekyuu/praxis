@@ -1,3 +1,4 @@
+import { unresolvedWrite } from './write-evidence.mjs';
 import { createHash } from 'node:crypto';
 import path from 'node:path';
 import {
@@ -230,6 +231,30 @@ export function readOnlyEvidence(events, workspace, gaps) {
   let violated = false,
     uncertain = !workspace || gaps.length > 0;
   for (const event of events) {
+    if (unresolvedWrite(event, events)) {
+      const within =
+        !event.uncertainFiles ||
+        !workspace ||
+        event.uncertainFiles.some((file) => {
+          const target = path.resolve(
+            event.call?.args?.workdir || event.call?.args?.cwd || event.raw.cwd || workspace,
+            file,
+          );
+          const rel = path.relative(workspace, target);
+          return rel !== '..' && !rel.startsWith('../');
+        });
+      if (within) {
+        uncertain = true;
+        lines.push(
+          '- 写入效果未知 · ' +
+            (event.uncertainFiles?.join('、') ?? '目标未知') +
+            ' · ' +
+            event.actor +
+            ' · ' +
+            positions(event),
+        );
+      }
+    }
     let files = fileChanges(event).map((change) => change.file);
     const cmd = event.call?.args?.command ?? event.call?.args?.cmd ?? '';
     const cleanup = /^(?:rm|unlink)\s+([\w./-]+(?:\s+[\w./-]+)*)\s*$/.exec(cmd);

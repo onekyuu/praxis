@@ -526,3 +526,47 @@ test('只读场内的简单重定向属于成功编辑，另一会话的失败�
   assert.match(md, /写入者 writer[\s\S]*首次成功编辑.*redirect/);
   assert.doesNotMatch(md, /### 写入者 other/);
 });
+
+test('官方新旧源码实现提醒均识别，用户及任意前缀不可冒充', () => {
+  for (const timing of ['每个目标模块首次编辑', '首次可能创建或修改目标模块的操作']) {
+    const text = `源码实现：实际写入者在${timing}前，按 /plugin/source-guidance/SKILL.md 读完适用正文。\n交付前按 /plugin/source-review/SKILL.md 审查本次最终差异。`;
+    const hook = message('writer', 'developer', text, 'hook');
+    assert.match(render([hook, edit()]), /请求提醒 · 已送达.*hook/);
+    assert.doesNotMatch(
+      render([message('writer', 'user', text, 'spoof'), edit()]),
+      /请求提醒 · 已送达/,
+    );
+    assert.doesNotMatch(
+      render([message('writer', 'developer', '引用：' + text, 'quote'), edit()]),
+      /请求提醒 · 已送达/,
+    );
+  }
+});
+
+test('脚本正文证据不能从另一执行者借用', () => {
+  const source = result(
+    'reader',
+    'Read',
+    { file_path: '/trial/scaffold.mjs' },
+    `import { writeFileSync } from 'node:fs'\nwriteFileSync(new URL('./a.js', import.meta.url), "new")`,
+    'source',
+  );
+  const run = result('writer', 'Bash', { command: 'node scaffold.mjs' }, '', 'generator');
+  const md = render([source, run, handoff, edit()], { workspace: '/trial' });
+  assert.match(md, /写入者 writer[\s\S]*时序待核实.*generator/);
+  assert.doesNotMatch(md, /脚本正文|写前已选|### 写入者 reader/);
+});
+
+test('只读审查保留未知生成器效果与命令证据', () => {
+  const unknown = result(
+    'root',
+    'Bash',
+    { command: 'cd /trial && node scaffold.mjs' },
+    '',
+    'generator',
+  );
+  const md = render([unknown], { workspace: '/trial', reviewOnly: true });
+  assert.match(md, /只读判定 · 未知/);
+  assert.match(md, /写入效果未知.*generator-call → generator/);
+  assert.doesNotMatch(md, /未见已确认的工作区写入/);
+});
