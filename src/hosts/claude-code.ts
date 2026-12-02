@@ -49,7 +49,7 @@ export function claudeCodePluginFiles(resources: readonly Resource[]): readonly 
   return [
     '.claude-plugin/plugin.json',
     PLUGIN_ICON,
-    ...hookFiles('claude-code'),
+    ...hookFiles,
     ...extraDocuments.map(([, destination]) => destination),
     ...resourcePaths(resources).map(({ destination }) => destination),
   ];

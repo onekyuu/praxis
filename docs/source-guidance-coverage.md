@@ -18,7 +18,7 @@
 | 测试、改动范围与审查   | V01–V08   |
 | 测试驱动开发           | TD01–TD16 |
 
-写前与审查入口核对源码、调用关系和交付证据。TDD 运行顺序、功能验收和流程日志由项目工作流负责。横跨两者的条款按决定分别登记。新增条款时更新编号范围、工程决定和正文链接。适用例外见[项目约定](../content/guidance/implementation.md#判断项目约定的优先级)，证据要求见[源码审查指导](../content/guidance/verification.md)。
+写前与审查入口核对源码、调用关系和交付证据。TDD 运行顺序、功能验收和流程日志由项目工作流负责。本清单按工程决定标明条款归属。新增条款时更新编号范围、工程决定和正文链接。适用例外见[项目约定](../content/guidance/implementation.md#判断项目约定的优先级)，证据要求见[源码审查指导](../content/guidance/verification.md)。
 
 ## 书写、接口与模块
 
@@ -317,7 +317,7 @@
 | `C09`             | 区分用户事件与外部同步并处理清理及过期结果       | 7.4  | [正文](../content/guidance/react.md#c09)                   |
 | `C10`             | 核对列表身份、受控输入和组件生命周期             | 7.4  | [正文](../content/guidance/react.md#c10)                   |
 | `C11`             | 按性能证据或引用契约选择记忆化                   | 7.4  | [正文](../content/guidance/react.md#c11)                   |
-| `C12`             | 按同概念同构项选择具名数据与渲染模板             | 7.4  | [正文](../content/guidance/react.md#c12)                   |
+| `C12`             | 同概念同构项默认复用或定义具名数据并遍历渲染     | 7.4  | [正文](../content/guidance/react.md#c12)                   |
 | `frontend.md:L3`  | 原生网页与框架项目均按 UI 改动读取适用条目       | 7.4  | [正文](../content/guidance/frontend.md#适用范围与版本)     |
 | `frontend.md:L7`  | 复用已有组件与设计变量保持布局间距交互一致       | 7.4  | [正文](../content/guidance/frontend.md#b01)                |
 | `frontend.md:L7`  | 目标项目使用 CSS Modules 时继续沿用              | 7.4  | [正文](../content/guidance/frontend.md#b01)                |
@@ -515,9 +515,9 @@
 | `implementation.md:L8`  | 何时采用有条件的结构建议                                     | 7.6  | [正文](../content/guidance/implementation.md#区分正确性与风格建议)       |
 | `implementation.md:L9`  | 缺少项目约定时采用哪个默认值                                 | 7.6  | [正文](../content/guidance/implementation.md#判断项目约定的优先级)       |
 | `implementation.md:L11` | 项目偏好与正确性契约冲突时如何处理                           | 7.6  | [正文](../content/guidance/implementation.md#区分正确性与风格建议)       |
-| `implementation.md:L15` | 将适用条款、同版正文、摘要及例外交给实际写入者               | 7.6  | [正文](../content/guidance/implementation.md#登记与交接写前选择)         |
-| `implementation.md:L15` | 收到引用时如何补读并记录未知字段                             | 7.6  | [正文](../content/guidance/implementation.md#登记与交接写前选择)         |
-| `implementation.md:L17` | 交接目录覆盖项或接口定义与调用位置                           | 7.6  | [正文](../content/guidance/implementation.md#登记与交接写前选择)         |
+| `implementation.md:L15` | 交接目标模块的适用正文、本地依据和例外                       | 7.6  | [正文](../content/guidance/implementation.md#向实际写入者交接指导)       |
+| `implementation.md:L15` | 接手者只收到引用时先补读适用正文                             | 7.6  | [正文](../content/guidance/implementation.md#向实际写入者交接指导)       |
+| `implementation.md:L17` | 交接目录覆盖项或接口定义与调用位置                           | 7.6  | [正文](../content/guidance/implementation.md#向实际写入者交接指导)       |
 | `implementation.md:L21` | 长文件中新增独立职责应落在哪个模块                           | 7.6  | [正文](../content/guidance/implementation.md#完成最小而完整的改动)       |
 | `implementation.md:L23` | 何时复用现有路径、标准库与已安装依赖                         | 7.6  | [正文](../content/guidance/implementation.md#完成最小而完整的改动)       |
 | `implementation.md:L23` | 为新抽象或配置指出现有消费者                                 | 7.6  | [正文](../content/guidance/implementation.md#完成最小而完整的改动)       |

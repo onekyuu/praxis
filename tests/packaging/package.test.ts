@@ -87,8 +87,10 @@ test('builds and includes a Node ESM CLI entry when packing from a clean source 
     'The configured CLI entry is missing from the tarball.',
   );
   assert.ok(entries.includes('package/dist/cli.js'));
-  for (const script of ['record', 'codex', 'claude-code'])
-    assert.ok(entries.includes('package/dist/hooks/' + script + '.mjs'));
+  assert.deepEqual(
+    entries.filter((path) => path.startsWith('package/dist/hooks/')),
+    ['package/dist/hooks/prompt.js'],
+  );
   for (const client of ['codex', 'claude-code'])
     assert.ok(entries.includes('package/content/hosts/' + client + '/hooks.json'));
   assert.match(await readArchiveFile(archive, `package/${entry}`), /^#!\/usr\/bin\/env node\r?\n/);
@@ -147,29 +149,6 @@ test('generates both clients with the two source skills and guidance from the sa
   await execFileAsync('tar', ['-xzf', archive, '-C', unpacked], { timeout: 5_000 });
   const packageDirectory = join(unpacked, 'package');
   const { version } = JSON.parse(await readFile(join(packageDirectory, 'package.json'), 'utf8'));
-  const registration = spawnSync(
-    process.execPath,
-    [join(packageDirectory, 'dist/hooks/record.mjs')],
-    {
-      cwd: unpacked,
-      input: JSON.stringify({ type: 'check-action', actionId: 'missing' }),
-      encoding: 'utf8',
-      timeout: 5000,
-      env: {
-        ...process.env,
-        PRAXIS_HOOK_CONTEXT: JSON.stringify({
-          workspace: unpacked,
-          session: 'test',
-          root: 'no-task',
-          turn: 'first',
-          actor: 'main',
-        }),
-        PRAXIS_STATE_DIR: join(dirname(archive), 'state'),
-      },
-    },
-  );
-  assert.equal(registration.status, 0, registration.stderr);
-  assert.deepEqual(JSON.parse(registration.stdout), { status: 'expired' });
   const claudeMarketplace = join(unpacked, 'claude-marketplace');
   await execFileAsync(
     process.execPath,
@@ -227,27 +206,43 @@ test('generates both clients with the two source skills and guidance from the sa
     const index = await readFile(join(guidance, 'README.md'), 'utf8');
     assert.equal(/^Praxis 包版本：(.+)$/m.exec(index)?.[1], version, client);
     const { hooks } = JSON.parse(await readFile(join(root, 'hooks/hooks.json'), 'utf8'));
+    assert.deepEqual(Object.keys(hooks), ['UserPromptSubmit']);
+    assert.deepEqual((await readdir(join(root, 'hooks'))).sort(), [
+      'hooks.json',
+      'package.json',
+      'prompt.js',
+    ]);
+    const workspace = await mkdtemp(join(unpacked, 'project-'));
+    const profile = await mkdtemp(join(unpacked, 'profile-'));
     const run = spawnSync(hooks.UserPromptSubmit[0].hooks[0].command, {
       shell: true,
-      cwd: unpacked,
+      cwd: workspace,
       encoding: 'utf8',
       timeout: 5000,
       input: JSON.stringify({
         hook_event_name: 'UserPromptSubmit',
-        cwd: unpacked,
+        cwd: workspace,
         session_id: 'archive',
         turn_id: 'request',
         prompt_id: 'request',
-        prompt: 'Explain this project',
+        prompt: 'Update the menu in ui/Panel.jsx',
       }),
       env: {
-        ...process.env,
+        PATH: process.env.PATH,
         [client === 'codex' ? 'PLUGIN_ROOT' : 'CLAUDE_PLUGIN_ROOT']: root,
-        PRAXIS_STATE_DIR: join(dirname(archive), 'state'),
+        HOME: profile,
       },
     });
     assert.equal(run.status, 0, run.stderr);
-    assert.equal(JSON.parse(run.stdout).hookSpecificOutput.hookEventName, 'UserPromptSubmit');
+    const { hookSpecificOutput } = JSON.parse(run.stdout);
+    assert.equal(hookSpecificOutput.hookEventName, 'UserPromptSubmit');
+    for (const skill of ['source-guidance', 'source-review']) {
+      assert.ok(
+        hookSpecificOutput.additionalContext.includes(join(root, 'skills', skill, 'SKILL.md')),
+      );
+    }
+    assert.deepEqual(await readdir(workspace), []);
+    assert.deepEqual(await readdir(profile), []);
   }
   const codexManifest = JSON.parse(
     await readFile(join(fixture.target, '.codex-plugin/plugin.json'), 'utf8'),
@@ -283,7 +278,9 @@ test('generates both clients with the two source skills and guidance from the sa
 
 test('leaves out unlisted files and obsolete build output', async (t) => {
   const { entries } = await packFixture(t, async (source) => {
-    await mkdir(join(source, 'dist'));
+    await mkdir(join(source, 'dist/hooks'), { recursive: true });
+    await writeFile(join(source, 'dist/hooks/record.mjs'), 'export {};\n');
+    await writeFile(join(source, 'dist/hooks/store.js'), 'export {};\n');
     await writeFile(join(source, 'dist', 'obsolete.js'), 'export {};\n');
     await writeFile(join(source, 'notes.txt'), 'Not part of the release.\n');
     const planningDirectory = join(source, 'openspec', 'changes', 'local');
@@ -298,9 +295,10 @@ test('leaves out unlisted files and obsolete build output', async (t) => {
     (path) =>
       !/^package\/(README\.md|LICENSE|package\.json)$/.test(path) &&
       !/^package\/dist\/.+\.js$/.test(path) &&
-      !/^package\/dist\/hooks\/(?:record|codex|claude-code)\.mjs$/.test(path) &&
       !path.startsWith('package/content/'),
   );
   assert.deepEqual(unexpected, []);
-  assert.ok(!entries.includes('package/dist/obsolete.js'));
+  for (const obsolete of ['obsolete.js', 'hooks/store.js', 'hooks/record.mjs']) {
+    assert.ok(!entries.includes('package/dist/' + obsolete), obsolete);
+  }
 });

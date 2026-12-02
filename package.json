@@ -12,7 +12,6 @@
   },
   "files": [
     "dist/**/*.js",
-    "dist/hooks/*.mjs",
     "content/hosts/*/hooks.json",
     "content/assets/icon.png",
     "content/hosts/claude-code/README.md",

@@ -21,8 +21,6 @@ Praxis CLI 通过 npm 安装一次，Codex 和 Claude Code 的插件分别接入
 npm install --global @onekyuu/praxis
 ```
 
-已有安装时，先用下表中的状态命令检查所选客户端。切换旧来源时，先按[迁移说明](#发行版开发版与旧安装迁移)处理，再更新全局 CLI。完成来源迁移后的常规升级见[使用指南](usage.md#维护安装)。
-
 ## 接入并核对客户端
 
 | 客户端      | 安装插件                              | 查看安装结果                         | 新会话里调用                             |
@@ -36,15 +34,13 @@ Codex App 与 Codex CLI 共用同一用户配置时只需接入一次。Claude C
 
 ### 由 AI 执行安装
 
-按用户指定的客户端检查环境和现有安装。用户已授权安装时，可运行 `praxis install --client codex --yes` 或 `praxis install --client claude-code --yes`，随后用同一客户端的 `status` 命令核对结果。如果发现旧来源，先按下节确认迁移顺序。
+按用户指定的客户端检查环境和现有安装。用户已授权安装时，可运行 `praxis install --client codex --yes` 或 `praxis install --client claude-code --yes`，随后用同一客户端的 `status` 命令核对结果。
 
-## 发行版、开发版与旧安装迁移
+## 发行版与开发版
 
 两个客户端都根据运行的 Praxis CLI 选择来源。从 npm 发行包运行 `praxis` 使用 `praxis@praxis`。在源码仓库执行 `pnpm build` 后，用 `node dist/index.js install --client codex` 或 `node dist/index.js install --client claude-code` 安装开发版 `praxis@praxis-local`。从同一入口执行 `status` 或 `uninstall` 管理对应安装。npm 发行版使用 `upgrade` 更新，开发版从源码构建。两版的技能名称相同，使用时启用需要的一版。
 
 每个客户端在自己的目录下分别使用 `marketplace` 和 `marketplace-local`，各自保存插件和安装记录。升级保留该客户端原有的 Git 设置。
-
-**从旧来源切换到支持双来源的发行版时**，先用旧 CLI 卸载已接入的插件，再更新全局 CLI。Praxis 0.7.0–0.7.2 使用 `praxis uninstall --client codex` 或 `praxis uninstall --client claude-code`，两个客户端都已接入时分别执行。0.6.x 及更早版本使用 `praxis uninstall` 移除 Codex 插件。若 Claude 提示其他作用域仍在使用旧来源，先核对并迁移那些安装。更新后，用新版 CLI 对所需客户端分别执行上述安装命令。
 
 ## 安装遇到问题
 

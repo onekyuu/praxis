@@ -65,13 +65,15 @@ const ENGLISH = {
     },
     hookCoverage: {
       available:
-        'Ordinary requests: Hooks enabled for supported tools; task execution remains unverified.',
+        'Ordinary requests: The UserPromptSubmit reminder is enabled. Task execution remains unverified.',
       'pending-trust':
-        'Ordinary requests: Automatic triggering requires trusting the current hook definitions.',
-      disabled: 'Ordinary requests: Automatic triggering is disabled by plugin or hook policy.',
+        'Ordinary requests: Trust the UserPromptSubmit reminder in the host to enable it.',
+      disabled:
+        'Ordinary requests: Automatic triggering is disabled for the UserPromptSubmit reminder.',
       unknown:
-        'Ordinary requests: Automatic triggering is unverified; check hook trust and policy in the host.',
+        'Ordinary requests: The UserPromptSubmit reminder is unverified. Check hook trust and policy in the host.',
     },
+    explicitSkills: 'Explicit Skills',
     hookDefinitionsChanged:
       'Hook definitions changed. Review and trust the current hooks again in Codex.',
     taskVerification: { unverified: 'Unverified' },
@@ -256,11 +258,13 @@ const CHINESE: CliMessages = {
       unknown: '未知',
     },
     hookCoverage: {
-      available: '普通请求：支持工具的钩子已启用；任务执行仍未验证。',
-      'pending-trust': '普通请求：需信任当前钩子定义才能自动触发。',
-      disabled: '普通请求：插件或钩子策略已禁用自动触发。',
-      unknown: '普通请求：自动触发未验证，请在宿主中检查钩子信任和策略。',
+      available: '普通请求：请求开始提醒（UserPromptSubmit）已启用，具体任务执行情况仍需核实。',
+      'pending-trust': '普通请求：需在宿主中信任请求开始提醒（UserPromptSubmit）才能自动触发。',
+      disabled: '普通请求：请求开始提醒（UserPromptSubmit）已禁用。',
+      unknown:
+        '普通请求：请求开始提醒（UserPromptSubmit）的启用状态未知，请在宿主中检查信任和策略。',
     },
+    explicitSkills: '可显式调用的 Skill',
     hookDefinitionsChanged: '钩子定义已变化，请在 Codex 中审阅并重新信任当前钩子。',
     taskVerification: { unverified: '未验证' },
     nextActions: {
@@ -439,11 +443,15 @@ const JAPANESE: CliMessages = {
       unknown: '不明',
     },
     hookCoverage: {
-      available: '通常の依頼：対応ツールのフックは有効です。タスク実行は未検証です。',
-      'pending-trust': '通常の依頼：自動実行には現在のフック定義を信頼する必要があります。',
-      disabled: '通常の依頼：プラグインまたはフックのポリシーで自動実行が無効です。',
-      unknown: '通常の依頼：自動実行は未検証です。ホストで信頼とポリシーを確認してください。',
+      available:
+        '通常の依頼：依頼開始時の通知（UserPromptSubmit）が有効です。タスク実行は未検証です。',
+      'pending-trust':
+        '通常の依頼：依頼開始時の通知（UserPromptSubmit）をホストで信頼してください。',
+      disabled: '通常の依頼：依頼開始時の通知（UserPromptSubmit）が無効です。',
+      unknown:
+        '通常の依頼：依頼開始時の通知（UserPromptSubmit）は未検証です。ホストで信頼とポリシーを確認してください。',
     },
+    explicitSkills: '明示的に呼び出せるスキル',
     hookDefinitionsChanged: 'フック定義が変わりました。Codex で確認し、再度信頼してください。',
     taskVerification: { unverified: '未検証' },
     nextActions: {

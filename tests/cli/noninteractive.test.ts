@@ -428,7 +428,8 @@ for (const client of ['codex', 'claude-code'] as const) {
       assert.match(stdout, /Skill files: Files present/);
       assert.match(stdout, /Hook files: Files present/);
       assert.match(stdout, /Hook trust\/policy: Unknown/);
-      assert.match(stdout, /Ordinary requests: Automatic triggering is unverified/);
+      assert.match(stdout, /UserPromptSubmit/);
+      assert.match(stdout, /Explicit Skills: source-guidance, source-review/);
     }
   });
 }
@@ -437,14 +438,14 @@ test('Codex definition replacement asks for re-trust, script repair alone does n
   const fixture = await setupCli(t);
   await runWithoutTerminal(fixture, ['install', '--client', 'codex', '--yes']);
   await writeFile(join(fixture.target, 'hooks', 'hooks.json'), '{}\n');
-  await rm(join(fixture.target, 'hooks', 'record.mjs'));
+  await rm(join(fixture.target, 'hooks', 'prompt.js'));
   const changed = await runWithoutTerminal(fixture, ['install', '--client', 'codex', '--yes']);
   assert.match(changed.stdout, /Hook definitions changed.*trust.*again/i);
-  await rm(join(fixture.target, 'hooks', 'record.mjs'));
+  await rm(join(fixture.target, 'hooks', 'prompt.js'));
   const repaired = await runWithoutTerminal(fixture, ['install', '--client', 'codex', '--yes']);
   assert.match(repaired.stdout, /Repair missing files/);
   assert.doesNotMatch(repaired.stdout, /Hook definitions changed/);
-  await access(join(fixture.target, 'hooks', 'record.mjs'));
+  await access(join(fixture.target, 'hooks', 'prompt.js'));
 });
 
 test('Claude hook policy disables automatic requests while Skill files remain complete', async (t) => {
@@ -479,7 +480,7 @@ test('Claude hook settings respect local overrides and unreadable policy remains
 test('Claude repairs a missing hook script at the same version', async (t) => {
   const fixture = await setupClaudeCodeCli(t);
   await runWithoutTerminal(fixture, ['install', '--client', 'claude-code', '--yes']);
-  const script = join(fixture.target, 'hooks', 'claude-code.mjs');
+  const script = join(fixture.target, 'hooks', 'prompt.js');
   await rm(script);
   const before = await runWithoutTerminal(fixture, ['status', '--client', 'claude-code']);
   assert.match(before.stdout, /Hook files: Files missing/);
