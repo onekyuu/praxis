@@ -30,13 +30,15 @@
 
 ### L04
 
-**文件名的项目默认值｜默认值。** 适用于 TS／JS 新文件。Praxis 建议（2026-11-30）：无项目约定时普通文件用 `kebab-case`，主要 React 组件文件用 `PascalCase.tsx`；这不是 TypeScript 或 React 官方强制规则。框架指定文件名、路径路由、生成约定与目标目录惯例优先。
+**文件名的项目默认值｜默认值。** 适用于 TS／JS 新文件。Praxis 建议（2026-11-30）：无项目约定时普通文件用 `kebab-case`。以单个 React 组件为主要导出的文件，默认用组件名作为文件名，采用 `PascalCase`。TypeScript JSX 使用 `.tsx`；JavaScript JSX 采用目标工具链支持的扩展名，无项目约定且支持 `.jsx` 时使用 `.jsx`。框架指定文件名、路径路由、生成约定、既有公开路径与目标目录惯例优先。
 
 本地核实：读取所属包配置、同类文件、导入路径和部署文件系统大小写约束。项目使用 `UserService.ts` 时沿用，不能为本默认值批量重命名；需要重命名时检查动态引用与构建入口。
 
 ### L05
 
-**导出形式｜默认值。** 适用于普通 TS／JS 模块。Praxis 建议（2026-11-30）优先命名导出；框架入口、工具要求或既有公开接口的默认导出保持原约定。上游 [TypeScript Modules](https://www.typescriptlang.org/docs/handbook/2/modules.html) 描述两种语法，不要求项目统一选命名导出（2026-11-30 核对；以项目锁定编译器、模块配置和运行时为准）。
+**导出形式｜默认值。** 普通 TS／JS 模块默认使用命名导出，只有一个导出时也采用同一写法。框架指定的入口、工具加载协议、既有公开接口或目标目录明确采用默认导出时，沿用相应约定。内部实现按 [L06](#l06) 保持私有。[Google 导出规则](https://google.github.io/styleguide/tsguide.html#exports)
+
+上游 [TypeScript Modules](https://www.typescriptlang.org/docs/handbook/2/modules.html) 描述两种语法，不要求项目统一选命名导出（2026-11-30 核对；以项目锁定编译器、模块配置和运行时为准）。
 
 本地核实：读取直接导入方、入口约定、`package.json` 与 `tsconfig` 的相关配置；改变形式时核对实际消费和构建，不能仅因默认导出偏离 Praxis 风格就判错。
 
@@ -115,6 +117,29 @@
 ## 无项目约定时的默认值
 
 **目录默认值的覆盖｜默认值。** 适用于没有明确命名、导出或声明排列约定的目标目录。Praxis 建议（2026-11-30）：分别选用 [L04](#l04)、[L05](#l05)、[L07](#l07)，它们不是语言正确性要求。框架、工具、公开接口和健康的稳定项目模式优先；例如已有 `UserService.ts` 与默认导出时沿用，不批量重命名或改导入。本地证据是生效配置及同类接口和调用，不能用其他包的习惯覆盖本包约定。
+
+### 前端实现的文件落点
+
+前端新增实现时，按以下顺序决定文件位置：
+
+1. **先找已有归属。** 项目已明确该职责的模块时，沿用其归属。同一契约的配套导出可以同文件。多个模块需要共享实现时，按 [M06](#m06) 核实共同契约，将实现放在负责该契约、各调用方均可按现有依赖方向访问的模块。
+2. **再判断职责能否独立。** 若能单独说明输入、结果和独立变化的原因，且调用方只需通过该接口使用它，默认在所属业务或 UI 能力目录中建立具名文件。只有一个调用方也适用。
+3. **其余就近保留。** 若拆出后必须向调用方暴露主体的私有状态或中间步骤，或现有调用关系不足以确认独立职责，默认与主体同文件，保持私有。
+
+先满足构建入口和路由发现规则，再沿用目标包已有的目录约定。其余情况使用下表。路径是 Praxis 为新前端包选择的默认示例，按实际需要建立。JS 和 TS 共用这套目录判断，扩展名随目标工具链，组件文件命名见 [L04](#l04)。
+
+| 代码职责             | 默认落点示例                                                                                                                 | 适用条件与例外                                                                                                                                                            |
+| -------------------- | ---------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 浏览器入口与应用组装 | `src/main.tsx` 挂载，`src/app/App.tsx` 组装导航、布局与页面依赖                                                              | 纯 JS／TS 入口可用 `main.js`／`main.ts`。简单挂载可同文件。应用外壳有独立交互时分开。由外壳提供、多个页面接收的 TS 契约可放 `src/app/page-props.ts`。单页专用类型随页面。 |
+| 单项业务或页面       | `src/features/schedules/export-rows.ts`，按页面组织的 React 应用用 `src/pages/schedules/Schedules.tsx`、`ScheduleEditor.tsx` | 为同一业务选择一个归属目录。编辑器有自己的字段、校验或提交流程时，即使只用一次也默认独立成文件。专属样式、测试及业务导出列随该功能，测试发现规则优先。                    |
+| 跨业务的 UI          | `src/shared/ui/Modal.tsx`、`src/shared/ui/DataTable.tsx`                                                                     | 由多个业务消费且各有独立接口的组件分别命名。弹窗的焦点管理与表格的行列渲染可以各自修改。与某个组件紧密关联的私有辅助可随组件。                                            |
+| 跨业务的技术能力     | `src/shared/lib/csv/export-csv.ts`                                                                                           | 行程和日志需要相同的 CSV 编码与下载行为时共用此模块。各自的列名、选取和排序仍由相应业务维护。                                                                             |
+| Next.js App Router   | `app/schedules/page.tsx` 是页面入口，专属编辑器可放 `app/schedules/_components/ScheduleEditor.tsx`                           | 路由段允许就近放实现。私有目录前缀可选。项目启用 `src/app/` 时沿用该根目录。                                                                                              |
+| Next.js Pages Router | `pages/schedules.tsx` 是页面入口，编辑器放路由树外的 `features/schedules/ScheduleEditor.tsx`                                 | 先核对 `pageExtensions` 及 `pages/` 或 `src/pages/` 的实际位置。会被发现为页面的文件扩展名留给路由入口，辅助模块放在路由树外或沿用项目已配置的排除方式。                  |
+
+按业务就近组织可参照 [Angular 项目结构指南](https://angular.dev/style-guide#organize-your-project-by-feature-areas)和 [Redux 功能目录指南](https://redux.js.org/style-guide/#structure-files-as-feature-folders-with-single-file-logic)。页面专属实现与共享实现的区分见 [FSD 的页面优先原则](https://feature-sliced.design/docs/guides/migration/from-v2-0)。Next.js 的路由发现遵循其 [App Router](https://nextjs.org/docs/app/getting-started/project-structure#colocation) 和 [Pages Router](https://nextjs.org/docs/pages/building-your-application/routing/pages-and-layouts) 约定。
+
+审查时从实际导入方核对公开接口，从实现核对私有依赖。例如审查一个导出多个组件的文件时，分别追踪表格的行列输入和弹窗的焦点恢复，再按上表判断它们各自的归属。文件行数、导出数量和调用次数均不足以单独决定拆分。
 
 ## 按改动检查
 

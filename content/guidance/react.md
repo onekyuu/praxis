@@ -8,11 +8,11 @@
 
 ### 组件命名与声明
 
-**默认值。** 沿用目标目录的稳定组件写法；无明确约定时组件用 `PascalCase`，命名函数组件优先 `export function OrderSummary(props: OrderSummaryProps)`。React 的组件名称以大写开头区分内建标签；选择函数声明是 Praxis 风格默认值，项目统一箭头组件时沿用而不批量改写。[Thinking in React](https://react.dev/learn/thinking-in-react)支持组件组织机制；[Grafana 风格指南](https://github.com/grafana/grafana/blob/main/contribute/style-guides/frontend.md)是特定项目参考，不是 React 强制要求。检查同类导出、lint 和 formatter 的有效配置；类组件的保留或迁移按当前版本与任务范围判断。
+**默认值。** 组件名称采用 `PascalCase`。没有项目约定时，命名函数组件按 [TS04](typescript.md#ts04) 使用函数声明。仅供当前文件使用的组件保持私有；需要跨文件公开时按 [L05](modules.md#l05)、[L06](modules.md#l06) 导出。文件名按 [L04](modules.md#l04)。组件纯度、Hooks 调用和状态生命周期按目标 React 版本的官方规则核对。[React 官方规则](https://react.dev/reference/rules)
 
 ### JSX 排版
 
-**默认值。** 简短标签可一行；需要多行属性时每行一个，多行返回 JSX 用括号。先核对 formatter 的目标目录覆盖、忽略配置与现有同类文件，项目工具输出优先。[Airbnb React/JSX 指南](https://github.com/airbnb/javascript/blob/master/react/README.md)是风格参考，其早期类组件示例不代表当前 React 的实现要求；[旧版 React 贡献指南](https://legacy.reactjs.org/docs/how-to-contribute.html#style-guide)仅保留历史来源。三者均于 2026-11-30 核对，不因参考风格顺带迁移组件架构。
+**默认值。** JSX 和 TSX 的属性换行、引号、括号及闭合标签位置统一按 [W03](writing.md#w03)。选择列表数据、渲染分支和组件边界时分别按 [C12](#c12)、[C01](#c01)–[C03](#c03) 核对。
 
 ## 组件、状态与 Hooks
 
@@ -22,7 +22,7 @@
 
 ### C02
 
-**条件性：独立能力值得提取。** 子区域有独立草稿、复杂交互、稳定复用或清晰领域职责时，考虑提取，例如地址编辑区拥有校验、保存与草稿生命周期。核对直接调用方、状态初始化、事件与错误归属，提取后应能独立解释接口。没有这些条件时可保留短 JSX。[Thinking in React](https://react.dev/learn/thinking-in-react)提供分层依据，Praxis 不将“有一段 JSX”当作必拆条件；项目路由或性能边界也可构成独立理由。
+**条件性：独立能力值得提取。** 子区域有独立草稿、复杂交互、稳定复用或清晰领域职责时，考虑提取，例如地址编辑区拥有校验、保存与草稿生命周期。核对直接调用方、状态初始化、事件与错误归属，提取后应能独立解释接口。没有这些条件时可保留短 JSX。[Thinking in React](https://react.dev/learn/thinking-in-react)提供分层依据，Praxis 不将“有一段 JSX”当作必拆条件；项目路由或性能边界也可构成独立理由。确定子区域需要独立组件后，按《文件与模块》中的[前端实现的文件落点](modules.md#前端实现的文件落点)选择同文件私有或独立文件。
 
 ### C03
 

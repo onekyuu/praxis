@@ -30,7 +30,13 @@
 
 ### 命名与约定覆盖
 
-**默认值。** 变量、参数、函数使用 `camelCase`，类、接口、类型别名使用 `PascalCase`。先读目标目录命名规范、lint 覆盖与健康同类实现；协议字段、兼容公开名称及生成代码保留契约，在需要处转换。项目规定 `export const parseOrder = (...) => ...` 且文件为 `orderParser.ts` 时，同类解析器沿用，不为默认函数声明或文件命名偏好迁移接口。[Google TS/JS 风格指南](https://google.github.io/styleguide/tsguide.html)及 [Airbnb JavaScript](https://github.com/airbnb/javascript)是各组织的风格依据，不是语言语义；[Google 旧 JS 指南](https://google.github.io/styleguide/jsguide.html)已停止更新并指向 TS 指南（2026-11-30 核对）。冲突时按项目适用范围取舍，不拼接成不存在的强制规范。
+**默认值。** 变量、参数、函数使用 `camelCase`，类、接口、类型别名使用 `PascalCase`。先读目标目录命名规范、lint 覆盖与健康同类实现；协议字段、兼容公开名称及生成代码保留契约，在需要处转换。项目规定 `export const parseOrder = (...) => ...` 且文件为 `orderParser.ts` 时，同类解析器沿用，不为默认函数声明或文件命名偏好迁移接口。
+
+Praxis 的前端 TS／JS 语言风格以 Google TS/JS Style Guide 为主要来源，采用的规则及例外以随包正文为准。命名与函数声明见本页，文件命名及导出见 [L04](modules.md#l04)、[L05](modules.md#l05)，机械排版见 [W03](writing.md#w03)。Airbnb 的条款只在 Praxis 正文明列采纳时适用。项目协议、框架入口、模块加载方式和目标语言版本仍按其实际契约处理。[Google TS/JS Style Guide](https://google.github.io/styleguide/tsguide.html)
+
+### 前端局部变量声明
+
+前端 TS／JS 新增局部绑定时，默认使用 `const`；同一绑定需要重新赋值时使用 `let`。每条声明只引入一个变量，解构同一来源的值可以在一条声明中完成。对象属性会变化，本身不要求将持有对象的绑定声明为 `let`。[Google 局部变量声明](https://google.github.io/styleguide/tsguide.html#local-variable-declarations)
 
 ### TS03
 

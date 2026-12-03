@@ -18,6 +18,19 @@
 
 **条件性：把定义与启动动作分开。** 按业务职责组织，固定导出字段和行转换等私有辅助逻辑放在使用它的功能附近；可独立使用或有独立变化原因时再拆。模块加载默认只保留定义与静态配置，把读环境配置、连接服务等放明确入口，避免 import 触发意外 I/O。[Python 模块文档](https://docs.python.org/3.13/tutorial/modules.html)说明模块顶层代码在导入时执行；组织策略是 Praxis 建议。检查 import 链、顶层调用、CLI／服务启动函数；有意注册插件等导入行为可保留，但须有项目契约、可预测失败及明确所有者。
 
+### Python 文件的默认落点
+
+先识别交付形式和入口，核对打包配置、导入路径、测试发现及框架版本。框架加载规则和已有项目布局优先。下表为缺少约定时的 Praxis 默认示例，目录按实际需要建立。
+
+| 代码职责              | 默认落点示例                                                                 | 适用条件与例外                                                                                                                                                     |
+| --------------------- | ---------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 仓库维护脚本          | `scripts/export_report.py`                                                   | 脚本直接运行且职责单一时保留单文件。若应用也要导入其中的业务逻辑，将共同实现放进所属包，脚本保留命令入口。                                                         |
+| 可安装的库或 CLI      | 根目录 `pyproject.toml`、`src/<包名>/`、`tests/test_export.py`               | 新包优先用 src 布局并测试安装后的导入路径。已有平铺包或包内测试可沿用。支持 `python -m <包名>` 时用包内 `__main__.py` 调用入口。安装为命令时按项目的脚本入口配置。 |
+| Django 项目和业务 app | 项目包的 `settings.py`、根 `urls.py`，业务 app 的 `models.py`、`migrations/` | 项目配置和路由装配归项目包。模型及其迁移归已注册的业务 app。已有拆分的 settings 或 models 包继续沿用。                                                             |
+| FastAPI 多模块服务    | `app/main.py` 创建应用并挂载路由，`app/routers/schedules.py` 定义行程路由    | 单入口的小服务可维持单模块。独立的业务规则放在负责该能力的业务模块。已有按业务分包的服务可在该包内定义 router，由应用入口注册。                                    |
+
+例如，仓库维护命令、可导入的报表编码和 HTTP 下载端点可以共用编码实现。分别从脚本调用、包导入及路由注册核实归属。布局和入口依据见 [PyPA 的 src 与平铺布局比较](https://packaging.python.org/en/latest/discussions/src-layout-vs-flat-layout/)、[pytest 测试布局](https://docs.pytest.org/en/stable/explanation/goodpractices.html)、[Python 包入口](https://docs.python.org/3/library/__main__.html#main-py-in-python-packages)、[Django 项目与 app](https://docs.djangoproject.com/en/stable/intro/tutorial01/) 和 [FastAPI 多文件应用](https://fastapi.tiangolo.com/tutorial/bigger-applications/)。
+
 ## 数据与控制流
 
 ### PY05
