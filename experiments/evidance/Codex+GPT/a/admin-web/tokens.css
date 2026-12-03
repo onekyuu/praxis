@@ -1,0 +1,43 @@
+:root {
+  --color-canvas: #f2f5f9;
+  --color-paper: #fff;
+  --color-paper-alt: #f7f9fc;
+  --color-ink: #152c48;
+  --color-text: #31465f;
+  --color-muted: #516781;
+  --color-border: #dce5ef;
+  --color-grid: #e7eef6;
+  --color-blue: #1558b0;
+  --color-blue-hover: #114588;
+  --color-blue-light: #eaf2ff;
+  --color-bar: #a6c3ea;
+  --color-on-blue: #fff;
+  --color-nav: #122a49;
+  --color-nav-bottom: #10233d;
+  --color-nav-hover: #1e3c64;
+  --color-nav-current: #224773;
+  --color-nav-line: #304762;
+  --color-nav-text: #c1d2e8;
+  --color-nav-highlight: #83b9ff;
+  --color-hero-end: #174e91;
+  --color-hero-line: #ffffff17;
+  --color-hero-muted: #d3e5ff;
+  --color-hero-box: #102d5933;
+  --color-good: #176748;
+  --color-good-light: #e9f7ee;
+  --color-bad: #a12f3b;
+  --color-bad-light: #fceff1;
+  --color-warn: #805013;
+  --color-warn-light: #fff4de;
+  --color-focus: #1664c9;
+  --color-shadow: #142d4a10;
+  --color-overlay: #0e223a86;
+
+  --font-body: 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', 'Source Han Sans SC', sans-serif;
+  --font-numerals: 'Avenir Next', 'Segoe UI', var(--font-body);
+  --space-page: clamp(24px, 3vw, 48px);
+  --space-module: 22px;
+  --radius-panel: 12px;
+  --radius-control: 7px;
+  --duration-fast: 150ms;
+}

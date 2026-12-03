@@ -1,0 +1,351 @@
+{
+  "users": {
+    "code": 200,
+    "message": "success",
+    "data": {
+      "list": [
+        {
+          "id": 1,
+          "openid": "mock-user-1",
+          "nickname": "集团管理员",
+          "role": "admin",
+          "companyId": 1,
+          "company": {
+            "id": 1,
+            "name": "示例集团",
+            "code": "GROUP",
+            "type": "group"
+          },
+          "createdAt": "2026-11-24T08:00:00+08:00"
+        },
+        {
+          "id": 2,
+          "openid": "mock-user-2",
+          "nickname": "示范子公司管理员",
+          "role": "admin",
+          "companyId": 2,
+          "company": {
+            "id": 2,
+            "name": "示范子公司",
+            "code": "DEMO",
+            "type": "subsidiary"
+          },
+          "createdAt": "2026-11-24T08:00:00+08:00"
+        },
+        {
+          "id": 3,
+          "openid": "mock-user-3",
+          "nickname": "示范领导",
+          "role": "leader",
+          "companyId": 2,
+          "company": {
+            "id": 2,
+            "name": "示范子公司",
+            "code": "DEMO",
+            "type": "subsidiary"
+          },
+          "createdAt": "2026-11-24T08:00:00+08:00"
+        },
+        {
+          "id": 4,
+          "openid": "mock-user-4",
+          "nickname": "示范干部",
+          "role": "minister",
+          "companyId": 2,
+          "company": {
+            "id": 2,
+            "name": "示范子公司",
+            "code": "DEMO",
+            "type": "subsidiary"
+          },
+          "createdAt": "2026-11-24T08:00:00+08:00"
+        },
+        {
+          "id": 5,
+          "openid": "mock-user-5",
+          "nickname": "待分配人员",
+          "role": null,
+          "companyId": 2,
+          "company": {
+            "id": 2,
+            "name": "示范子公司",
+            "code": "DEMO",
+            "type": "subsidiary"
+          },
+          "createdAt": "2026-11-24T08:00:00+08:00"
+        },
+        {
+          "id": 6,
+          "openid": "mock-user-6",
+          "nickname": "对照领导",
+          "role": "leader",
+          "companyId": 3,
+          "company": {
+            "id": 3,
+            "name": "对照子公司",
+            "code": "OTHER",
+            "type": "subsidiary"
+          },
+          "createdAt": "2026-11-24T08:00:00+08:00"
+        }
+      ],
+      "total": 6,
+      "page": 1,
+      "pageSize": 10,
+      "totalPages": 1
+    }
+  },
+  "companies": {
+    "code": 200,
+    "message": "success",
+    "data": {
+      "list": [
+        {
+          "id": 1,
+          "name": "示例集团",
+          "code": "GROUP",
+          "type": "group"
+        },
+        {
+          "id": 2,
+          "name": "示范子公司",
+          "code": "DEMO",
+          "type": "subsidiary"
+        },
+        {
+          "id": 3,
+          "name": "对照子公司",
+          "code": "OTHER",
+          "type": "subsidiary"
+        }
+      ],
+      "total": 3,
+      "page": 1,
+      "pageSize": 10,
+      "totalPages": 1
+    }
+  },
+  "leaders": {
+    "code": 200,
+    "message": "success",
+    "data": {
+      "list": [
+        {
+          "id": 1,
+          "userId": 3,
+          "name": "示范领导",
+          "companyId": 2,
+          "isPublic": true,
+          "isActive": true,
+          "createdAt": "2026-11-24T08:00:00+08:00"
+        },
+        {
+          "id": 2,
+          "userId": 6,
+          "name": "对照领导",
+          "companyId": 3,
+          "isPublic": true,
+          "isActive": true,
+          "createdAt": "2026-11-24T08:00:00+08:00"
+        }
+      ],
+      "total": 2,
+      "page": 1,
+      "pageSize": 10,
+      "totalPages": 1
+    }
+  },
+  "schedules": {
+    "code": 200,
+    "message": "success",
+    "data": {
+      "list": [
+        {
+          "id": 1,
+          "leaderId": 3,
+          "leaderName": "示范领导",
+          "companyId": 2,
+          "companyName": "示范子公司",
+          "categoryId": 1,
+          "title": "周例会",
+          "startTime": "2026-11-25T09:00:00+08:00",
+          "endTime": "2026-11-25T10:00:00+08:00",
+          "location": "示例会场",
+          "content": "周例会",
+          "createdBy": 1,
+          "creatorName": "集团管理员",
+          "status": "published",
+          "createdAt": "2026-11-24T08:00:00+08:00"
+        },
+        {
+          "id": 2,
+          "leaderId": 3,
+          "leaderName": "示范领导",
+          "companyId": 2,
+          "companyName": "示范子公司",
+          "categoryId": 2,
+          "title": "园区调研",
+          "startTime": "2026-11-26T09:00:00+08:00",
+          "endTime": "2026-11-26T10:00:00+08:00",
+          "location": "示例会场",
+          "content": "园区调研",
+          "createdBy": 1,
+          "creatorName": "集团管理员",
+          "status": "published",
+          "createdAt": "2026-11-24T08:00:00+08:00"
+        },
+        {
+          "id": 3,
+          "leaderId": 6,
+          "leaderName": "对照领导",
+          "companyId": 3,
+          "companyName": "对照子公司",
+          "categoryId": 1,
+          "title": "项目讨论",
+          "startTime": "2026-11-26T09:00:00+08:00",
+          "endTime": "2026-11-26T10:00:00+08:00",
+          "location": "示例会场",
+          "content": "项目讨论",
+          "createdBy": 1,
+          "creatorName": "集团管理员",
+          "status": "published",
+          "createdAt": "2026-11-24T08:00:00+08:00"
+        }
+      ],
+      "total": 3,
+      "page": 1,
+      "pageSize": 10,
+      "totalPages": 1
+    }
+  },
+  "categories": {
+    "code": 200,
+    "message": "success",
+    "data": [
+      {
+        "id": 1,
+        "name": "会议",
+        "color": "#1890ff",
+        "sortOrder": 1,
+        "isActive": true,
+        "createdAt": "2026-11-24T08:00:00+08:00"
+      },
+      {
+        "id": 2,
+        "name": "出差",
+        "color": "#52c41a",
+        "sortOrder": 2,
+        "isActive": true,
+        "createdAt": "2026-11-24T08:00:00+08:00"
+      }
+    ]
+  },
+  "operationLogs": {
+    "code": 200,
+    "message": "success",
+    "data": {
+      "list": [
+        {
+          "id": 1,
+          "operatorId": 1,
+          "operatorCompanyId": 1,
+          "targetCompanyId": 2,
+          "module": "schedule",
+          "action": "update",
+          "detail": "更新周例会地点",
+          "createdAt": "2026-11-25T08:00:00+08:00"
+        }
+      ],
+      "total": 1,
+      "page": 1,
+      "pageSize": 10,
+      "totalPages": 1
+    }
+  },
+  "changeLogs": {
+    "code": 200,
+    "message": "success",
+    "data": {
+      "list": [
+        {
+          "id": 1,
+          "scheduleId": 1,
+          "operatorId": 1,
+          "operation": "update",
+          "changes": {
+            "old": {
+              "id": 1,
+              "leaderId": 3,
+              "leaderName": "示范领导",
+              "companyId": 2,
+              "companyName": "示范子公司",
+              "categoryId": 1,
+              "title": "周例会",
+              "startTime": "2026-11-25T09:00:00+08:00",
+              "endTime": "2026-11-25T10:00:00+08:00",
+              "location": "原会场",
+              "content": "周例会",
+              "createdBy": 1,
+              "creatorName": "集团管理员",
+              "status": "published",
+              "createdAt": "2026-11-24T08:00:00+08:00"
+            },
+            "new": {
+              "id": 1,
+              "leaderId": 3,
+              "leaderName": "示范领导",
+              "companyId": 2,
+              "companyName": "示范子公司",
+              "categoryId": 1,
+              "title": "周例会",
+              "startTime": "2026-11-25T09:00:00+08:00",
+              "endTime": "2026-11-25T10:00:00+08:00",
+              "location": "示例会场",
+              "content": "周例会",
+              "createdBy": 1,
+              "creatorName": "集团管理员",
+              "status": "published",
+              "createdAt": "2026-11-24T08:00:00+08:00"
+            }
+          },
+          "createdAt": "2026-11-25T08:00:00+08:00"
+        }
+      ],
+      "total": 1,
+      "page": 1,
+      "pageSize": 10,
+      "totalPages": 1
+    }
+  },
+  "dailyDeliveries": {
+    "code": 200,
+    "message": "success",
+    "data": [
+      {
+        "id": 1,
+        "userId": 3,
+        "businessDate": "2026-11-26",
+        "status": "sent",
+        "templateId": "mock-daily",
+        "recipientOpenid": "mock-recipient-3",
+        "scheduleCount": 1,
+        "attemptCount": 1,
+        "createdAt": "2026-11-26T07:30:00+08:00",
+        "sentAt": "2026-11-26T07:30:03+08:00"
+      },
+      {
+        "id": 2,
+        "userId": 6,
+        "businessDate": "2026-11-26",
+        "status": "failed",
+        "templateId": "mock-daily",
+        "recipientOpenid": "mock-recipient-6",
+        "scheduleCount": 1,
+        "attemptCount": 1,
+        "createdAt": "2026-11-26T07:30:00+08:00",
+        "errorCode": "MOCK_FAILURE",
+        "errorMessage": "模拟发送失败"
+      }
+    ]
+  }
+}

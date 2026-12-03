@@ -1,0 +1,36 @@
+.directory-grid {
+  display: grid;
+  align-items: start;
+  grid-template-columns: minmax(300px, 0.8fr) minmax(0, 1.4fr);
+  gap: 18px;
+}
+
+.color-cell,
+.color-fields {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.color-cell {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.color-cell i {
+  flex: 0 0 14px;
+  height: 14px;
+  border: 1px solid #0002;
+  border-radius: 4px;
+}
+
+.color-fields input[type="color"] {
+  padding: 3px;
+  width: 46px;
+}
+
+@media (max-width: 1150px) {
+  .directory-grid {
+    grid-template-columns: 1fr;
+  }
+}
