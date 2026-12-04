@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.10.0] - 2026-12-04
+
+### Pi 客户端支持
+
+- 运行 `praxis install --client pi` 安装用户级 Pi 包，在 Pi 中输入 `/reload` 后即可使用 `/skill:source-guidance` 和 `/skill:source-review`。普通编码请求会自动收到写入前阅读规范、交付前审查最终差异的提醒。已通过 Pi 1.7.0 真实会话验证。
+- `praxis status --client pi` 可检查包登记、版本和扩展文件。升级与卸载分别使用 `praxis upgrade --client pi` 和 `praxis uninstall --client pi`。自定义 Pi 配置目录的用户应在各次操作中使用同一 `PI_CODING_AGENT_DIR`。[安装说明](https://github.com/onekyuu/praxis/blob/v0.10.0/docs/install.md#pi-packages)
+
+### 指导与文档
+
+- 源码指导和审查会结合实际调用方、配置和改动前的项目状态，核实条件性规范是否适用。
+- README 和实验索引提供英文、简体中文和日文版本。
+
 ## [0.9.0] - 2026-12-04
 
 ### 不兼容变更

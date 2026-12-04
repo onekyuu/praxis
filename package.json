@@ -1,6 +1,6 @@
 {
   "name": "@onekyuu/praxis",
-  "version": "0.9.0",
+  "version": "0.10.0",
   "description": "Source guidance and code review skills for Codex, Claude Code, and Pi.",
   "repository": {
     "type": "git",
