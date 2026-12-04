@@ -1,11 +1,13 @@
-# Praxis 源码对照实验
+# Praxis source code experiments
 
-A 组关闭 Praxis，B 组启用 Praxis 的编码指导与源码审查。每项实验比较同一开发任务的两份交付，观察代码如何组织、公共实现如何复用，以及开发过程消耗了多少 token。
+**English** · [简体中文](README.zh-CN.md) · [日本語](README.ja.md)
 
-## 实验索引
+Each experiment compares two implementations of the same development task. Group A works with Praxis disabled. Group B uses its coding guidance and source review skills. The reports examine how each group organizes code, reuses shared implementations, and uses tokens during development.
 
-| 开发任务 | 客户端与模型 | A 组源码 | B 组源码 | 对比报告 |
-| --- | --- | --- | --- | --- |
-| 领导行程 PC 管理端（React + TypeScript） | Codex · `gpt-6.2-sol` | [`cfa15d8`](evidance/Codex+GPT/a/admin-web/) | [`de8233e`](evidance/Codex+GPT/b/admin-web/) | [源码组织与 token 用量](reports/Codex+GPT/comparison.md) |
+## Experiment index
 
-两组从同一基线 `8ca7241` 开始，使用相同的需求、模拟数据和推理档位。报告用表格、分页器、CSV 导出和页面样式的实际位置说明差异，并列出两组的 token 用量及统计口径。每组各有一次交付，Codex 客户端版本也有差异，结论限于本次对照。
+| Task                                                                         | Client and model      | Group A source                               | Group B source                               | Comparison                                                                     |
+| ---------------------------------------------------------------------------- | --------------------- | -------------------------------------------- | -------------------------------------------- | ------------------------------------------------------------------------------ |
+| Desktop admin interface for an executive scheduling app (React + TypeScript) | Codex · `gpt-6.2-sol` | [`cfa15d8`](evidance/Codex+GPT/a/admin-web/) | [`de8233e`](evidance/Codex+GPT/b/admin-web/) | [Code organization and token usage (Chinese)](reports/Codex+GPT/comparison.md) |
+
+Both groups started from `8ca7241` with the same requirements, mock data, and reasoning effort. The report traces the table, pagination, CSV export, and page styles to their source files. It also gives the token totals and explains how they were counted. Each group produced one implementation, and the Codex client versions differed, so the findings apply to this pair of runs.

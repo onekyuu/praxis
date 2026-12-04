@@ -16,6 +16,8 @@ node_modules/
 # Experiment index, source evidence and comparison reports
 /experiments/*
 !/experiments/README.md
+!/experiments/README.zh-CN.md
+!/experiments/README.ja.md
 !/experiments/evidance/
 !/experiments/reports/
 /tests/evaluators/

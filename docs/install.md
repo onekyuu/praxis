@@ -1,54 +1,55 @@
-# 安装 Praxis
+# Install Praxis
 
-Praxis CLI 通过 npm 安装一次，Codex 和 Claude Code 的插件分别接入。以下命令在使用对应客户端的本机账号下执行。
+Install the Praxis CLI once with npm, then install the plugin for each client you use. Run the commands under the same account you use for that client.
 
-## 检查环境
+## Check prerequisites
 
-先用 `node --version` 和 `npm --version` 确认 Node.js 为 24 或更高版本，且 npm 可用。再检查所选客户端。
+Run `node --version` and `npm --version`. You need Node.js 24 or later and npm. Check the CLI for your client as well.
 
-| 客户端      | Praxis 建议版本                                | 检查方式                                                                                                                         |
-| ----------- | ---------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
-| Codex       | Codex CLI 0.163.0 或更高版本                   | 用 `codex --version` 查看版本。`codex plugin add --help` 应列出安装命令，`codex plugin marketplace add --help` 应包含 `--json`。 |
-| Claude Code | Claude Code 2.1.332 或更高版本，支持用户级插件 | 用 `claude --version` 查看版本。`claude plugin install --help` 应包含 `--scope` 和 `--json`。                                    |
+| Client      | Recommended version                                    | How to check                                                                                                                       |
+| ----------- | ------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------- |
+| Codex       | Codex CLI 0.163.0 or later                             | Run `codex --version`. Check that `codex plugin add --help` is available and `codex plugin marketplace add --help` lists `--json`. |
+| Claude Code | Claude Code 2.1.332 or later, with user-scoped plugins | Run `claude --version`. Check that `claude plugin install --help` lists both `--scope` and `--json`.                               |
 
-在 Claude Code 中可用 `claude plugin details praxis@praxis-local` 查看开发来源的组件清单。当前源码构建的预期入口为 `source-guidance` 和 `source-review`。
-
-## 安装共享 CLI
-
-首次安装运行：
+## Install the shared CLI
 
 ```sh
 npm install --global @onekyuu/praxis
 ```
 
-## 接入并核对客户端
+## Install and verify the plugin
 
-| 客户端      | 安装插件                              | 查看安装结果                         | 新会话里调用                             |
-| ----------- | ------------------------------------- | ------------------------------------ | ---------------------------------------- |
-| Codex       | `praxis install --client codex`       | `praxis status --client codex`       | 键入 `$` 并选择 `praxis:source-guidance` |
-| Claude Code | `praxis install --client claude-code` | `praxis status --client claude-code` | 输入 `/praxis:source-guidance`           |
+Run the install command for your client. Review the target directory, version, and file changes before confirming. Then run the status command from your project directory.
 
-交互安装会显示目标目录、版本和文件操作。确认后，检查状态输出中的已安装版本和客户端报告的插件版本，两者应一致，且插件应显示已启用。新开会话后，可以询问“编辑这个模块前，应采用哪些项目约定？”。
+| Client      | Install                               | Check status                         | Invoke a skill in a new session               |
+| ----------- | ------------------------------------- | ------------------------------------ | --------------------------------------------- |
+| Codex       | `praxis install --client codex`       | `praxis status --client codex`       | Type `$` and select `praxis:source-guidance`. |
+| Claude Code | `praxis install --client claude-code` | `praxis status --client claude-code` | Enter `/praxis:source-guidance`.              |
 
-Codex App 与 Codex CLI 共用同一用户配置时只需接入一次。Claude Code 使用用户级（`user`）安装。需要同时使用两个客户端时，分别执行两行命令。
+The installed version should match the plugin version reported by the client, and the plugin should be enabled. The Codex app and CLI share one installation when they use the same user configuration. Claude Code installs the plugin at user scope. If you use both clients, install the plugin once for each.
 
-### 由 AI 执行安装
+> [!IMPORTANT]
+> **In Codex, manually trust the Praxis hook to enable automatic reminders.** Open **Hooks** in the app settings or enter `/hooks` in the CLI. Review the Praxis `UserPromptSubmit` hook and mark it as trusted. Run `praxis status --client codex --lang en` in your project and check that **Hook trust/policy** shows **Available**. If an upgrade changes it to **Pending trust**, review the hook again.
 
-按用户指定的客户端检查环境和现有安装。用户已授权安装时，可运行 `praxis install --client codex --yes` 或 `praxis install --client claude-code --yes`，随后用同一客户端的 `status` 命令核对结果。
+In Claude Code, check that the current session allows plugin hooks. Open a new session and try asking which project conventions apply before you edit a module. [How automatic reminders work](usage.md#automatic-reminders)
 
-## 发行版与开发版
+### Installation by an AI assistant
 
-两个客户端都根据运行的 Praxis CLI 选择来源。从 npm 发行包运行 `praxis` 使用 `praxis@praxis`。在源码仓库执行 `pnpm build` 后，用 `node dist/index.js install --client codex` 或 `node dist/index.js install --client claude-code` 安装开发版 `praxis@praxis-local`。从同一入口执行 `status` 或 `uninstall` 管理对应安装。npm 发行版使用 `upgrade` 更新，开发版从源码构建。两版的技能名称相同，使用时启用需要的一版。
+Check the environment and the current installation for the requested client. Once the user has authorized installation, run `praxis install --client codex --yes` or `praxis install --client claude-code --yes`. Run `status` for the same client and tell the user whether any hook trust step remains.
 
-每个客户端在自己的目录下分别使用 `marketplace` 和 `marketplace-local`，各自保存插件和安装记录。升级保留该客户端原有的 Git 设置。
+## Release and development builds
 
-## 安装遇到问题
+The CLI entry point determines which plugin installation you manage. The npm release uses `praxis@praxis`. To install the development build, run `pnpm build` in the source checkout, then use `node dist/index.js install --client codex` or `node dist/index.js install --client claude-code`. This registers `praxis@praxis-local`. In Claude Code, `claude plugin details praxis@praxis-local` lists the development plugin's two skills, `source-guidance` and `source-review`.
 
-| 现象                              | 处理方式                                                                                                                                    |
-| --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| npm 安装成功，终端找不到 `praxis` | 用 `npm prefix --global` 查看全局安装位置，确认其可执行文件目录位于当前终端的 `PATH` 中。                                                   |
-| 插件命令或参数不可用              | 按环境表检查当前终端使用的客户端版本和命令帮助。                                                                                            |
-| 插件缺少文件或等待接入            | 重新运行对应客户端的安装命令，核对摘要后确认。替换插件会清除专用插件目录中的手工修改和额外文件。                                            |
-| 新会话找不到插件                  | Codex 用 `codex plugin list --json`，Claude Code 用 `claude plugin list --json`。核对 Praxis 的来源、版本及启用状态，再重新打开对应客户端。 |
+Use the same CLI entry point for `status` and `uninstall`. Each client keeps its release and development files and installation records in separate `marketplace` and `marketplace-local` directories. Use `praxis upgrade` with the appropriate `--client` for an npm installation. Rebuild from source to update a development installation. The two builds expose the same skill names, so enable the one you intend to use. Upgrades preserve the client's existing Git settings.
 
-[使用、升级与卸载](usage.md)
+## Troubleshooting
+
+| Symptom                                                   | What to check                                                                                                                                                       |
+| --------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| npm installed the CLI, but the shell cannot find `praxis` | Run `npm prefix --global` and check that npm's global executable directory is on your `PATH`.                                                                       |
+| A plugin command or option is unavailable                 | Check the client version and command help in the terminal where you run Praxis.                                                                                     |
+| Files are missing or the client registration is pending   | Rerun the install command for that client and review the proposed changes. Replacing the generated plugin directory removes manual edits and extra files inside it. |
+| The plugin is missing in a new session                    | Run `codex plugin list --json` or `claude plugin list --json`. Check the source, version, and enabled status, then reopen the client.                               |
+
+[Using, upgrading, and uninstalling Praxis](usage.md)
