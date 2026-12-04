@@ -13,11 +13,17 @@
 
 Praxis 为 Codex 和 Claude Code 提供编码指导和源码审查。编辑时根据目标模块选择工程规范与项目范例，审查时在待交付差异里核对写法及维护影响。
 
+> [!IMPORTANT]
+> **Codex 安装后需要手动信任 Praxis 的 hook，普通编码请求才能自动收到提醒。**
+> 在 Codex App 中打开 **Hooks** 设置，或在 Codex CLI 中输入 `/hooks`，找到 Praxis 的 `UserPromptSubmit`，审阅后选择信任。
+>
+> 在项目目录运行 `praxis status --client codex --lang zh`，确认“钩子信任或策略”显示“可用”，然后新开会话。升级后若再次显示“待信任”，请重新审阅并信任该 hook。
+
 ## 交给 AI 安装
 
 把下面这句话发给能使用本机终端的 AI，将 `<客户端>` 换成 `Codex` 或 `Claude Code`。
 
-> 请按 https://github.com/onekyuu/praxis/blob/main/docs/install.md 为我安装 Praxis，接入 `<客户端>`，并确认插件已启用。
+> 请按 https://github.com/onekyuu/praxis/blob/main/docs/install.md 为我安装 Praxis，接入 `<客户端>`，并确认插件已启用。如果接入 Codex，请告诉我是否还需手动信任 hook。
 
 ## 手动安装
 
@@ -39,7 +45,7 @@ npm install --global @onekyuu/praxis
 | Codex       | `praxis install --client codex`       | `praxis status --client codex`       |
 | Claude Code | `praxis install --client claude-code` | `praxis status --client claude-code` |
 
-状态显示插件已启用后，在对应客户端新开会话。[完整安装指南](docs/install.md)
+状态显示插件已启用后，可在新会话中显式调用两个 skill。要让普通编码请求自动收到提醒，Codex 用户还需完成上方的 hook 信任设置，Claude Code 用户需确认当前会话允许插件运行 hook。[完整安装指南](docs/install.md)
 
 ## 第一个任务
 
@@ -56,15 +62,15 @@ npm install --global @onekyuu/praxis
 
 ## 常用命令
 
-下表以 Codex 为例。管理 Claude Code 时，将 `--client codex` 换成 `--client claude-code`。
+下表以 Codex 为例。管理 Claude Code 时，将 `--client codex` 换成 `--client claude-code`。如果两个客户端都已接入 Praxis，升级时需分别为两端运行一次 `upgrade`。
 
-| 命令                              | 用途                          |
-| --------------------------------- | ----------------------------- |
-| `praxis status --client codex`    | 查看插件版本和 Codex 接入状态 |
-| `praxis upgrade --client codex`   | 升级 CLI 并同步已安装的插件   |
-| `praxis uninstall --client codex` | 从 Codex 移除插件             |
-| `praxis --help`                   | 查看命令与参数                |
+| 命令                              | 用途                                   |
+| --------------------------------- | -------------------------------------- |
+| `praxis status --client codex`    | 查看插件版本和 Codex 接入状态          |
+| `praxis upgrade --client codex`   | 升级共享 CLI 并同步已安装的 Codex 插件 |
+| `praxis uninstall --client codex` | 从 Codex 移除插件                      |
+| `praxis --help`                   | 查看命令与参数                         |
 
 替换或卸载插件会清除专用插件目录中的手工修改。自定义文件请保存在该目录之外。
 
-[使用指南](docs/usage.md) · [贡献指南](docs/contributing.md) · [更新记录](CHANGELOG.md) · [MIT 许可证](LICENSE)
+[使用指南](docs/usage.md) · [源码对照实验](experiments/README.md) · [贡献指南](docs/contributing.md) · [更新记录](CHANGELOG.md) · [MIT 许可证](LICENSE)
