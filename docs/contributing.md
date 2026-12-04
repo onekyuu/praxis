@@ -1,6 +1,6 @@
-# 参与开发
+# Contributing to Praxis
 
-使用 Node.js 24 和项目指定的 pnpm 版本，在仓库根目录运行：
+Use Node.js 24 and the pnpm version specified in `package.json`. Run these checks from the repository root.
 
 ```sh
 pnpm install --frozen-lockfile
@@ -10,15 +10,15 @@ pnpm build
 pnpm test
 ```
 
-命令行及 Codex 接入逻辑在 `src/`；随插件交付的两个入口在 `content/skills/`，共享规范在 `content/guidance/`。修改入口时核对相应的规范引用和宿主生成产物。
+The CLI and client integrations live in `src/`. The two skill entry points are in `content/skills/`, and their shared engineering guidelines are in `content/guidance/`. When changing an entry point, check that its references resolve in the generated plugins for both clients. The coverage index maps each rule to the section shipped with the plugin. [Source guidance coverage (Chinese)](source-guidance-coverage.md)
 
-`pnpm build` 将 CLI 编译到 `dist/`。`pnpm test` 将测试编译到 `.test-dist/` 再运行。要单独检查安装交互和打包清单，可以传入相对于测试编译目录的 JavaScript 路径：
+`pnpm build` compiles the CLI to `dist/`. `pnpm test` compiles the tests to `.test-dist/` and runs them there. To run a subset, pass JavaScript paths relative to that directory. These examples cover interactive and non-interactive commands and the package contents.
 
 ```sh
 pnpm test tests/cli/interactive.test.js tests/cli/noninteractive.test.js
 pnpm test tests/packaging/package.test.js
 ```
 
-提交变更时，commit message 只写一行标题，格式为 `<type>: <summary>`。根据改动选择类型（如 `feat`、`fix`、`docs`、`chore`），用简短的英文动词短语概括改动，例如 `docs: clarify commit message format`。
+Use a single-line commit title in the form `<type>: <summary>`. Choose a type such as `feat`, `fix`, `docs`, or `chore`, then write a short English verb phrase. For example, `docs: clarify commit message format`.
 
-提交 PR 时，请在描述中说明改动目的、影响和验证结果。涉及用户行为变化时，请说明改动前后的差异。
+In pull requests, describe the purpose, impact, and verification results. When user-facing behavior changes, explain what a user would observe before and after the change.

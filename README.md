@@ -6,71 +6,73 @@
 
 [![CI](https://github.com/onekyuu/praxis/actions/workflows/ci.yml/badge.svg?branch=main&event=push)](https://github.com/onekyuu/praxis/actions/workflows/ci.yml)
 [![codecov](https://codecov.io/github/onekyuu/praxis/graph/badge.svg?token=YG383ZZQT4)](https://codecov.io/github/onekyuu/praxis)
-[![Node.js 24+](https://img.shields.io/badge/Node.js-24%2B-339933?logo=nodedotjs&logoColor=white)](#手动安装)
+[![Node.js 24+](https://img.shields.io/badge/Node.js-24%2B-339933?logo=nodedotjs&logoColor=white)](#manual-installation)
 [![License MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
 </div>
 
-Praxis 为 Codex 和 Claude Code 提供编码指导和源码审查。编辑时根据目标模块选择工程规范与项目范例，审查时在待交付差异里核对写法及维护影响。
+**English** · [简体中文](README.zh-CN.md) · [日本語](README.ja.md)
+
+Praxis helps coding agents follow your project's conventions when writing and reviewing code. In Codex and Claude Code, it guides edits using the rules and examples for the module being changed. During review, it checks the diff against those rules and explains how a finding affects maintenance.
 
 > [!IMPORTANT]
-> **Codex 安装后需要手动信任 Praxis 的 hook，普通编码请求才能自动收到提醒。**
-> 在 Codex App 中打开 **Hooks** 设置，或在 Codex CLI 中输入 `/hooks`，找到 Praxis 的 `UserPromptSubmit`，审阅后选择信任。
+> **Codex users must manually trust the Praxis hook to receive automatic reminders on coding requests.**
+> Open **Hooks** in the Codex app settings, or enter `/hooks` in the Codex CLI. Find the Praxis `UserPromptSubmit` hook, review it, and mark it as trusted.
 >
-> 在项目目录运行 `praxis status --client codex --lang zh`，确认“钩子信任或策略”显示“可用”，然后新开会话。升级后若再次显示“待信任”，请重新审阅并信任该 hook。
+> From your project directory, run `praxis status --client codex --lang en`. Check that **Hook trust/policy** shows **Available**, then start a new session. If an upgrade changes the status to **Pending trust**, review and trust the hook again.
 
-## 交给 AI 安装
+## Ask an AI to install Praxis
 
-把下面这句话发给能使用本机终端的 AI，将 `<客户端>` 换成 `Codex` 或 `Claude Code`。
+Give the following prompt to an AI with access to your local terminal. Replace `<client>` with `Codex` or `Claude Code`.
 
-> 请按 https://github.com/onekyuu/praxis/blob/main/docs/install.md 为我安装 Praxis，接入 `<客户端>`，并确认插件已启用。如果接入 Codex，请告诉我是否还需手动信任 hook。
+> Follow https://github.com/onekyuu/praxis/blob/main/docs/install.md to install Praxis for me, connect it to `<client>`, and confirm that the plugin is enabled. For Codex, tell me whether I still need to trust the hook manually.
 
-## 手动安装
+## Manual installation
 
-需要 Node.js 24 或更高版本和 npm。按要接入的客户端准备 CLI：
+You need Node.js 24 or later, npm, and the CLI for each client you want to use.
 
-- **Codex**：建议 Codex CLI 0.163.0 或更高版本，支持 `codex plugin` 的安装、查询和移除命令。
-- **Claude Code**：建议 2.1.332 或更高版本，支持用户级插件。
+- **Codex** — Codex CLI 0.163.0 or later is recommended. It should support installing, listing, and removing plugins with `codex plugin`.
+- **Claude Code** — Claude Code 2.1.332 or later is recommended, with support for user-scoped plugins.
 
-首次安装时，先从 npm 安装一次共享 CLI，再分别接入所需客户端。
+Install the shared Praxis CLI once.
 
 ```sh
 npm install --global @onekyuu/praxis
 ```
 
-按需选择客户端，运行安装命令并确认摘要，再查看状态。
+For each client you use, run the install command, confirm the proposed changes, then check the status.
 
-| 客户端      | 安装插件                              | 核对状态                             |
+| Client      | Install the plugin                    | Check the status                     |
 | ----------- | ------------------------------------- | ------------------------------------ |
 | Codex       | `praxis install --client codex`       | `praxis status --client codex`       |
 | Claude Code | `praxis install --client claude-code` | `praxis status --client claude-code` |
 
-状态显示插件已启用后，可在新会话中显式调用两个 skill。要让普通编码请求自动收到提醒，Codex 用户还需完成上方的 hook 信任设置，Claude Code 用户需确认当前会话允许插件运行 hook。[完整安装指南](docs/install.md)
+Once the plugin is enabled, you can invoke either skill directly in a new session. For automatic reminders, complete the hook trust step above in Codex, or check that your Claude Code session allows plugin hooks. [Installation guide](docs/install.md)
 
-## 第一个任务
+## Try a review
 
-在一个有未提交改动的项目里打开 Codex 或 Claude Code，输入：
+Open a project with uncommitted changes in Codex or Claude Code and use this prompt.
 
-> 审查当前工作区的差异，只给报告。请指出每个问题的位置和触发条件。
+> Review the changes in my working tree and give me a report. For each finding, show where it occurs and under what conditions it matters.
 
-在 Codex 输入框键入 `$` 并选择 `praxis:source-review`，在 Claude Code 中输入 `/praxis:source-review`。
+To invoke the review skill directly, type `$` in the Codex prompt and select `praxis:source-review`, or enter `/praxis:source-review` in Claude Code.
 
-| 入口              | 示例                                                     |
-| ----------------- | -------------------------------------------------------- |
-| `source-guidance` | 修改这个组件前，找出该目录的约定和可沿用的数据建模方式。 |
-| `source-review`   | 审查工作区中拟交付的源码，指出规范依据和维护影响。       |
+| Skill             | Example request                                                                                                                  |
+| ----------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| `source-guidance` | Before I edit this component, identify the conventions that apply in its directory and the data modeling patterns I can reuse.   |
+| `source-review`   | Review the source changes I plan to deliver. Cite the applicable conventions and explain the maintenance impact of each finding. |
 
-## 常用命令
+## Common commands
 
-下表以 Codex 为例。管理 Claude Code 时，将 `--client codex` 换成 `--client claude-code`。如果两个客户端都已接入 Praxis，升级时需分别为两端运行一次 `upgrade`。
+These examples use Codex. For Claude Code, replace `--client codex` with `--client claude-code`. If you use both clients, run `upgrade` once for each.
 
-| 命令                              | 用途                                   |
-| --------------------------------- | -------------------------------------- |
-| `praxis status --client codex`    | 查看插件版本和 Codex 接入状态          |
-| `praxis upgrade --client codex`   | 升级共享 CLI 并同步已安装的 Codex 插件 |
-| `praxis uninstall --client codex` | 从 Codex 移除插件                      |
-| `praxis --help`                   | 查看命令与参数                         |
+| Command                           | Purpose                                                     |
+| --------------------------------- | ----------------------------------------------------------- |
+| `praxis status --client codex`    | Show the installed plugin version and its status in Codex.  |
+| `praxis upgrade --client codex`   | Upgrade the shared CLI and sync the installed Codex plugin. |
+| `praxis uninstall --client codex` | Remove the plugin from Codex.                               |
+| `praxis --help`                   | List commands and options.                                  |
 
-替换或卸载插件会清除专用插件目录中的手工修改。自定义文件请保存在该目录之外。
+Replacing or uninstalling a plugin removes manual edits inside its generated directory. Keep your custom files outside that directory.
 
-[使用指南](docs/usage.md) · [源码对照实验](experiments/README.md) · [贡献指南](docs/contributing.md) · [更新记录](CHANGELOG.md) · [MIT 许可证](LICENSE)
+[Usage guide](docs/usage.md) · [Source code experiments](experiments/README.md) · [Contributing](docs/contributing.md) · [Changelog (Chinese)](CHANGELOG.md) · [MIT License](LICENSE)
