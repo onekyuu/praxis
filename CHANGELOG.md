@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.9.0] - 2026-12-04
+
+### 不兼容变更
+
+- Codex 和 Claude Code 的插件入口从八个工作流调整为 `source-guidance` 和 `source-review`。原来调用 `develop` 或 `review` 的提示和脚本应切换到相应的新入口。其余旧工作流及 `praxis role-models` 命令已移除，模型与委派由客户端管理。
+
+### 源码指导与审查
+
+- 写入者在改动目标模块前，根据实际调用方和项目约定选读完整条款。新增职责时，即使向已有文件追加实现，也先核对使用处与变化原因。随包规范提供前端和 Python 的默认文件位置及例外。
+- 审查者从最终差异和实际调用方独立选规，核对多个公开组件各自的使用处。审查报告标明比较基线、代码范围和验证缺口，交付者可复用覆盖同一版代码的独立报告。
+- 两个客户端通过 `UserPromptSubmit` 提醒普通编码请求使用指导与审查入口。升级后可用 `praxis status --client codex` 或 `praxis status --client claude-code` 核对启用和信任状态。[使用说明](https://github.com/onekyuu/praxis/blob/v0.9.0/docs/usage.md)
+
 ## [0.8.0] - 2026-11-26
 
 ### 安装与升级
