@@ -13,13 +13,12 @@ node_modules/
 /docs/.DS_Store
 /openspec/
 
-# Experiment index and reports
+# Experiment index, source evidence and comparison reports
 /experiments/*
-!/experiments/evaluators/
-/experiments/evaluators/*
-!/experiments/evaluators/process/
 !/experiments/README.md
+!/experiments/evidance/
 !/experiments/reports/
+/tests/evaluators/
 
 # Test coverage report
 coverage/
