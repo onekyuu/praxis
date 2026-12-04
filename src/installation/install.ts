@@ -12,6 +12,7 @@ import {
   pluginDirectory,
   type HostRunner,
 } from './adapter.js';
+import { PiHostError } from '../hosts/pi.js';
 import { CodexHostError } from '../hosts/codex.js';
 import { ClaudeCodeHostError } from '../hosts/claude-code-lifecycle.js';
 import { InstallApplyError, type InstallStep } from './errors.js';
@@ -78,8 +79,11 @@ export async function applyInstall(
     await checkNewMarketplace(home, root);
   }
 
-  const expectedSource = existing !== undefined && !preview.hostActions.includes('add-source');
+  const registrationAction = client === 'pi' ? 'install-plugin' : 'add-source';
+  const expectedSource =
+    existing !== undefined && !preview.hostActions.includes(registrationAction);
   const hostActions = planInstallHostActions(
+    client,
     existing !== undefined,
     expectedSource ? 'owned' : 'absent',
   );
@@ -229,9 +233,15 @@ async function verifyAttachedVersion(
   options: ApplyInstallOptions,
 ) {
   if (
-    (options.verifyAttachment || client === 'claude-code') &&
+    (options.verifyAttachment || client !== 'codex') &&
     !(await installAdapter(client).attached(root, version, hostRunner(client, options)))
   ) {
+    if (client === 'pi')
+      throw new PiHostError(
+        'INVALID_HOST_RESPONSE',
+        'list-plugins',
+        'Pi did not register the published package.',
+      );
     const ErrorType = client === 'codex' ? CodexHostError : ClaudeCodeHostError;
     throw new ErrorType(
       'INVALID_HOST_RESPONSE',

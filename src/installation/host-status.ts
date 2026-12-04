@@ -2,7 +2,8 @@ import type { ClientId } from '../contracts.js';
 import type { CodexHostError } from '../hosts/codex.js';
 import type { ClaudeCodeHostError } from '../hosts/claude-code-lifecycle.js';
 import { installAdapter, isHostError, type HostRunner } from './adapter.js';
-type HostError = CodexHostError | ClaudeCodeHostError;
+import type { PiHostError } from '../hosts/pi.js';
+type HostError = CodexHostError | ClaudeCodeHostError | PiHostError;
 
 export type InstallHostStatus =
   | { readonly state: 'not-checked' | 'source-conflict' | 'unregistered' | 'registered' }

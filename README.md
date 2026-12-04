@@ -9,11 +9,11 @@
 [![Node.js 24+](https://img.shields.io/badge/Node.js-24%2B-339933?logo=nodedotjs&logoColor=white)](#manual-installation)
 [![License MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
-</div>
-
 **English** · [简体中文](README.zh-CN.md) · [日本語](README.ja.md)
 
-Praxis helps coding agents follow your project's conventions when writing and reviewing code. In Codex and Claude Code, it guides edits using the rules and examples for the module being changed. During review, it checks the diff against those rules and explains how a finding affects maintenance.
+</div>
+
+Praxis helps coding agents follow your project's conventions when writing and reviewing code. In Codex, Claude Code, and Pi, it guides edits using the rules and examples for the module being changed. During review, it checks the diff against those rules and explains how a finding affects maintenance.
 
 > [!IMPORTANT]
 > **Codex users must manually trust the Praxis hook to receive automatic reminders on coding requests.**
@@ -23,7 +23,7 @@ Praxis helps coding agents follow your project's conventions when writing and re
 
 ## Ask an AI to install Praxis
 
-Give the following prompt to an AI with access to your local terminal. Replace `<client>` with `Codex` or `Claude Code`.
+Give the following prompt to an AI with access to your local terminal. Replace `<client>` with `Codex`, `Claude Code`, or `Pi`.
 
 > Follow https://github.com/onekyuu/praxis/blob/main/docs/install.md to install Praxis for me, connect it to `<client>`, and confirm that the plugin is enabled. For Codex, tell me whether I still need to trust the hook manually.
 
@@ -33,6 +33,7 @@ You need Node.js 24 or later, npm, and the CLI for each client you want to use.
 
 - **Codex** — Codex CLI 0.163.0 or later is recommended. It should support installing, listing, and removing plugins with `codex plugin`.
 - **Claude Code** — Claude Code 2.1.332 or later is recommended, with support for user-scoped plugins.
+- **Pi** — Tested with Pi 1.7.0. Use `/reload` after installation, then invoke `/skill:source-guidance` or `/skill:source-review`.
 
 Install the shared Praxis CLI once.
 
@@ -46,6 +47,7 @@ For each client you use, run the install command, confirm the proposed changes, 
 | ----------- | ------------------------------------- | ------------------------------------ |
 | Codex       | `praxis install --client codex`       | `praxis status --client codex`       |
 | Claude Code | `praxis install --client claude-code` | `praxis status --client claude-code` |
+| Pi          | `praxis install --client pi`          | `praxis status --client pi`          |
 
 Once the plugin is enabled, you can invoke either skill directly in a new session. For automatic reminders, complete the hook trust step above in Codex, or check that your Claude Code session allows plugin hooks. [Installation guide](docs/install.md)
 
@@ -64,7 +66,7 @@ To invoke the review skill directly, type `$` in the Codex prompt and select `pr
 
 ## Common commands
 
-These examples use Codex. For Claude Code, replace `--client codex` with `--client claude-code`. If you use both clients, run `upgrade` once for each.
+These examples use Codex. For Claude Code, replace `--client codex` with `--client claude-code`. For Pi, use `--client pi`. Run `upgrade` for each installed client.
 
 | Command                           | Purpose                                                     |
 | --------------------------------- | ----------------------------------------------------------- |

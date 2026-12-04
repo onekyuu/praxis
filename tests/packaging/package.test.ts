@@ -87,10 +87,11 @@ test('builds and includes a Node ESM CLI entry when packing from a clean source 
     'The configured CLI entry is missing from the tarball.',
   );
   assert.ok(entries.includes('package/dist/cli.js'));
-  assert.deepEqual(
-    entries.filter((path) => path.startsWith('package/dist/hooks/')),
-    ['package/dist/hooks/prompt.js'],
-  );
+  assert.deepEqual(entries.filter((path) => path.startsWith('package/dist/hooks/')).sort(), [
+    'package/dist/hooks/pi.js',
+    'package/dist/hooks/prompt.js',
+    'package/dist/hooks/reminder.js',
+  ]);
   for (const client of ['codex', 'claude-code'])
     assert.ok(entries.includes('package/content/hosts/' + client + '/hooks.json'));
   assert.match(await readArchiveFile(archive, `package/${entry}`), /^#!\/usr\/bin\/env node\r?\n/);
@@ -211,6 +212,7 @@ test('generates both clients with the two source skills and guidance from the sa
       'hooks.json',
       'package.json',
       'prompt.js',
+      'reminder.js',
     ]);
     const workspace = await mkdtemp(join(unpacked, 'project-'));
     const profile = await mkdtemp(join(unpacked, 'profile-'));

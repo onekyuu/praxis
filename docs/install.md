@@ -10,6 +10,7 @@ Run `node --version` and `npm --version`. You need Node.js 24 or later and npm. 
 | ----------- | ------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------- |
 | Codex       | Codex CLI 0.163.0 or later                             | Run `codex --version`. Check that `codex plugin add --help` is available and `codex plugin marketplace add --help` lists `--json`. |
 | Claude Code | Claude Code 2.1.332 or later, with user-scoped plugins | Run `claude --version`. Check that `claude plugin install --help` lists both `--scope` and `--json`.                               |
+| Pi          | Pi 1.7.0                                               | Run `pi --version` and check that `pi install --help` lists `--no-approve`.                                                        |
 
 ## Install the shared CLI
 
@@ -25,6 +26,7 @@ Run the install command for your client. Review the target directory, version, a
 | ----------- | ------------------------------------- | ------------------------------------ | --------------------------------------------- |
 | Codex       | `praxis install --client codex`       | `praxis status --client codex`       | Type `$` and select `praxis:source-guidance`. |
 | Claude Code | `praxis install --client claude-code` | `praxis status --client claude-code` | Enter `/praxis:source-guidance`.              |
+| Pi          | `praxis install --client pi`          | `praxis status --client pi`          | Enter `/skill:source-guidance`.               |
 
 The installed version should match the plugin version reported by the client, and the plugin should be enabled. The Codex app and CLI share one installation when they use the same user configuration. Claude Code installs the plugin at user scope. If you use both clients, install the plugin once for each.
 
@@ -42,6 +44,10 @@ Check the environment and the current installation for the requested client. Onc
 The CLI entry point determines which plugin installation you manage. The npm release uses `praxis@praxis`. To install the development build, run `pnpm build` in the source checkout, then use `node dist/index.js install --client codex` or `node dist/index.js install --client claude-code`. This registers `praxis@praxis-local`. In Claude Code, `claude plugin details praxis@praxis-local` lists the development plugin's two skills, `source-guidance` and `source-review`.
 
 Use the same CLI entry point for `status` and `uninstall`. Each client keeps its release and development files and installation records in separate `marketplace` and `marketplace-local` directories. Use `praxis upgrade` with the appropriate `--client` for an npm installation. Rebuild from source to update a development installation. The two builds expose the same skill names, so enable the one you intend to use. Upgrades preserve the client's existing Git settings.
+
+## Pi packages
+
+Praxis registers a local package with Pi at user scope. Run `/reload` or start a new Pi session after install or upgrade. Keep the same `PI_CODING_AGENT_DIR` for installation, status, upgrade and removal when using a custom Pi profile. The package contains the two skills, their linked guidelines, and an extension that adds a Praxis section to the system prompt at `before_agent_start`. Project overrides, resource filters, and session flags can affect availability. Use `pi config` to inspect enabled resources.
 
 ## Troubleshooting
 

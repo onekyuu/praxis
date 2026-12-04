@@ -75,7 +75,12 @@ export function resourcePaths(resources: readonly Resource[]): readonly {
   ];
 }
 
-export const hookFiles = ['hooks/hooks.json', 'hooks/package.json', 'hooks/prompt.js'] as const;
+export const hookFiles = [
+  'hooks/hooks.json',
+  'hooks/package.json',
+  'hooks/prompt.js',
+  'hooks/reminder.js',
+] as const;
 
 async function addHookFiles(
   files: Map<string, string | Buffer>,
@@ -158,7 +163,12 @@ export async function readPluginFiles(
     }
   }
   files.set(PLUGIN_ICON, await readPackageFile(packageDirectory, `content/${PLUGIN_ICON}`));
-  await addHookFiles(files, client, packageDirectory);
+  files.set('hooks/reminder.js', await readPackageFile(packageDirectory, 'dist/hooks/reminder.js'));
+  if (client === 'pi') {
+    files.set('hooks/pi.js', await readPackageFile(packageDirectory, 'dist/hooks/pi.js'));
+  } else {
+    await addHookFiles(files, client, packageDirectory);
+  }
   return files;
 }
 

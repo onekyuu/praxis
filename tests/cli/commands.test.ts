@@ -52,7 +52,7 @@ test('prints formal CLI usage and exits without entering the template prompts', 
 test('帮助列出升级选项和非交互确认要求', async (t) => {
   const { execution } = await runPraxis(t, ['upgrade', '--help']);
   const { stdout, stderr } = await execution;
-  assert.match(stdout, /upgrade --client codex\|claude-code \[--yes\] \[--lang zh\|ja\|en\]/);
+  assert.match(stdout, /upgrade --client codex\|claude-code\|pi \[--yes\] \[--lang zh\|ja\|en\]/);
   assert.match(stdout, /Non-interactive upgrade requires --yes/);
   assert.equal(stderr, '');
 });
@@ -299,11 +299,19 @@ for (const client of ['codex', 'claude-code']) {
   });
 }
 for (const { lang, error, heading } of [
-  { lang: 'en', error: /Specify --client codex or --client claude-code/, heading: /Usage: praxis/ },
-  { lang: 'zh', error: /请指定 --client codex 或 --client claude-code/, heading: /用法: praxis/ },
+  {
+    lang: 'en',
+    error: /Specify --client codex, --client claude-code or --client pi/,
+    heading: /Usage: praxis/,
+  },
+  {
+    lang: 'zh',
+    error: /请指定 --client codex、--client claude-code 或 --client pi/,
+    heading: /用法: praxis/,
+  },
   {
     lang: 'ja',
-    error: /--client codex または --client claude-code を指定/,
+    error: /--client codex、--client claude-code または --client pi を指定/,
     heading: /使い方: praxis/,
   },
 ]) {

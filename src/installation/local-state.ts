@@ -3,7 +3,7 @@ import type { Stats } from 'node:fs';
 import { lstat, mkdtemp, readFile, realpath, rename, rm, writeFile } from 'node:fs/promises';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 
-import type { ClientId, ResolvedSelection } from '../contracts.js';
+import { isClientId, type ClientId, type ResolvedSelection } from '../contracts.js';
 import { installAdapter, pluginDirectory, type HostRunner } from './adapter.js';
 import { inspectMarketplace } from '../hosts/marketplace.js';
 import {
@@ -17,6 +17,7 @@ import type { InstallHostStatus } from './host-status.js';
 export interface ApplyInstallOptions {
   readonly homeDirectory: string;
   readonly packageDirectory: string;
+  readonly runPi?: HostRunner;
   readonly runCodex?: HostRunner;
   readonly runClaude?: HostRunner;
   readonly verifyAttachment?: boolean;
@@ -26,7 +27,7 @@ export interface ApplyInstallOptions {
 
 export type StatusOptions = Pick<
   ApplyInstallOptions,
-  'homeDirectory' | 'runCodex' | 'runClaude' | 'readHookState' | 'cwd'
+  'homeDirectory' | 'runCodex' | 'runClaude' | 'runPi' | 'readHookState' | 'cwd'
 > & { readonly client?: ClientId };
 
 export interface InstallRecord {
@@ -54,7 +55,7 @@ export async function resolveApplyPaths(
   preview: { readonly targetDirectory: string; readonly client: ClientId },
   homeDirectory: string,
 ) {
-  if (preview.client !== 'codex' && preview.client !== 'claude-code') {
+  if (!isClientId(preview.client)) {
     throw new InstallApplyError('UNKNOWN_CLIENT', 'Unknown client.');
   }
   const marketplace = installAdapter(preview.client).marketplace(resolve(homeDirectory));
@@ -72,6 +73,8 @@ export async function checkLocalMarketplace(
   exclusive = false,
 ): Promise<'exclusive' | 'shared'> {
   const manifest = installAdapter(client).manifest(root);
+  // Direct packages have no separately registered marketplace. Ownership is checked on the package.
+  if (!manifest) return 'exclusive';
   if (
     (await checkDirectoryPath(root, dirname(manifest))) === dirname(manifest) &&
     (await statIfPresent(manifest))?.isFile()

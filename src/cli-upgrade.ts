@@ -11,7 +11,7 @@ import {
   type Language,
 } from './cli-messages.js';
 import { confirmOperation, selectLanguage } from './cli-prompts.js';
-import type { ClientId } from './contracts.js';
+import { isClientId, type ClientId } from './contracts.js';
 import { readPackageVersion } from './hosts/plugin-content.js';
 import type { InstallStatus } from './installation.js';
 import {
@@ -127,14 +127,12 @@ export async function continueUpgrade(args: readonly string[]): Promise<number> 
     (language !== 'zh' && language !== 'ja' && language !== 'en') ||
     !isStableVersion(target) ||
     !approval ||
-    (client !== 'codex' && client !== 'claude-code') ||
+    !isClientId(client) ||
     args.length !== 4
   ) {
     const fallback = language === 'zh' || language === 'ja' || language === 'en' ? language : 'en';
     console.error(CLI_MESSAGES[fallback].upgrade.failed);
-    console.error(
-      messagesForClient(fallback, client === 'claude-code' ? client : 'codex').upgrade.retry,
-    );
+    console.error(messagesForClient(fallback, isClientId(client) ? client : 'codex').upgrade.retry);
     return 1;
   }
   const messages = messagesForClient(language, client);
