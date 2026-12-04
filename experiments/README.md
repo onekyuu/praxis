@@ -2,13 +2,13 @@
 
 ## 真实项目源码对照
 
-`evidance/` 按客户端和模型保存冻结的交付源码。每组的 `a/` 对应关闭 Praxis，`b/` 对应启用 Praxis。`reports/` 下的同名目录保存对比报告，注明两组各自的 run、提交和计量口径。
+`evidance/` 按客户端和模型保存冻结的交付源码。A 组关闭 Praxis，B 组启用 Praxis，两组源码分别放在 `a/` 和 `b/`。`reports/` 下的同名目录保存对比报告，注明两组各自的源码提交和用量统计口径。
 
 | 已提交的组合 | A 组源码 | B 组源码 | 对比报告 |
 | --- | --- | --- | --- |
-| Codex + GPT | [run-01 · `cfa15d8`](evidance/Codex+GPT/a/admin-web/) | [run-15 · `de8233e`](evidance/Codex+GPT/b/admin-web/) | [源码与 token 对比](reports/Codex+GPT/comparison.md) |
+| Codex + GPT | [`cfa15d8`](evidance/Codex+GPT/a/admin-web/) | [`de8233e`](evidance/Codex+GPT/b/admin-web/) | [源码与 token 对比](reports/Codex+GPT/comparison.md) |
 
-run-15 使用编码指导和源码审查两个 skill，交付时执行了管理端自身的[构建、格式检查和测试脚本](evidance/Codex+GPT/b/admin-web/package.json)。过程验收器用于事后回放原生日志，其脚本、专用测试和运行说明保存在本地。
+B 组使用编码指导和源码审查两个 skill，交付时执行了管理端自身的[构建、格式检查和测试脚本](evidance/Codex+GPT/b/admin-web/package.json)。过程验收器用于事后回放原生日志，其脚本、专用测试和运行说明保存在本地。
 
 ## 0.8.0 简化候选包的 CLI 验收
 
