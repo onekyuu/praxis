@@ -4,7 +4,7 @@ import test from 'node:test';
 
 import { selectResources } from '../../src/installation.js';
 
-for (const client of ['codex', 'claude-code'] as const) {
+for (const client of ['codex', 'claude-code', 'pi'] as const) {
   test(`${client} selects exactly the two source skills and shared guidance`, () => {
     const result = selectResources({ client });
     assert.ok(result.ok);

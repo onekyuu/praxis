@@ -9,11 +9,11 @@
 [![Node.js 24+](https://img.shields.io/badge/Node.js-24%2B-339933?logo=nodedotjs&logoColor=white)](#手动安装)
 [![License MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
-</div>
-
 [English](README.md) · **简体中文** · [日本語](README.ja.md)
 
-Praxis 为 Codex 和 Claude Code 提供编码指导和源码审查。编辑时根据目标模块选择工程规范与项目范例，审查时在待交付差异里核对写法及维护影响。
+</div>
+
+Praxis 为 Codex、Claude Code 和 Pi 提供编码指导和源码审查。编辑时根据目标模块选择工程规范与项目范例，审查时在待交付差异里核对写法及维护影响。
 
 > [!IMPORTANT]
 > **Codex 安装后需要手动信任 Praxis 的 hook，普通编码请求才能自动收到提醒。**
@@ -23,7 +23,7 @@ Praxis 为 Codex 和 Claude Code 提供编码指导和源码审查。编辑时�
 
 ## 交给 AI 安装
 
-把下面这句话发给能使用本机终端的 AI，将 `<客户端>` 换成 `Codex` 或 `Claude Code`。
+把下面这句话发给能使用本机终端的 AI，将 `<客户端>` 换成 `Codex`、`Claude Code` 或 `Pi`。
 
 > 请按英文指南 https://github.com/onekyuu/praxis/blob/main/docs/install.md 为我安装 Praxis，接入 `<客户端>`，并确认插件已启用。如果接入 Codex，请告诉我是否还需手动信任 hook。
 
@@ -33,6 +33,7 @@ Praxis 为 Codex 和 Claude Code 提供编码指导和源码审查。编辑时�
 
 - **Codex**：建议 Codex CLI 0.163.0 或更高版本，支持 `codex plugin` 的安装、查询和移除命令。
 - **Claude Code**：建议 2.1.332 或更高版本，支持用户级插件。
+- **Pi**：已验证 Pi 1.7.0。安装后使用 `/reload`，输入 `/skill:source-guidance` 或 `/skill:source-review`。
 
 首次安装时，先从 npm 安装一次共享 CLI，再分别接入所需客户端。
 
@@ -46,6 +47,7 @@ npm install --global @onekyuu/praxis
 | ----------- | ------------------------------------- | ------------------------------------ |
 | Codex       | `praxis install --client codex`       | `praxis status --client codex`       |
 | Claude Code | `praxis install --client claude-code` | `praxis status --client claude-code` |
+| Pi          | `praxis install --client pi`          | `praxis status --client pi`          |
 
 状态显示插件已启用后，可在新会话中显式调用两个 skill。要让普通编码请求自动收到提醒，Codex 用户还需完成上方的 hook 信任设置，Claude Code 用户需确认当前会话允许插件运行 hook。[完整安装指南（英文）](docs/install.md)
 
@@ -64,7 +66,7 @@ npm install --global @onekyuu/praxis
 
 ## 常用命令
 
-下表以 Codex 为例。管理 Claude Code 时，将 `--client codex` 换成 `--client claude-code`。如果两个客户端都已接入 Praxis，升级时需分别为两端运行一次 `upgrade`。
+下表以 Codex 为例。管理 Claude Code 时，将 `--client codex` 换成 `--client claude-code`。Pi 使用 `--client pi`。升级时为已安装的客户端分别运行一次 `upgrade`。
 
 | 命令                              | 用途                                   |
 | --------------------------------- | -------------------------------------- |

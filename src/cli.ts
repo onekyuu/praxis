@@ -3,7 +3,7 @@ import { parseArgs } from 'node:util';
 import { runInstallation, runStatus } from './cli-installation.js';
 import { CLI_MESSAGES, defaultLanguage, type CliMessages, type Language } from './cli-messages.js';
 import { runUpgrade } from './cli-upgrade.js';
-import type { ClientId } from './contracts.js';
+import { isClientId, type ClientId } from './contracts.js';
 
 type Command = (
   | { readonly name: 'install'; readonly client: ClientId; readonly yes: boolean }
@@ -51,10 +51,10 @@ function printUsage(messages: CliMessages, write = console.log): void {
       messages.help.usage,
       '',
       `${messages.help.commands}:`,
-      '  install --client codex|claude-code [--yes] [--lang zh|ja|en]',
-      '  status --client codex|claude-code [--lang zh|ja|en]',
-      '  uninstall --client codex|claude-code [--yes] [--lang zh|ja|en]',
-      '  upgrade --client codex|claude-code [--yes] [--lang zh|ja|en]',
+      '  install --client codex|claude-code|pi [--yes] [--lang zh|ja|en]',
+      '  status --client codex|claude-code|pi [--lang zh|ja|en]',
+      '  uninstall --client codex|claude-code|pi [--yes] [--lang zh|ja|en]',
+      '  upgrade --client codex|claude-code|pi [--yes] [--lang zh|ja|en]',
       '',
       `  -h, --help  ${messages.help.showUsage}`,
       '',
@@ -111,7 +111,7 @@ function parseCommand(args: readonly string[]): Command | { name: 'help'; lang: 
             lang ?? systemLanguage,
           );
         }
-        if (value !== 'codex' && value !== 'claude-code') {
+        if (!isClientId(value)) {
           throw new ClientInputError(input.unsupportedClient(value), lang ?? systemLanguage);
         }
         client = value;

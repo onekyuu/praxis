@@ -29,14 +29,22 @@ import {
   resolveCodexMarketplaceManifest,
   validateCodexPackageResources,
 } from '../hosts/codex.js';
+import { piAdapter, PiHostError, piRunner } from '../hosts/pi.js';
 
-export function isHostError(error: unknown): error is CodexHostError | ClaudeCodeHostError {
-  return error instanceof CodexHostError || error instanceof ClaudeCodeHostError;
+export function isHostError(
+  error: unknown,
+): error is CodexHostError | ClaudeCodeHostError | PiHostError {
+  return (
+    error instanceof PiHostError ||
+    error instanceof CodexHostError ||
+    error instanceof ClaudeCodeHostError
+  );
 }
 
 export type HostRunner = (args: readonly string[]) => Promise<string>;
 
 const adapters = {
+  pi: piAdapter,
   codex: {
     marketplace: resolveCodexMarketplaceDirectory,
     manifest: resolveCodexMarketplaceManifest,
@@ -69,8 +77,14 @@ export function installAdapter(client: ClientId) {
 
 export function hostRunner(
   client: ClientId,
-  options: { runClaude?: HostRunner; runCodex?: HostRunner },
+  options: {
+    homeDirectory: string;
+    runPi?: HostRunner;
+    runClaude?: HostRunner;
+    runCodex?: HostRunner;
+  },
 ) {
+  if (client === 'pi') return options.runPi ?? piRunner(options.homeDirectory);
   return client === 'claude-code' ? options.runClaude : options.runCodex;
 }
 

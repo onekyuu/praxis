@@ -92,7 +92,9 @@ export async function getInstallStatus(
         hooks: {
           deployment: (await hasPluginFiles(
             targetDirectory,
-            files.filter((path) => path.startsWith('hooks/')),
+            files.filter(
+              (path) => path.startsWith('hooks/') || (client === 'pi' && path === 'package.json'),
+            ),
           ))
             ? 'complete'
             : 'incomplete',
@@ -209,6 +211,10 @@ async function getHookState(
       if (options.runCodex) return 'unknown';
       const { readCodexHookState } = await import('../hosts/codex-hook-status.js');
       return await readCodexHookState(targetDirectory, options.cwd);
+    }
+    if (client === 'pi') {
+      const { piHookPolicy } = await import('../hosts/pi.js');
+      return await piHookPolicy(targetDirectory, options.homeDirectory);
     }
     return await readClaudeHookPolicy(options);
   } catch {

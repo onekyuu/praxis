@@ -111,10 +111,11 @@ export function buildInstallPreview(
     if (operation === 'remove') {
       if (hasTarget) deployment = 'remove';
       if (source === 'owned' || source === 'shared') hostActions.push('uninstall-plugin');
-      if (source === 'owned') hostActions.push('remove-source');
+      if (source === 'owned' && resolved.selection.client !== 'pi')
+        hostActions.push('remove-source');
     } else {
       deployment = hasTarget ? 'replace' : 'create';
-      hostActions.push(...planInstallHostActions(hasTarget, source));
+      hostActions.push(...planInstallHostActions(resolved.selection.client, hasTarget, source));
     }
   }
 
@@ -132,11 +133,12 @@ export function buildInstallPreview(
 }
 
 export function planInstallHostActions(
+  client: ClientId,
   hasTarget: boolean,
   source: PreviewState['source'],
 ): readonly HostAction[] {
   if (source === 'absent') {
-    return ['add-source', 'install-plugin'];
+    return client === 'pi' ? ['install-plugin'] : ['add-source', 'install-plugin'];
   }
   return [hasTarget && source === 'owned' ? 'refresh-plugin' : 'install-plugin'];
 }

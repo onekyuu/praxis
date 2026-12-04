@@ -146,7 +146,10 @@ export async function applyUninstall(
     Boolean(preview.retainsPlugin) !== Boolean(retainPlugin) ||
     (removesMarketplace && ownership !== 'owned') ||
     (registered && !preview.hostActions.includes('uninstall-plugin')) ||
-    (registered && removesMarketplace && !preview.hostActions.includes('remove-source'))
+    (client !== 'pi' &&
+      registered &&
+      removesMarketplace &&
+      !preview.hostActions.includes('remove-source'))
   ) {
     throw new InstallApplyError('SOURCE_CONFLICT', 'The source changed after removal preview.');
   }
@@ -158,7 +161,7 @@ export async function applyUninstall(
   try {
     if (registered) {
       const actions: HostAction[] = ['uninstall-plugin'];
-      if (removesMarketplace) {
+      if (client !== 'pi' && removesMarketplace) {
         actions.push('remove-source');
       }
       await adapter.apply(root, actions, run, async (action) => {
@@ -194,10 +197,10 @@ export async function applyUninstall(
       await checkDirectoryPath(home, root);
       await checkLocalMarketplace(root, client, true);
       const manifest = adapter.manifest(root);
-      await rm(manifest);
+      if (manifest) await rm(manifest);
       for (const directory of [
-        dirname(manifest),
-        ...(client === 'codex' ? [dirname(dirname(manifest))] : []),
+        ...(manifest ? [dirname(manifest)] : []),
+        ...(client === 'codex' && manifest ? [dirname(dirname(manifest))] : []),
         dirname(targetDirectory),
         root,
       ]) {

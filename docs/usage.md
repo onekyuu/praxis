@@ -5,6 +5,8 @@ In Codex, type `$` and select a Praxis skill. In Claude Code, enter `/praxis:sou
 - **Coding guidance.** Describe what you plan to change in the module. The skill checks the configuration and comparable code in the target directory, then explains which conventions apply and why.
 - **Source review.** Specify the comparison baseline and the files you intend to deliver, including new files. A review request produces a read-only report by default. If you also want fixes, specify which changes the reviewer may make.
 
+In Pi, use `/skill:source-guidance` or `/skill:source-review`. Use `praxis status --client pi` to check registration and installed files. Use `/reload` for an existing session.
+
 Both skills use the same engineering guidelines. The client selects the model and manages tool permissions and when the agent stops. [Engineering guidelines (Chinese)](../content/guidance/README.md)
 
 ## Automatic reminders
@@ -13,6 +15,7 @@ From your project directory, run `praxis status --client codex` or `praxis statu
 
 - **Codex.** Review and trust the Praxis `UserPromptSubmit` hook under **Hooks** in the app settings or through `/hooks` in the CLI.
 - **Claude Code.** Enable the plugin and allow plugin hooks in the current session.
+- **Pi.** Keep the Praxis extension enabled in `pi config` and reload the session. The user package registration and file checks do not establish the active session’s extension policy.
 
 On prompt submission, the hook supplies the paths to both skills. For example, if you ask the agent to fix `src/login.ts`, the agent making the edit checks the applicable conventions, reads the relevant rule sections, and looks at direct callers before writing. A delegated agent can use the rules and project evidence from the handoff or read them before editing. Before delivery, the agent reviews the final diff, fixes clear violations introduced by the change, and rechecks the affected code. Guidance-only requests and read-only reviews return their findings in the session.
 
@@ -20,7 +23,7 @@ Use the **Hook trust/policy** field to check the reminder. If it shows **Pending
 
 ## Manage an installation
 
-Specify `--client codex` or `--client claude-code` for each Praxis command below, including interactive use. The examples use Codex.
+Specify `--client codex`, `--client claude-code`, or `--client pi` for each Praxis command below, including interactive use. The examples use Codex.
 
 | Action               | Command                                  | What it does                                                                                                             |
 | -------------------- | ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |

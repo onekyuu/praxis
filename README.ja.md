@@ -9,11 +9,11 @@
 [![Node.js 24+](https://img.shields.io/badge/Node.js-24%2B-339933?logo=nodedotjs&logoColor=white)](#手動インストール)
 [![License MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
-</div>
-
 [English](README.md) · [简体中文](README.zh-CN.md) · **日本語**
 
-Praxis は、Codex と Claude Code がプロジェクトの規約に沿ってコードを実装し、レビューするためのプラグインです。実装時には、変更対象のモジュールに適用される規約と既存の実装例を参照します。レビュー時には、差分を規約と照らし合わせ、指摘した箇所が保守にどう影響するかを説明します。
+</div>
+
+Praxis は、Codex、Claude Code、Pi がプロジェクトの規約に沿ってコードを実装し、レビューするためのプラグインです。実装時には、変更対象のモジュールに適用される規約と既存の実装例を参照します。レビュー時には、差分を規約と照らし合わせ、指摘した箇所が保守にどう影響するかを説明します。
 
 > [!IMPORTANT]
 > **Codex で通常のコーディング依頼に対するリマインダーを有効にするには、インストール後に Praxis のフックを手動で信頼する必要があります。**
@@ -23,7 +23,7 @@ Praxis は、Codex と Claude Code がプロジェクトの規約に沿ってコ
 
 ## AI にインストールを依頼する
 
-ローカルのターミナルを操作できる AI に、次の文を渡してください。`<クライアント>` は `Codex` または `Claude Code` に置き換えます。
+ローカルのターミナルを操作できる AI に、次の文を渡してください。`<クライアント>` は `Codex`、`Claude Code`、`Pi` のいずれか に置き換えます。
 
 > 英語のインストールガイド https://github.com/onekyuu/praxis/blob/main/docs/install.md に従って Praxis をインストールし、`<クライアント>` でプラグインが有効になっていることを確認してください。Codex の場合は、フックを手動で信頼する操作が残っているかも教えてください。
 
@@ -33,6 +33,7 @@ Node.js 24 以降と npm に加えて、利用するクライアントの CLI �
 
 - **Codex** — `codex plugin` でプラグインのインストール、一覧表示、削除ができる Codex CLI 0.163.0 以降を推奨します。
 - **Claude Code** — ユーザー単位のプラグインに対応した Claude Code 2.1.332 以降を推奨します。
+- **Pi** — Pi 1.7.0 で確認済みです。インストール後に `/reload` し、`/skill:source-guidance` または `/skill:source-review` を入力します。
 
 まず、両クライアントで共通の Praxis CLI を一度だけインストールします。
 
@@ -46,6 +47,7 @@ npm install --global @onekyuu/praxis
 | ------------ | ------------------------------------- | ------------------------------------ |
 | Codex        | `praxis install --client codex`       | `praxis status --client codex`       |
 | Claude Code  | `praxis install --client claude-code` | `praxis status --client claude-code` |
+| Pi           | `praxis install --client pi`          | `praxis status --client pi`          |
 
 プラグインが有効になると、新しいセッションでどちらのスキルも直接呼び出せます。通常の依頼で自動リマインダーを受け取るには、Codex では上記のフックの信頼設定を済ませてください。Claude Code では、セッションでプラグインのフックの実行が許可されていることを確認してください。[インストールガイド（英語）](docs/install.md)
 
@@ -64,7 +66,7 @@ npm install --global @onekyuu/praxis
 
 ## よく使うコマンド
 
-以下は Codex の例です。Claude Code では `--client codex` を `--client claude-code` に置き換えてください。両方を利用している場合は、アップグレード時に各クライアントを指定して `upgrade` を一度ずつ実行します。
+以下は Codex の例です。Claude Code では `--client codex` を `--client claude-code` に置き換えてください。Pi では `--client pi` を指定します。アップグレード時に各クライアントを指定して `upgrade` を一度ずつ実行します。
 
 | コマンド                          | 用途                                                                    |
 | --------------------------------- | ----------------------------------------------------------------------- |

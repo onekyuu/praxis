@@ -1,4 +1,8 @@
-export type ClientId = 'codex' | 'claude-code';
+export const clientNames = { codex: 'Codex', 'claude-code': 'Claude Code', pi: 'Pi' } as const;
+export type ClientId = keyof typeof clientNames;
+export function isClientId(value: unknown): value is ClientId {
+  return typeof value === 'string' && Object.hasOwn(clientNames, value);
+}
 export type EntryId = 'source-guidance' | 'source-review';
 
 export type GuidanceId =

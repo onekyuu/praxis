@@ -4,7 +4,7 @@ import { dirname } from 'node:path';
 
 import { messagesForClient, type CliMessages, type Language } from './cli-messages.js';
 import { confirmOperation, selectLanguage } from './cli-prompts.js';
-import type { ClientId } from './contracts.js';
+import { clientNames, type ClientId } from './contracts.js';
 import {
   applyInstall,
   applyUninstall,
@@ -71,7 +71,7 @@ export async function runStatus(language: Language, client: ClientId): Promise<v
   const { host } = status;
   const lines = [
     labels.heading,
-    `${messages.client}: ${client === 'codex' ? 'Codex' : 'Claude Code'}`,
+    `${messages.client}: ${clientNames[client]}`,
     `${messages.target}: ${status.targetDirectory}`,
     `${messages.preflight.candidateVersion}: ${status.candidateVersion ?? messages.hostStates['not-checked']}`,
     `${labels.version}: ${status.version ?? messages.none}`,
@@ -179,7 +179,7 @@ export function printPreview(
   const conflicts = preview.conflicts.map((code) => formatIssue(code, messages));
   const lines = [
     installing ? messages.installPreview : messages.uninstallPreview,
-    `${messages.client}: ${preview.client === 'codex' ? 'Codex' : 'Claude Code'}`,
+    `${messages.client}: ${clientNames[preview.client]}`,
     `${messages.skills}: ${preview.entries.join(', ')}`,
     `${messages.guidance}: ${[...guidance, 'README.md'].join(', ')}`,
   ];
@@ -253,7 +253,9 @@ export function hookStatusLines(status: InstallStatus, messages: CliMessages): s
     ...(status.skills === 'complete' &&
     status.host.state === 'enabled' &&
     status.hooks.state !== 'available'
-      ? [`${labels.explicitSkills}: source-guidance, source-review`]
+      ? [
+          `${labels.explicitSkills}: ${status.client === 'pi' ? '/skill:source-guidance, /skill:source-review' : 'source-guidance, source-review'}`,
+        ]
       : []),
   ];
 }

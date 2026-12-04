@@ -1,3 +1,4 @@
+import { isClientId } from './contracts.js';
 import type {
   EntryId,
   GuidanceId,
@@ -45,13 +46,13 @@ const GUIDANCE_RESOURCES: readonly Resource[] = GUIDANCE_IDS.toSorted().map<Reso
 export type SelectResources = (selection: Selection) => Result<ResolvedSelection>;
 
 export const selectResources: SelectResources = (selection) => {
-  if (selection.client !== 'codex' && selection.client !== 'claude-code') {
+  if (!isClientId(selection.client)) {
     return {
       ok: false,
       error: {
         code: 'UNKNOWN_CLIENT',
         path: ['client'],
-        message: '支持的客户端为 Codex 和 Claude Code。',
+        message: '支持的客户端为 Codex、Claude Code 和 Pi。',
       },
     };
   }

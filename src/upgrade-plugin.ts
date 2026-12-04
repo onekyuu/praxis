@@ -58,7 +58,12 @@ export async function planUpgradePlugin(
         !(host.state === 'registered' && status.sharedMarketplace === true) &&
         !(
           host.state === 'unconfirmed' &&
-          host.code === (client === 'codex' ? 'CODEX_UNAVAILABLE' : 'CLAUDE_CODE_UNAVAILABLE')
+          host.code ===
+            {
+              codex: 'CODEX_UNAVAILABLE',
+              'claude-code': 'CLAUDE_CODE_UNAVAILABLE',
+              pi: 'PI_UNAVAILABLE',
+            }[client]
         ))
     ) {
       throw new UpgradePluginError('SOURCE_CONFLICT');

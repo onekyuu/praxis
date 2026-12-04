@@ -1,4 +1,4 @@
-import type { ClientId } from './contracts.js';
+import { clientNames, type ClientId } from './contracts.js';
 
 export type Language = 'zh' | 'ja' | 'en';
 
@@ -19,7 +19,7 @@ const ENGLISH = {
     unsupportedClient: (value: string) => `Unsupported client: ${value}`,
     commandOption: (option: string, command: string) =>
       `Option ${option} is not allowed for ${command}.`,
-    clientRequired: 'Specify --client codex or --client claude-code.',
+    clientRequired: 'Specify --client codex, --client claude-code or --client pi.',
     installRequires: 'Non-interactive installation requires --yes.',
     uninstallRequires: 'Non-interactive removal requires --yes.',
     upgradeRequires: 'Non-interactive upgrade requires --yes.',
@@ -162,6 +162,9 @@ const ENGLISH = {
     TARGET_UNOWNED: 'The target directory is not a verified Praxis installation.',
     SOURCE_CONFLICT: 'The Codex marketplace source could not be verified.',
     SHARED_SOURCE: 'The Codex marketplace is shared with another plugin.',
+    PI_UNAVAILABLE: 'Pi CLI was not found.',
+    PI_COMMAND_FAILED: 'Pi command failed.',
+    PI_CAPABILITY_UNAVAILABLE: 'Pi CLI must support user package management with --no-approve.',
     CODEX_UNAVAILABLE: 'The Codex CLI was not found.',
     CODEX_CAPABILITY_UNAVAILABLE: 'A required Codex CLI capability could not be confirmed.',
     INVALID_PACKAGE_VERSION: 'The candidate package version could not be read.',
@@ -213,7 +216,7 @@ const CHINESE: CliMessages = {
     unsupportedLanguage: (value) => `不支持的语言: ${value}`,
     unsupportedClient: (value) => `不支持的客户端: ${value}`,
     commandOption: (option, command) => `命令 ${command} 不接受选项 ${option}。`,
-    clientRequired: '请指定 --client codex 或 --client claude-code。',
+    clientRequired: '请指定 --client codex、--client claude-code 或 --client pi。',
     installRequires: '非交互安装需要 --yes。',
     uninstallRequires: '非交互卸载需要 --yes。',
     upgradeRequires: '非交互升级需要 --yes。',
@@ -350,6 +353,9 @@ const CHINESE: CliMessages = {
     TARGET_UNOWNED: '无法核实目标目录属于 Praxis。',
     SOURCE_CONFLICT: '无法核实 Codex marketplace 的来源。',
     SHARED_SOURCE: '另一个插件正在共用此 Codex marketplace。',
+    PI_UNAVAILABLE: '找不到 Pi CLI。',
+    PI_COMMAND_FAILED: 'Pi 命令执行失败。',
+    PI_CAPABILITY_UNAVAILABLE: 'Pi CLI 需要支持通过 --no-approve 管理用户包。',
     CODEX_UNAVAILABLE: '找不到 Codex CLI。',
     CODEX_CAPABILITY_UNAVAILABLE: '无法确认 Codex CLI 支持必需操作。',
     INVALID_PACKAGE_VERSION: '无法读取候选包版本。',
@@ -398,7 +404,7 @@ const JAPANESE: CliMessages = {
     unsupportedLanguage: (value) => `対応していない言語: ${value}`,
     unsupportedClient: (value) => `対応していないクライアント: ${value}`,
     commandOption: (option, command) => `${command} コマンドでは ${option} を指定できません。`,
-    clientRequired: '--client codex または --client claude-code を指定してください。',
+    clientRequired: '--client codex、--client claude-code または --client pi を指定してください。',
     installRequires: '非対話インストールには --yes が必要です。',
     uninstallRequires: '非対話でアンインストールするには、--yes を指定してください。',
     upgradeRequires: '非対話でアップグレードするには、--yes を指定してください。',
@@ -542,6 +548,10 @@ const JAPANESE: CliMessages = {
     TARGET_UNOWNED: '対象ディレクトリが Praxis によって作成されたことを確認できません。',
     SOURCE_CONFLICT: 'Codex マーケットプレイスの登録元を確認できません。',
     SHARED_SOURCE: 'この Codex マーケットプレイスは別のプラグインと共有されています。',
+    PI_UNAVAILABLE: 'Pi CLI が見つかりません。',
+    PI_COMMAND_FAILED: 'Pi コマンドが失敗しました。',
+    PI_CAPABILITY_UNAVAILABLE:
+      '--no-approve によるユーザーパッケージ管理に対応した Pi CLI が必要です。',
     CODEX_UNAVAILABLE: 'Codex CLI が見つかりません。',
     CODEX_CAPABILITY_UNAVAILABLE: '必要な Codex CLI の機能を確認できません。',
     INVALID_PACKAGE_VERSION: 'インストール予定のパッケージバージョンを取得できません。',
@@ -600,10 +610,70 @@ export function messagesForClient(language: Language, client: ClientId): CliMess
   const replaceHost = (value: unknown): unknown => {
     if (typeof value === 'string')
       return value
-        .replaceAll('Codex', 'Claude Code')
-        .replaceAll('--client codex', '--client claude-code');
+        .replaceAll('Codex', clientNames[client])
+        .replaceAll('--client codex', '--client ' + client);
     if (typeof value !== 'object' || value === null) return value;
     return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, replaceHost(item)]));
   };
-  return { ...(replaceHost(base) as CliMessages), input: base.input };
+  const messages = { ...(replaceHost(base) as CliMessages), input: base.input };
+  if (client === 'pi') {
+    const labels = piLabels[language];
+    messages.status.hookState = labels.reminder;
+    messages.status.hookFiles = labels.extension;
+    messages.status.hookCoverage.unknown = labels.unknown;
+    messages.status.hookCoverage.disabled = labels.disabled;
+    messages.status.hostVersion = labels.version;
+    messages.status.explicitSkills = labels.skills;
+    messages.hostStates.enabled = labels.registered;
+    messages.hostStates.registered = labels.missingPackage;
+    messages.hostStates.unregistered = labels.absent;
+    messages.hostStates['source-conflict'] = labels.conflict;
+    messages.issues.SOURCE_CONFLICT = labels.conflict;
+    messages.removeMarketplace = labels.remove;
+  }
+  return messages;
 }
+
+const piLabels = {
+  en: {
+    reminder: 'Pi reminder policy (user package)',
+    conflict: 'Pi package registration or ownership could not be verified.',
+    extension: 'Extension files',
+    unknown:
+      'Reload Pi and check the extension in pi config. Session flags and resource filters can disable it.',
+    disabled: 'The user package settings disable the Praxis extension.',
+    version: 'Registered package version (local manifest)',
+    skills: 'Pi skill commands',
+    registered: 'Package registered (user scope)',
+    missingPackage: 'Registered package missing',
+    absent: 'Package not registered',
+    remove: 'Remove the dedicated Pi package directory.',
+  },
+  zh: {
+    reminder: 'Pi 自动提醒（用户包配置）',
+    conflict: '无法核实 Pi 包的登记或归属。',
+    extension: '扩展文件',
+    unknown: '请重新加载 Pi 并在 pi config 中核对扩展。会话参数和资源过滤设置可禁用扩展。',
+    disabled: '用户包设置已禁用 Praxis 扩展。',
+    version: '登记包版本（本地清单）',
+    skills: 'Pi 技能命令',
+    registered: '已登记用户包',
+    missingPackage: '已登记的包缺失',
+    absent: '包未登记',
+    remove: '移除专用 Pi 包目录。',
+  },
+  ja: {
+    reminder: 'Pi リマインダー（ユーザーパッケージ設定）',
+    conflict: 'Pi パッケージの登録状態または所有元を確認できません。',
+    extension: '拡張ファイル',
+    unknown:
+      'Pi を再読み込みし、pi config で拡張を確認してください。セッション引数やフィルターで無効にできます。',
+    disabled: 'ユーザーパッケージ設定で Praxis 拡張が無効になっています。',
+    version: '登録パッケージのバージョン（ローカル）',
+    skills: 'Pi スキルコマンド',
+    registered: 'ユーザーパッケージ登録済み',
+    missingPackage: '登録パッケージが見つかりません',
+    absent: 'パッケージ未登録',
+    remove: 'Pi 専用パッケージディレクトリを削除します。',
+  },
+} satisfies Record<Language, Record<string, string>>;
