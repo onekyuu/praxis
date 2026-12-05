@@ -12,9 +12,7 @@ const coveragePath = join(packageRoot, 'docs/source-guidance-coverage.md');
 
 test('both generated plugins expose every maintained engineering decision at the same version', async (t) => {
   const decisions = readDecisions(await readFile(coveragePath, 'utf8'));
-  const topics = new Set(
-    decisions.map((row) => row.source.match(/^(.*\.md):L\d+$/)?.[1]).filter(Boolean),
-  );
+  const topics = new Set(decisions.flatMap(({ target }) => (target ? [target.split('#')[0]] : [])));
   const { version } = JSON.parse(await readFile(join(packageRoot, 'package.json'), 'utf8'));
   let first: Map<string, string> | undefined;
   for (const client of clients) {

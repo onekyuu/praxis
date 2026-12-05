@@ -20,6 +20,7 @@ const SKILL_RESOURCES = ENTRIES.map<Resource>((entry) => ({
 const GUIDANCE_IDS: readonly GuidanceId[] = [
   'backend',
   'boundaries',
+  'css',
   'database',
   'design',
   'frontend',
