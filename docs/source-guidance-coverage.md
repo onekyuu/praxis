@@ -1,22 +1,23 @@
 # 源码指导覆盖清单
 
-下表按主题列出 110 个候选条款的编号范围。后文逐项记录每个编号涉及的工程决定，以及在[随包源码指导](../content/guidance/README.md)中的交付位置。同一编号可以包含多个决定。
+下表按主题列出 117 个条款的编号范围。后文逐项记录每个编号涉及的工程决定，以及在[随包源码指导](../content/guidance/README.md)中的交付位置。同一编号可以包含多个决定。
 
-| 主题                   | 编号范围  |
-| ---------------------- | --------- |
-| 代码书写               | W01–W09   |
-| 函数与接口             | F01–F09   |
-| 文件                   | L01–L09   |
-| 模块                   | M01–M08   |
-| 类型与数据             | D01–D07   |
-| 错误与资源             | E01–E08   |
-| 前端                   | B01–B06   |
-| React                  | C01–C12   |
-| TypeScript／JavaScript | TS01–TS05 |
-| Python                 | PY01–PY06 |
-| Rust                   | RS01–RS07 |
-| 测试、改动范围与审查   | V01–V08   |
-| 测试驱动开发           | TD01–TD16 |
+| 主题                   | 编号范围    |
+| ---------------------- | ----------- |
+| 代码书写               | W01–W09     |
+| 函数与接口             | F01–F09     |
+| 文件                   | L01–L09     |
+| 模块                   | M01–M08     |
+| 类型与数据             | D01–D07     |
+| 错误与资源             | E01–E08     |
+| 前端                   | B01–B07     |
+| CSS                    | CSS01–CSS06 |
+| React                  | C01–C12     |
+| TypeScript／JavaScript | TS01–TS05   |
+| Python                 | PY01–PY06   |
+| Rust                   | RS01–RS07   |
+| 测试、改动范围与审查   | V01–V08     |
+| 测试驱动开发           | TD01–TD16   |
 
 写前与审查入口核对源码、调用关系和交付证据。TDD 运行顺序、功能验收和流程日志由项目工作流负责。本清单按工程决定标明条款归属。新增条款时更新编号范围、工程决定和正文链接。适用例外见[项目约定](../content/guidance/implementation.md#判断项目约定的优先级)，证据要求见[源码审查指导](../content/guidance/verification.md)。
 
@@ -296,7 +297,7 @@
 | `database.md:L29`   | 滚动发布验证新旧消费者                               | 7.3  | [正文](../content/guidance/database.md#数据迁移)               |
 | `database.md:L29`   | 大回填检查耗时锁及中断后继续或恢复                   | 7.3  | [正文](../content/guidance/database.md#大批量回填与中断恢复)   |
 
-## 界面与 React
+## 界面、CSS 与 React
 
 | 原始来源          | 工程决定                                         | 任务 | 交付位置                                                   |
 | ----------------- | ------------------------------------------------ | ---- | ---------------------------------------------------------- |
@@ -306,6 +307,13 @@
 | `B04`             | 核对交互语义、名称、键盘与焦点                   | 7.4  | [正文](../content/guidance/frontend.md#b04)                |
 | `B05`             | 根据实际视口与内容检查布局溢出和遮挡             | 7.4  | [正文](../content/guidance/frontend.md#b05)                |
 | `B06`             | 按项目策略或稳定交互职责判断库组件包装           | 7.4  | [正文](../content/guidance/frontend.md#b06)                |
+| `B07`             | 定制或更新 shadcn/ui 组件时核对本地接口与调用方  | 7.4  | [正文](../content/guidance/frontend.md#b07)                |
+| `CSS01`           | 选择表达用途的类名并核对选择器范围               | 7.4  | [正文](../content/guidance/css.md#css01)                   |
+| `CSS02`           | 核对生效声明及共享选择器和变量的影响范围         | 7.4  | [正文](../content/guidance/css.md#css02)                   |
+| `CSS03`           | 使用属性简写及等价的值写法时保留原义             | 7.4  | [正文](../content/guidance/css.md#css03)                   |
+| `CSS04`           | 保留有语义的声明顺序和兼容回退                   | 7.4  | [正文](../content/guidance/css.md#css04)                   |
+| `CSS05`           | 按使用位置与变化原因拆分样式，复核加载与级联     | 7.4  | [正文](../content/guidance/css.md#css05)                   |
+| `CSS06`           | 核对 Tailwind CSS 类名的生成范围与冲突结果       | 7.4  | [正文](../content/guidance/css.md#css06)                   |
 | `C01`             | 按可命名 UI 职责划分组件而非按行数               | 7.4  | [正文](../content/guidance/react.md#c01)                   |
 | `C02`             | 根据独立状态、交互、复用或领域职责提取组件       | 7.4  | [正文](../content/guidance/react.md#c02)                   |
 | `C03`             | 判断透传父级细节的拆分是否降低复杂度             | 7.4  | [正文](../content/guidance/react.md#c03)                   |
