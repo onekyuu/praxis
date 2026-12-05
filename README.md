@@ -33,7 +33,7 @@ You need Node.js 24 or later, npm, and the CLI for each client you want to use.
 
 - **Codex** — Codex CLI 0.163.0 or later is recommended. It should support installing, listing, and removing plugins with `codex plugin`.
 - **Claude Code** — Claude Code 2.1.332 or later is recommended, with support for user-scoped plugins.
-- **Pi** — Tested with Pi 1.7.0. Use `/reload` after installation, then invoke `/skill:source-guidance` or `/skill:source-review`.
+- **Pi** — Pi 1.7.0 or later is recommended. The `pi install` command must support `--no-approve`.
 
 Install the shared Praxis CLI once.
 

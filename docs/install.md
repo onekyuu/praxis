@@ -10,7 +10,7 @@ Run `node --version` and `npm --version`. You need Node.js 24 or later and npm. 
 | ----------- | ------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------- |
 | Codex       | Codex CLI 0.163.0 or later                             | Run `codex --version`. Check that `codex plugin add --help` is available and `codex plugin marketplace add --help` lists `--json`. |
 | Claude Code | Claude Code 2.1.332 or later, with user-scoped plugins | Run `claude --version`. Check that `claude plugin install --help` lists both `--scope` and `--json`.                               |
-| Pi          | Pi 1.7.0                                               | Run `pi --version` and check that `pi install --help` lists `--no-approve`.                                                        |
+| Pi          | Pi 1.7.0 or later                                      | Run `pi --version` and check that `pi install --help` lists `--no-approve`.                                                        |
 
 ## Install the shared CLI
 
