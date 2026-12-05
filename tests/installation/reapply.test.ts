@@ -227,10 +227,8 @@ async function assertCompleteResources(targetDirectory: string, packageDirectory
   assert.deepEqual(await readdir(join(targetDirectory, 'references')), ['guidance']);
   const sourceDirectory = join(packageDirectory, 'content', 'guidance');
   const guidanceDirectory = join(targetDirectory, 'references', 'guidance');
-  const guidanceFiles = (await readdir(sourceDirectory))
-    .filter((name) => name.endsWith('.md'))
-    .sort();
-  assert.ok(guidanceFiles.includes('css.md'));
+  const guidanceFiles = (await readdir(sourceDirectory)).sort();
+  assert.equal(guidanceFiles.length, 15);
   assert.deepEqual((await readdir(guidanceDirectory)).sort(), guidanceFiles);
   const { version } = JSON.parse(await readFile(join(packageDirectory, 'package.json'), 'utf8'));
   for (const file of guidanceFiles) {
