@@ -33,7 +33,7 @@ Praxis 为 Codex、Claude Code 和 Pi 提供编码指导和源码审查。编辑
 
 - **Codex**：建议 Codex CLI 0.163.0 或更高版本，支持 `codex plugin` 的安装、查询和移除命令。
 - **Claude Code**：建议 2.1.332 或更高版本，支持用户级插件。
-- **Pi**：已验证 Pi 1.7.0。安装后使用 `/reload`，输入 `/skill:source-guidance` 或 `/skill:source-review`。
+- **Pi**：建议 Pi 1.7.0 或更高版本，`pi install` 命令需支持 `--no-approve`。
 
 首次安装时，先从 npm 安装一次共享 CLI，再分别接入所需客户端。
 

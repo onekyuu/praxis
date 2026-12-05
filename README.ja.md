@@ -33,7 +33,7 @@ Node.js 24 以降と npm に加えて、利用するクライアントの CLI �
 
 - **Codex** — `codex plugin` でプラグインのインストール、一覧表示、削除ができる Codex CLI 0.163.0 以降を推奨します。
 - **Claude Code** — ユーザー単位のプラグインに対応した Claude Code 2.1.332 以降を推奨します。
-- **Pi** — Pi 1.7.0 で確認済みです。インストール後に `/reload` し、`/skill:source-guidance` または `/skill:source-review` を入力します。
+- **Pi** — `pi install` が `--no-approve` に対応する Pi 1.7.0 以降を推奨します。
 
 まず、両クライアントで共通の Praxis CLI を一度だけインストールします。
 
