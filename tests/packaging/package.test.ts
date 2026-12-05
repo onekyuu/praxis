@@ -127,6 +127,7 @@ test('generates both clients with the two source skills and guidance from the sa
     'guidance/README.md',
     'guidance/backend.md',
     'guidance/boundaries.md',
+    'guidance/css.md',
     'guidance/database.md',
     'guidance/design.md',
     'guidance/frontend.md',

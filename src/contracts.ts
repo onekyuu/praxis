@@ -8,6 +8,7 @@ export type EntryId = 'source-guidance' | 'source-review';
 export type GuidanceId =
   | 'backend'
   | 'boundaries'
+  | 'css'
   | 'database'
   | 'design'
   | 'frontend'

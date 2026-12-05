@@ -396,7 +396,12 @@ test('publishes a complete plugin and pending ownership record before host regis
         'source-review',
       ]);
       assert.deepEqual(await readdir(join(targetDirectory, 'references')), ['guidance']);
-      assert.equal((await readdir(join(targetDirectory, 'references', 'guidance'))).length, 15);
+      assert.deepEqual(
+        (await readdir(join(targetDirectory, 'references', 'guidance'))).sort(),
+        (await readdir(join(PACKAGE_DIRECTORY, 'content', 'guidance')))
+          .filter((name) => name.endsWith('.md'))
+          .sort(),
+      );
       assert.equal(
         (await stat(join(targetDirectory, 'references', 'guidance', 'README.md'))).isFile(),
         true,
