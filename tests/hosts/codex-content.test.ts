@@ -61,7 +61,6 @@ test('generates a complete Codex plugin with links between skills and shared gui
     'README.md',
     'backend.md',
     'boundaries.md',
-    'css.md',
     'database.md',
     'design.md',
     'frontend.md',

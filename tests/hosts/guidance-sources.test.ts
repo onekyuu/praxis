@@ -21,7 +21,7 @@ test('the maintenance ledger classifies every candidate in the documented ranges
   const sources = readDecisions(ledger)
     .map((row) => row.source)
     .filter((source) => /^[A-Z]+\d+$/.test(source));
-  assert.equal(expected.size, 117);
+  assert.equal(expected.size, 110);
   assert.deepEqual(new Set(sources), expected);
 });
 
