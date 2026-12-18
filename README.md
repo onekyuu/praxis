@@ -13,7 +13,9 @@
 
 </div>
 
-Praxis helps coding agents follow your project's conventions when writing and reviewing code. In Codex, Claude Code, and Pi, it guides edits using the rules and examples for the module being changed. During review, it checks the diff against those rules and explains how a finding affects maintenance.
+Praxis helps AI coding agents follow coding standards when writing code. It supports Codex, Claude Code, and Pi.
+
+Praxis comes with its own set of coding standards. It guides agents to consult the relevant standards before implementation and review their changes against the same standards afterward. Existing project conventions take precedence where applicable.
 
 > [!IMPORTANT]
 > **Codex users must manually trust the Praxis hook to receive automatic reminders on coding requests.**
