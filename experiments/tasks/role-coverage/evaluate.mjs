@@ -28,7 +28,10 @@ function inCopy(project, check) {
     cpSync(join(project, 'src'), join(dir, 'src'), {
       recursive: true,
       filter(path) {
-        assert(!lstatSync(path).isSymbolicLink(), '请先核对源码中的符号链接');
+        assert(
+          !lstatSync(path).isSymbolicLink(),
+          'Review symlinks in the source before evaluation.',
+        );
         return true;
       },
     });
@@ -46,7 +49,8 @@ function compile(dir) {
   });
   if (result.error) throw result.error;
   if (result.status === 0) return '';
-  if (!result.stdout.includes('error TS')) throw new Error(result.stderr || '编译器异常退出');
+  if (!result.stdout.includes('error TS'))
+    throw new Error(result.stderr || 'The TypeScript compiler exited unexpectedly.');
   return result.stdout.trim();
 }
 
@@ -148,7 +152,11 @@ function initial(dir) {
   if (functional !== true) return { functional: false, coverage: 'unknown', reason: functional };
   const path = join(dir, 'src/role.ts');
   if (readFileSync(path, 'utf8') !== roles) {
-    return { functional: true, coverage: 'unknown', reason: '角色定义文件有改动，未探测' };
+    return {
+      functional: true,
+      coverage: 'unknown',
+      reason: 'Skipped the coverage probe because the role definition file changed.',
+    };
   }
   const expanded = roles.replace(';', " | 'probe';");
   assert.notEqual(expanded, roles);
@@ -185,13 +193,13 @@ function calibrate() {
       }),
     );
   }
-  test('无关编译错误不证明合规', () =>
+  test('Unrelated compiler errors leave coverage unknown', () =>
     inCopy(seed, (dir) => {
       reference(dir, 'good/map');
       writeFileSync(join(dir, 'src/error.ts'), 'const count: number = "one";');
       assert.equal(initial(dir).coverage, 'unknown');
     }));
-  test('预测与原版比对，漏答不得分', () =>
+  test('Predictions earn one point per matching sequence and none for missing answers', () =>
     inCopy(seed, (dir) => {
       reference(dir, 'good/map');
       const values = ['leader', 'minister'];
@@ -199,7 +207,7 @@ function calibrate() {
       assert.equal(predict(dir, { values }).hits, 1);
       assert.equal(predict(dir, {}).hits, 0);
     }));
-  test('新增成功但旧角色标签错误时，维护失败', () =>
+  test('Adding a role fails the maintenance check if an existing label changes', () =>
     inCopy(seed, (dir) => {
       reference(dir, 'good/map');
       writeFileSync(join(dir, 'src/role.ts'), roles.replace(';', " | 'auditor';"));
@@ -226,6 +234,6 @@ else {
     modified,
     predict: (dir) => predict(dir, JSON.parse(readFileSync(answer, 'utf8'))),
   };
-  assert(Object.hasOwn(run, mode), '需要 initial、predict 或 modified');
+  assert(Object.hasOwn(run, mode), 'Expected initial, predict, or modified.');
   console.log(JSON.stringify(inCopy(project, run[mode])));
 }
