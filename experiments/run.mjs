@@ -7,9 +7,12 @@ import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 
 const root = resolve(import.meta.dirname, '..');
-const task = join(import.meta.dirname, 'tasks/role-coverage');
-const evaluator = join(task, 'evaluate.mjs');
-const runs = join(import.meta.dirname, 'runs/role-coverage');
+const entries = {
+  'role-coverage': 'src/options.ts',
+  'order-cancellation': 'src/submit.ts',
+  'async-save': 'src/profile.ts',
+  'user-editor': 'src/UserList.tsx',
+};
 
 function command(file, args, options = {}) {
   return execFileSync(file, args, {
@@ -49,8 +52,8 @@ function readOptions() {
     const names = tokens.filter((t) => t.kind === 'option').map((t) => t.name);
     assert.equal(new Set(names).size, names.length, 'Specify each option only once.');
     assert(
-      positionals.length === 1 && positionals[0] === 'role-coverage',
-      'Only role-coverage is supported.',
+      positionals.length === 1 && Object.hasOwn(entries, positionals[0]),
+      'Expected one supported task.',
     );
     assert.match(values.model, /^[a-zA-Z0-9][a-zA-Z0-9._:/+-]*$/, 'Invalid model ID.');
     assert.match(
@@ -58,24 +61,28 @@ function readOptions() {
       /^(none|minimal|low|medium|high|xhigh|max|ultra|persistent)$/,
       'Invalid reasoning effort.',
     );
-    return values;
+    return { ...values, name: positionals[0] };
   } catch (error) {
     console.error(error.message);
     console.error(
-      'Usage: node experiments/run.mjs role-coverage [--model ID] [--effort LEVEL] [--preflight]',
+      `Usage: node experiments/run.mjs <${Object.keys(entries).join('|')}> [--model ID] [--effort LEVEL] [--preflight]`,
     );
     process.exit(2);
   }
 }
 
-const { model, effort, preflight } = readOptions();
+const { name, model, effort, preflight } = readOptions();
+const task = join(import.meta.dirname, 'tasks', name);
+const evaluator = join(task, 'evaluate.mjs');
+const runs = join(import.meta.dirname, 'runs', name);
+const entry = entries[name];
 const commit = command('git', ['rev-parse', 'HEAD']);
 assert.equal(
-  command('git', ['status', '--porcelain', '--', task]),
+  command('git', ['status', '--porcelain', '--', task, join(task, '../project.mjs')]),
   '',
   'Commit the task and evaluator changes before running the experiment.',
 );
-const frozen = commit + ':experiments/tasks/role-coverage/';
+const frozen = commit + ':experiments/tasks/' + name + '/';
 const seed = execFileSync('git', ['archive', frozen + 'seed'], { cwd: root });
 const prompts = {
   initial: command('git', ['show', frozen + 'develop.md']),
@@ -144,6 +151,7 @@ project_doc_max_bytes = 0
 ":minimal" = "read"
 ${quote(work)} = "${readonly ? 'read' : 'write'}"
 ${quote(tools)} = "read"
+${name === 'user-editor' ? quote(join(scratch, 'node_modules')) + ' = "read"' : ''}
 ${quote(agent)} = "read"
 ${quote(root)} = "deny"
 ${quote(login)} = "deny"
@@ -208,10 +216,10 @@ function prepare(id, source) {
 }
 
 // 在实际工具权限下检查拒绝结果。文件不存在不能证明隔离。
-function probe(readonly, ...denied) {
+function probe(readonly, entry, ...denied) {
   const fs = require('node:fs');
   const assert = require('node:assert/strict');
-  fs.readFileSync('src/role.ts');
+  fs.readFileSync(entry);
   for (const file of denied) {
     assert.throws(() => fs.openSync(file, 'r'), { code: /^(EPERM|EACCES)$/ }, file);
   }
@@ -257,11 +265,12 @@ function verify(cell, peer) {
       join(tools, 'node'),
       '-e',
       '(' + probe + ')(...JSON.parse(process.argv[1]))',
-      JSON.stringify([readonly, ...denied]),
+      JSON.stringify([readonly, entry, ...denied]),
     ),
     'isolated',
   );
   assert.equal(sandbox(join(tools, 'tsc'), '--version'), 'Version 7.0.2');
+  if (name === 'user-editor' && id < 2) sandbox(join(tools, 'tsc'), '--noEmit');
   if (id === 1) {
     const plugin = join(
       options.env.CODEX_HOME,
@@ -377,13 +386,13 @@ function execute(cell, mode, original) {
     id === 1 ? 1 : 0,
     'The Praxis reminder does not match the assigned group.',
   );
-  if (mode === 'initial' && !fs.existsSync(join(source, 'src/options.ts'))) {
+  if (mode === 'initial' && !fs.existsSync(join(source, entry))) {
     fs.writeFileSync(
       join(out, 'initial.json'),
       JSON.stringify({
         functional: false,
         coverage: 'unknown',
-        reason: 'Missing submission entry point src/options.ts.',
+        reason: 'Missing submission entry point ' + entry + '.',
       }),
     );
     return;
@@ -448,6 +457,13 @@ try {
   );
   fs.cpSync(dirname(getExePath()), tools, { recursive: true });
   fs.copyFileSync(process.execPath, join(tools, 'node'));
+  if (name === 'user-editor') {
+    for (const pkg of ['react', '@types/react', 'csstype']) {
+      fs.cpSync(join(task, 'node_modules', pkg), join(scratch, 'node_modules', pkg), {
+        recursive: true,
+      });
+    }
+  }
   const a = prepare(0);
   const b = prepare(1);
   assert.equal(a.tree, b.tree);

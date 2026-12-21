@@ -28,6 +28,10 @@ node_modules/
 /experiments/tasks/*
 !/experiments/tasks/README.md
 !/experiments/tasks/role-coverage/
+!/experiments/tasks/order-cancellation/
+!/experiments/tasks/async-save/
+!/experiments/tasks/user-editor/
+!/experiments/tasks/project.mjs
 /tests/evaluators/
 
 # Test coverage report
