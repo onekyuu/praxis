@@ -20,6 +20,10 @@ node_modules/
 !/experiments/README.ja.md
 !/experiments/evidance/
 !/experiments/reports/
+!/experiments/tasks/
+/experiments/tasks/*
+!/experiments/tasks/README.md
+!/experiments/tasks/role-coverage/
 /tests/evaluators/
 
 # Test coverage report
