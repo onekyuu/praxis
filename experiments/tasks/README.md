@@ -1,11 +1,38 @@
 # 专项实验
 
+运行前先区分开发试跑和稳定版发布。当前执行器只做开发 A/B 对照，结果仅供本地分析。公开报告须满足[实验发布规则](../../docs/contributing.md#experiment-results)，在相同条件下比较关闭 Praxis、上一稳定版和当前稳定版。
+
 | 题目 | 规范与决策点 | 理解 | 修改 | 例外及未测部分 | 难度 |
 | --- | --- | --- | --- | --- | --- |
 | [role-coverage](role-coverage/README.md) | TypeScript 有限集合完整覆盖，角色标签漏配能否在编译期暴露 | 预测过滤去重后的标识与标签顺序 | 新增审计员并保留旧行为 | 开放集合或共享默认标签不适用，未测权限 | S · 单模块 |
+
+## 运行角色实验
+
+在仓库根目录使用带 `/usr/bin/timeout` 的 macOS、Git、Node 24、按锁文件安装的 TypeScript 7.0.2 和 Codex CLI（预检使用 0.175.0）。需通过 npm 安装的 `praxis` 命令、Codex 已启用并信任的本地 `praxis@praxis` 插件，以及已有的 Codex 文件登录。请先提交本题目录的改动。
+
+```sh
+# 只校准和检查环境，不调用模型
+node experiments/run.mjs role-coverage --preflight
+
+# 正式运行，默认使用 gpt-6.2-sol 和 high，消耗已登录账户的模型额度
+node experiments/run.mjs role-coverage
+
+# 指定模型和推理档位，只做预检。去掉 --preflight 即正式运行
+node experiments/run.mjs role-coverage --model gpt-6.3-astra --effort medium --preflight
+```
+
+预检运行题内校准，检查 A、B 开发环境和只读环境的原生沙箱权限、插件状态及工具链，不调用模型。需允许宿主启动原生沙箱。预检失败时查看打印的批次路径和错误，不要关闭沙箱。
+
+`--model` 和 `--effort` 可独立指定，省略时分别使用 `gpt-6.2-sol` 和 `high`。整批开发和接手会话共用同一配置。`run.txt` 记录指定值，正式运行的各场 `summary.json` 另存客户端会话记录的 `actualModel` 和 `actualEffort`。模型或档位不符时停止。预检不验证账户能否实际调用所选模型。
+
+每场限时 300 秒，最多六场，失败不重试。每个临时客户端只在执行时链接本机登录文件，沙箱内的工具无权读取该文件。仅 B 开发启用 Praxis。初始功能失败或超时的组跳过接手，规范未通过不影响接手。分组或隔离无法确认时停止。
+
+按打印的批次路径查阅 `run.txt`。编号 0、1 为 A、B 开发，2、3 为 B、A 理解，4、5 为 A、B 修改。各场的 `source/`、`answer.txt`、`events.jsonl`、`stderr`、`summary.json` 和判定文件用于核对。预测作答须结合事件确认未运行项目，非 JSON 回答需人工核实。按[复判示例](role-coverage/README.md#本地验收)替换批次路径即可离线验收。运行 `node --test experiments/run.test.mjs` 可用替代客户端测试流程。
 
 ## 本地记录与清理
 
 会话在仓库外的临时 Git 仓库中运行。将本批清单、预检结果、源码快照、回答、日志和评分结果统一留在 `experiments/runs/<题目>/YYYY-MM-DD-NNN/`。按实验日期从 `001` 顺排，同题同日不覆盖已有批次。确认留存完整后清理本场临时仓库，保存失败则保留现场。
 
-`runs/` 由 Git 忽略。无需复判或追溯时，删除单个批次目录即可清掉该批记录，删除 `experiments/runs/<题目>/` 可清掉该题全部批次。清理时不要跟随符号链接。题库与脱敏报告分别保留在 `experiments/tasks/` 和 `experiments/reports/`，Git 无法恢复已删除的原始记录。
+开发、调优和回归试跑的报告也留在本批目录，命名为 `report.md`。即使已脱敏，也不提交到 GitHub。只有[稳定版三组对照](../README.zh-CN.md)的公开报告放入 `experiments/reports/vX.Y.Z.md`。
+
+`runs/` 由 Git 忽略。无需复判或追溯时，删除单个批次目录即可清掉该批记录及报告，删除 `experiments/runs/<题目>/` 可清掉该题全部批次。清理时不要跟随符号链接。题库与公开报告保留，Git 无法恢复已删除的本地记录。

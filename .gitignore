@@ -13,13 +13,17 @@ node_modules/
 /docs/.DS_Store
 /openspec/
 
-# Experiment index, source evidence and comparison reports
+# Keep development runs and reports local. Publish versioned stable comparisons only.
 /experiments/*
 !/experiments/README.md
 !/experiments/README.zh-CN.md
 !/experiments/README.ja.md
-!/experiments/evidance/
 !/experiments/reports/
+/experiments/reports/*
+!/experiments/reports/v[0-9]*.[0-9]*.[0-9]*.md
+/experiments/reports/v*[!0-9.]*.md
+!/experiments/run.mjs
+!/experiments/run.test.mjs
 !/experiments/tasks/
 /experiments/tasks/*
 !/experiments/tasks/README.md

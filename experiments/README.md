@@ -1,13 +1,9 @@
-# Praxis source code experiments
+# Praxis release comparisons
 
 **English** · [简体中文](README.zh-CN.md) · [日本語](README.ja.md)
 
-Each experiment compares two implementations of the same development task. Group A works with Praxis disabled. Group B uses its coding guidance and source review skills. The reports examine how each group organizes code, reuses shared implementations, and uses tokens during development.
+We publish results for stable releases only. Each report compares the same tasks with Praxis disabled, with the previous stable release, and with the current stable release.
 
-## Experiment index
+All three groups use the same starting code, client, model, reasoning effort, permissions, and time limits. Reports identify both Praxis versions and the sample size. They show functional results, adherence to the selected rules, handoff outcomes, elapsed time, and token usage, including failures and inconclusive findings.
 
-| Task                                                                         | Client and model      | Group A source                               | Group B source                               | Comparison                                                                     |
-| ---------------------------------------------------------------------------- | --------------------- | -------------------------------------------- | -------------------------------------------- | ------------------------------------------------------------------------------ |
-| Desktop admin interface for an executive scheduling app (React + TypeScript) | Codex · `gpt-6.2-sol` | [`cfa15d8`](evidance/Codex+GPT/a/admin-web/) | [`de8233e`](evidance/Codex+GPT/b/admin-web/) | [Code organization and token usage (Chinese)](reports/Codex+GPT/comparison.md) |
-
-Both groups started from `8ca7241` with the same requirements, mock data, and reasoning effort. The report traces the table, pagination, CSV export, and page styles to their source files. It also gives the token totals and explains how they were counted. Each group produced one implementation, and the Codex client versions differed, so the findings apply to this pair of runs.
+Development runs and tuning reports stay local. No three-way release report is available yet.
