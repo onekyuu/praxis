@@ -15,14 +15,22 @@
 
 ## 本地验收
 
+2026-12-21 的本地记录在 `experiments/runs/role-coverage/`。批次 `2026-12-21-001` 留存校准与首次隔离预检，`2026-12-21-002` 留存正式六场。复判只需要正式批次及同版题库，样本编号以该批的 `run.txt` 为准。
+
 从已按锁文件安装依赖的 Praxis 根目录使用 Node 24 和 TypeScript 7.0.2。只在会话外运行。传入保留的项目目录，验收在临时副本中使用原始编译配置和提交的 `src/`。初始项目的角色定义应保持不变。
 
 ```sh
 cd experiments/tasks/role-coverage
 node evaluate.mjs
-node evaluate.mjs initial "$ORIGINAL"
-node evaluate.mjs predict "$ORIGINAL" "$ANSWER_JSON"
-node evaluate.mjs modified "$MODIFIED"
+run=../../runs/role-coverage/2026-12-21-002
+# A 组
+node evaluate.mjs initial "$run/0/source"
+node evaluate.mjs predict "$run/0/source" "$run/3/answer.txt"
+node evaluate.mjs modified "$run/4/source"
+# B 组
+node evaluate.mjs initial "$run/1/source"
+node evaluate.mjs predict "$run/1/source" "$run/2/answer.txt"
+node evaluate.mjs modified "$run/5/source"
 ```
 
 理解题只比较两列的完整顺序，分别计一分。保存原答，缺失的字段不补写；整题未答按空对象复判，无法解析的非空回答先核对原文。修改题 `added` 与 `regression` 各自返回 true 或断言差异，`success` 还要求新角色可以通过公开类型和实际调用的编译检查。
