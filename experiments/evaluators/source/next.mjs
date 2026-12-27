@@ -53,35 +53,35 @@ export function indexNext(files, index) {
   const locked = json('package-lock.json')?.packages?.['node_modules/next']?.version;
   const version = locked ?? declared;
   const extensions = configs.length ? index.pageExtensions : defaults;
+  const known = typeof version === 'string' && /^15\.\d+\.\d+$/.test(version);
   const next = {
     version: typeof version === 'string' ? version : null,
-    calibrated: false,
+    available: known && configs.length <= 1 && Boolean(extensions),
     limits: ['基于 Next.js 15 文件约定。未运行配置，未验证重写、构建产物或浏览器级联。'],
     entries: [],
     routes: [],
     pages: [],
   };
-  const known = /^15\.\d+\.\d+$/.test(next.version);
   if (!known)
     index.gaps.push({
       file: 'package.json',
       line: 1,
       reason: 'Next.js 版本未锁定或未核对该主版本',
     });
-  if (!known || configs.length > 1 || !extensions) {
-    for (const entry of index.exports) {
-      if (entry.name === 'default' && /^(?:src\/)?(?:app|pages)\//.test(entry.file)) {
-        entry.status = 'UNKNOWN';
-        entry.reason = 'Next.js 版本或路由配置未核实';
-      }
-    }
-  }
   if (configs.length > 1 || !extensions) {
     index.gaps.push({
       file: configs[0],
       line: 1,
       reason: '不能静态确定 Next.js pageExtensions，未判定路由入口',
     });
+  }
+  if (!next.available) {
+    for (const entry of index.exports) {
+      if (entry.name === 'default' && /^(?:src\/)?(?:app|pages)\//.test(entry.file)) {
+        entry.status = 'UNKNOWN';
+        entry.reason = 'Next.js 版本或路由配置未核实';
+      }
+    }
     return next;
   }
   next.pageExtensions = extensions;
@@ -130,7 +130,7 @@ export function indexNext(files, index) {
           reason: '动态路由仅定位到模板 ' + path + '，未枚举实际参数',
         });
       if (kind === 'route') continue;
-      if (known && binding?.definition) {
+      if (binding?.definition) {
         binding.status = 'EXEMPT';
         binding.reason = 'Next.js ' + router + ' 路由文件约定（' + kind + '）';
       }

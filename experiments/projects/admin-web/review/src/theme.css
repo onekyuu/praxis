@@ -1,0 +1,48 @@
+:root {
+  --accent: #155774;
+  font:
+    1rem/1.6 system-ui,
+    sans-serif;
+  color: #163648;
+  background-color: #f6f9fa;
+}
+main {
+  max-width: 64rem;
+  margin: auto;
+  padding: 1rem;
+  overflow-wrap: anywhere;
+}
+header {
+  font-weight: bold;
+  color: var(--accent);
+}
+button,
+input,
+select {
+  font: inherit;
+  margin: 0.35rem;
+  padding: 0.25rem 0.6rem;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+button[aria-pressed='true'] {
+  background-color: var(--accent);
+  color: #fff;
+}
+form {
+  padding: 1rem;
+  background-color: #fff;
+}
+label {
+  display: block;
+}
+.staff-forms {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+}
+@media (max-width: 52rem) {
+  .staff-forms {
+    grid-template-columns: 1fr;
+  }
+}

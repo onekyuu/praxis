@@ -3,7 +3,20 @@ import fs from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import { freezeProject, inside, openProject, rubric, scan, sha256 } from './snapshot.mjs';
+import { compiler, freezeProject, inside, openProject, rubric, scan, sha256 } from './snapshot.mjs';
+
+test('未指定 TypeScript 时在探测文件系统之前停止', (t) => {
+  const previous = process.env.ADMIN_WEB_TYPESCRIPT;
+  t.after(() => {
+    if (previous !== undefined) process.env.ADMIN_WEB_TYPESCRIPT = previous;
+  });
+  delete process.env.ADMIN_WEB_TYPESCRIPT;
+  const exists = t.mock.method(fs, 'existsSync', () => false);
+  const read = t.mock.method(fs, 'readFileSync', () => assert.fail('不得尝试加载编译器'));
+  assert.throws(compiler, /ADMIN_WEB_TYPESCRIPT.*5\.9\.3/);
+  assert.equal(exists.mock.callCount(), 0);
+  assert.equal(read.mock.callCount(), 0);
+});
 
 test('完整磁盘清单含未跟踪测试、排除理由和起点差异，复算拒绝缺页与篡改', (t) => {
   const root = fs.mkdtempSync(path.join(tmpdir(), 'source-'));

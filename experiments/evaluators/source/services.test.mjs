@@ -1,6 +1,37 @@
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import test from 'node:test';
 import { indexServices } from './services.mjs';
+
+test('缺少解析工具时保留所有输入文件和明确断点', () => {
+  // 独立进程没有已缓存的 Rust 解析器。
+  const raw = execFileSync(
+    process.execPath,
+    [
+      '--input-type=module',
+      '-e',
+      `
+    import { indexServices } from './services.mjs';
+    console.log(JSON.stringify(indexServices(new Map([['orders.py', ''], ['src/lib.rs', '']]))));
+  `,
+    ],
+    { cwd: import.meta.dirname, env: { PATH: '' }, encoding: 'utf8' },
+  );
+  const index = JSON.parse(raw);
+  for (const stack of ['python', 'rust']) {
+    assert.equal(index.stacks[stack].available, false);
+    assert.equal(index.stacks[stack].version, null);
+  }
+  assert.deepEqual(
+    index.files.map((item) => [item.file, item.status]),
+    [
+      ['orders.py', 'unknown'],
+      ['src/lib.rs', 'unknown'],
+    ],
+  );
+  assert.equal(index.gaps.length, 2);
+  assert(index.gaps.every((gap) => gap.reason.includes('解析器不可用')));
+});
 
 test('Python 从路由和别名追到真实定义，保留资源、异常和动态注册，不导入应用', () => {
   const files = new Map([
@@ -30,7 +61,8 @@ test('Python 从路由和别名追到真实定义，保留资源、异常和动�
   const result = indexServices(files);
   assert.equal(result.files.length, files.size);
   assert.match(result.stacks.python.version, /Python ast 3\./);
-  assert.equal(result.stacks.python.calibrated, false);
+  assert(result.stacks.python.available);
+  assert(!Object.hasOwn(result.stacks.python, 'calibrated'));
   assert.equal(result.stacks.python.manifests[0].scripts.cli, 'app.main:start');
   assert.equal(result.imports[0].target, 'src/app/store.py');
   assert.deepEqual(result.references.find((r) => r.name === 'lookup').definition, {
@@ -74,7 +106,8 @@ test('Rust 只解析工作区、模块、公开函数及其直接调用，宏、
   ]);
   const index = indexServices(files);
   assert.equal(index.files.length, files.size);
-  assert.equal(index.stacks.rust.calibrated, false);
+  assert(index.stacks.rust.available);
+  assert(!Object.hasOwn(index.stacks.rust, 'calibrated'));
   assert.match(index.stacks.rust.version, /syn 3\.0\.9/);
   assert.deepEqual(index.workspace[0].manifests, ['crates/store/Cargo.toml']);
   assert.equal(index.imports.find((i) => i.kind === 'mod').target, 'crates/store/src/data.rs');

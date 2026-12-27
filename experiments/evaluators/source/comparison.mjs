@@ -55,7 +55,16 @@ function mismatches(before, after) {
   return different;
 }
 
-const ranks = { FAIL: 0, PASS: 1, MISS: 0, MISLOCATED: 1, HIT: 2, FALSE_POSITIVE: 0, CLEAR: 1 };
+const ranks = {
+  FAIL: 0,
+  PASS: 1,
+  MISS: 0,
+  MISLOCATED: 1,
+  LOCATED: 2,
+  HIT: 3,
+  FALSE_POSITIVE: 0,
+  CLEAR: 1,
+};
 function change(a, b) {
   if (!a || !b || a.missing || b.missing) {
     if (a?.missing && b?.missing) return ['未测', '双方均缺少预期位置'];
@@ -99,7 +108,7 @@ function side(keyed, blockers, label) {
         ...summarize(
           direction,
           rules,
-          group.flatMap((s) => s.rows),
+          group.flatMap((s) => s.rows.map((row) => ({ ...row, repeat: s.repeat }))),
         ),
       });
     } else {

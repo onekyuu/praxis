@@ -58,6 +58,26 @@ export function inside(root, relative) {
   return current;
 }
 
+// 只有封存时逐处确认的引用可以互换，不能用邻近行或复核者补的证据代替原答。
+export function cites(actual, row, required = row.locations) {
+  return required.every(
+    (site) =>
+      actual.includes(site) || row.equivalents?.[site]?.some((alias) => actual.includes(alias)),
+  );
+}
+
+export function validSites(sites, files) {
+  return (
+    Array.isArray(sites) &&
+    sites.length &&
+    sites.every((site) => {
+      if (typeof site !== 'string') return false;
+      const [, file, line] = /^([^:]+):([1-9]\d*)$/.exec(site) ?? [];
+      return file && files.get(file)?.split('\n')[Number(line) - 1]?.trim();
+    })
+  );
+}
+
 export function scan(root, { start, tracked } = {}) {
   const files = new Map();
   const inventory = [];

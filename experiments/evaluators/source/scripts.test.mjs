@@ -5,6 +5,22 @@ import { indexScripts } from './scripts.mjs';
 
 const ts = compiler();
 
+test('类型查询不作为运行时消费，运行时 typeof 仍拒绝仅类型绑定', () => {
+  const files = new Map([
+    ['data.ts', 'export const rows = [{ key: 1 }];'],
+    ['types.ts', 'import type { rows } from "./data"; type Row = (typeof rows)[number];'],
+    ['use.ts', 'import type { rows } from "./data"; if (typeof rows === "object") void 0;'],
+  ]);
+  const index = indexScripts(ts, files);
+  assert.deepEqual(
+    index.gaps.map((gap) => gap.file),
+    ['use.ts'],
+  );
+  assert(
+    !index.references.some((ref) => ref.file === 'types.ts' && ref.definition.file === 'data.ts'),
+  );
+});
+
 test('同名局部函数、别名转出、组件注册与实际引用分别定位', () => {
   const files = new Map([
     ['lib/receipt.ts', 'export function encode(lines: string[]) { return lines.join(","); }'],

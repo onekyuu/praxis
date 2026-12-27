@@ -19,6 +19,9 @@ export function analyzer({ scripts: useScripts = true } = {}) {
     'rust-index/Cargo.lock',
     'rust-index/main.rs',
     '../../tasks/review/match.mjs',
+    '../../projects/calibration.mjs',
+    '../../projects/capabilities.mjs',
+    '../../projects/review-evidence.mjs',
   );
   const scripts = files.map((file) => [
     file,

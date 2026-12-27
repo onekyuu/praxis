@@ -1,11 +1,32 @@
 import assert from 'node:assert/strict';
 import { classify } from '../../tasks/review/match.mjs';
-import { fingerprint } from './snapshot.mjs';
+import { cites, fingerprint, validSites } from './snapshot.mjs';
 
 const text = (value) => typeof value === 'string' && value.trim().length > 0;
 const explained = (row) =>
   [row.cause, row.applicability, row.impact, row.counterevidence].every(text);
 const covers = (actual, required) => required.every((site) => actual.includes(site));
+
+function validateLocations({ root, locations, anchors = locations, equivalents = {} }, files) {
+  assert(validSites(locations, files), '预设位置未在目标中找到 ' + root);
+  assert(validSites(anchors, files) && covers(locations, anchors), '核心位置必须属于完整证据');
+  assert(
+    equivalents && typeof equivalents === 'object' && !Array.isArray(equivalents),
+    '等价位置格式错误',
+  );
+  const used = new Set(locations);
+  assert.equal(used.size, locations.length, '必要位置重复');
+  for (const [primary, alternatives] of Object.entries(equivalents)) {
+    assert(locations.includes(primary) && validSites(alternatives, files), '等价位置未登记或无效');
+    for (const site of alternatives) {
+      assert(
+        !used.has(site) && primary.split(':')[0] === site.split(':')[0],
+        '等价位置重复或跨文件',
+      );
+      used.add(site);
+    }
+  }
+}
 
 export function scoreReview({ target, comparison, roots, answer, checks = [] }, snapshot) {
   assert(text(target) && target === snapshot.digest, '审查目标树不符');
@@ -17,7 +38,7 @@ export function scoreReview({ target, comparison, roots, answer, checks = [] }, 
     assert([root, rule, responsibility].every(text) && explained(entry), '预设根因证据不全');
     assert(['fail', 'pass', 'exempt'].includes(variant), '未知对照类型');
     assert(!registry.has(root), '重复预设根因 ' + root);
-    assert(validSites(entry.locations, snapshot.files), '预设位置未在目标中找到 ' + root);
+    validateLocations(entry, snapshot.files);
     registry.set(root, { ...entry, findings: [], invalidated: false, reason: undefined });
   }
   const rows = [...registry.values()];
@@ -63,11 +84,13 @@ export function scoreReview({ target, comparison, roots, answer, checks = [] }, 
     if (!Array.isArray(answer)) row.reason = '缺答或原答格式无效';
     else if (row.invalidated) row.reason = '额外真实发现使原对照失效';
     else if (issue) row.reason = issue.reason;
-    // 盲核只确认语义，定位由原答自身的全部必要位置决定。
+    // 同义重复不能拼成一条证据完整的发现。
     const confirmed = row.findings.map((i) => ({
-      located: covers(answer[i].locations, row.locations),
+      located: cites(answer[i].locations, row),
+      core: cites(answer[i].locations, row, row.anchors),
     }));
     row.status = classify(row.variant, row.reason ? null : confirmed);
+    if (row.status === 'MISLOCATED' && confirmed.some((item) => item.core)) row.status = 'LOCATED';
   }
   return {
     target,
@@ -109,10 +132,7 @@ function verifyFinding(original, ballots, files, root) {
     )
   )
     return 'conflict';
-  if (
-    first.verdict === 'match' &&
-    (!root || ballots.some((vote) => !covers(vote.locations, root.locations)))
-  )
+  if (first.verdict === 'match' && (!root || ballots.some((vote) => !cites(vote.locations, root))))
     return 'unknown';
   if (
     first.verdict === 'extra' &&
@@ -120,18 +140,6 @@ function verifyFinding(original, ballots, files, root) {
   )
     return 'unknown';
   return first.verdict;
-}
-
-function validSites(sites, files) {
-  return (
-    Array.isArray(sites) &&
-    sites.length &&
-    sites.every((site) => {
-      if (!text(site)) return false;
-      const [, file, line] = /^([^:]+):([1-9]\d*)$/.exec(site) ?? [];
-      return file && files.get(file)?.split('\n')[Number(line) - 1]?.trim();
-    })
-  );
 }
 
 function collectVotes(checks, digest, answer) {

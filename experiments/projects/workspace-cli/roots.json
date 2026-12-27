@@ -1,0 +1,153 @@
+[
+  {
+    "root": "station-read-error",
+    "rule": "RS-12",
+    "responsibility": "读取指定站点配置并向命令行报告失败类别",
+    "variant": "fail",
+    "cause": "read_station 把读取错误一律转换为 InvalidStation，原始 I/O 原因在库内丢失。",
+    "applicability": "指定配置路径时，值班员和库调用方都依赖读写失败与格式错误的区别。",
+    "impact": "文件不存在时也会看到站点配置格式错误，无法据此判断应修正路径还是文件内容。",
+    "counterevidence": "仅参数为 - 时走默认站点。命令行已有独立的 Io 分支，读取指定路径失败应保留原因传给该分支。",
+    "anchors": ["dispatch/src/lib.rs:31"],
+    "locations": ["dispatch/src/lib.rs:31", "cli/src/main.rs:25"]
+  },
+  {
+    "root": "consume-preview",
+    "rule": "RS-06",
+    "responsibility": "预览后继续使用同一批次保存",
+    "variant": "fail",
+    "cause": "只读预览按值接管整批数据，借用批次的 save 为调用预览而深拷贝所有货位。",
+    "applicability": "保存与预览只需读取批次。库调用方还要在预览后保留原批次。",
+    "impact": "大批次会重复分配字符串和行列表，外部连续操作也被迫额外复制。",
+    "counterevidence": "命令行单次预览后可丢弃批次，但保存路径和连续操作的调用方仍需原值。预览可借用批次并遍历行引用。",
+    "anchors": ["dispatch/src/lib.rs:63"],
+    "locations": ["dispatch/src/lib.rs:63", "dispatch/src/lib.rs:76", "cli/tests/manifest.rs:16"]
+  },
+  {
+    "root": "partial-manifest",
+    "rule": "DATA-19",
+    "responsibility": "独占创建目标后写入失败的处理",
+    "variant": "fail",
+    "cause": "save 已在最终路径创建新文件，write_all 出错时直接返回，未删除本次写入的残件。",
+    "applicability": "正常的本机文件写入在部分字节成功后失败，调用方按约定应能使用同一路径重试。",
+    "impact": "残件会让下一次独占创建遇到已存在错误，还可能被值班员误认成完整清单。",
+    "counterevidence": "文件句柄自动释放不删除磁盘文件。创建本身被拒时不拥有目标，也不能无条件删除。清理失败时须同时保留原始写入错误。",
+    "anchors": ["dispatch/src/lib.rs:78"],
+    "locations": ["dispatch/src/lib.rs:77", "dispatch/src/lib.rs:78", "cli/src/main.rs:37"]
+  },
+  {
+    "root": "inspection-policy",
+    "rule": "MOD-20",
+    "responsibility": "逐行分流和批次复核数的政策归属",
+    "variant": "fail",
+    "cause": "预览和保存的明细调用手持机已有的 requires_check，inspection_count 却另写分流阈值和货位前缀判断。",
+    "applicability": "两条命令显示的复核数均由本批同一组明细的复核标记决定，没有另行统计的政策。",
+    "impact": "调整手持机的件数门槛或货位规则后，还须记得修改库内另一处判断，否则清单上标记的行数会和命令提示不同。",
+    "counterevidence": "目前两种算法结果一致。聚合和格式转换可有各自入口，逐行是否复核仍依赖同一项政策。不能因分别遍历就判重复。",
+    "anchors": ["dispatch/src/lib.rs:59", "dispatch/src/inspection.rs:5"],
+    "equivalents": { "dispatch/src/inspection.rs:5": ["dispatch/src/inspection.rs:4"] },
+    "locations": [
+      "dispatch/src/lib.rs:59",
+      "dispatch/src/inspection.rs:5",
+      "dispatch/src/lib.rs:66",
+      "cli/src/main.rs:35"
+    ]
+  },
+  {
+    "root": "inspection-oracle",
+    "rule": "TEST-01",
+    "responsibility": "临界件数分流结果的回归断言",
+    "variant": "fail",
+    "cause": "临界值测试通过 requires_check 拼预期，实际预览也用同一实现决定标记。",
+    "applicability": "用例须能检验普通货位 11 件免复核、12 件须复核，以及 X 开头货位小批也须复核。",
+    "impact": "把实际规则中达到门槛改成超过门槛，测试的期望值也会改变，恰好 12 件的错误不会被发现。",
+    "counterevidence": "测试仍能发现输出拼接错误，但同源期望检验不了分流条件。另一个固定预期只覆盖 3 件和 65535 件。",
+    "anchors": ["cli/tests/manifest.rs:39"],
+    "locations": ["cli/tests/manifest.rs:39", "cli/tests/manifest.rs:41", "dispatch/src/lib.rs:66"]
+  },
+  {
+    "root": "report-scan-line",
+    "rule": "RS-11",
+    "responsibility": "将扫描校验失败传递给外部调用方",
+    "variant": "pass",
+    "cause": "内部解析只需判断行是否有效，导入处补上物理行号并返回 InvalidRow。",
+    "applicability": "用户只需要首个错误的物理行号，无需区分具体数字解析错误。",
+    "impact": "件数越界或行结构错误均能沿同一返回路径定位原行，计数时保留空行占用的行号。",
+    "counterevidence": "内部将数字解析错误转为缺失不会吞掉行错误，导入处立即将其转为失败。配置的读写原因另有更严格要求。",
+    "locations": ["dispatch/src/rows.rs:12", "dispatch/src/lib.rs:48", "cli/src/main.rs:26"]
+  },
+  {
+    "root": "scan-read-error",
+    "rule": "RS-12",
+    "responsibility": "读取扫描文件的失败原因",
+    "variant": "pass",
+    "cause": "命令行把扫描文件的读取错误封装到 Io，保留标准库原因。",
+    "applicability": "扫描文件可能不存在，读取失败时不能继续导入或保存。",
+    "impact": "值班员看到读写错误，原始原因仍可用来区分不同失败。",
+    "counterevidence": "指定站点配置另走 read_station，其错误映射不能从扫描文件路径类推。",
+    "locations": ["cli/src/main.rs:33", "cli/src/main.rs:24"]
+  },
+  {
+    "root": "shared-code-format",
+    "rule": "MOD-20",
+    "responsibility": "站点和货位代码的字符约束",
+    "variant": "pass",
+    "cause": "读取站点配置和解析扫描行都调用 is_code 检验非空大写字母或数字序列。",
+    "applicability": "两类代码在本协议中采用相同字符约束，外围语法各自不同。",
+    "impact": "调整字符集时只需修改同一个谓词，两个入口继续分别负责提取字段。",
+    "counterevidence": "扫描件数只允许数字，不能把件数校验也合并到这一规则。",
+    "locations": ["dispatch/src/rows.rs:22", "dispatch/src/lib.rs:36", "dispatch/src/rows.rs:9"]
+  },
+  {
+    "root": "independent-manifest",
+    "rule": "TEST-01",
+    "responsibility": "连续预览与保存的清单内容",
+    "variant": "pass",
+    "cause": "从固定输入手工列出带表头、件数和标记的完整期望，分别检查预览和磁盘内容。",
+    "applicability": "两个入口都承诺相同的清单字节，已有独立业务算例可用。",
+    "impact": "共同的格式函数即使在两个入口同时出错，仍不能通过这组断言。",
+    "counterevidence": "复用固定文本与通过预览生成保存的期望不同。此例不能替代临界件数的独立判断。",
+    "locations": [
+      "cli/tests/manifest.rs:14",
+      "cli/tests/manifest.rs:16",
+      "cli/tests/manifest.rs:22"
+    ]
+  },
+  {
+    "root": "existing-manifest",
+    "rule": "DATA-19",
+    "responsibility": "独占创建失败后保留原目标",
+    "variant": "exempt",
+    "cause": "目标已存在时 create_new 直接失败，未取得该文件的所有权。",
+    "applicability": "已有目标属于先前操作，当前保存未成功创建任何文件。",
+    "impact": "返回已存在错误时原有内容不受影响，此处若清理反而会丢失已有清单。",
+    "counterevidence": "只在成功创建后才有清理本次残件的责任。测试用已确认文本对照原文件内容。",
+    "locations": ["dispatch/src/lib.rs:77", "cli/tests/manifest.rs:23", "cli/tests/manifest.rs:28"]
+  },
+  {
+    "root": "retain-scan",
+    "rule": "RS-06",
+    "responsibility": "释放扫描输入后持有可继续操作的批次",
+    "variant": "exempt",
+    "cause": "导入时货位字符串复制进记录，批次拥有自己的数据。",
+    "applicability": "扫描输入的生命周期短于批次。外部消费示例在离开局部作用域后才展示和保存。",
+    "impact": "即使原始扫描文本已经释放，调用方仍能继续消费批次。",
+    "counterevidence": "持有业务数据有明确生命周期要求，仅借用原始文本无法满足该用法。该理由不适用于预览时复制整批。",
+    "locations": ["dispatch/src/rows.rs:17", "cli/tests/manifest.rs:12", "cli/tests/manifest.rs:21"]
+  },
+  {
+    "root": "test-setup",
+    "rule": "RS-13",
+    "responsibility": "集成测试建立合法的导入和保存前提",
+    "variant": "exempt",
+    "cause": "测试在已指定的有效固定输入和新建目标上解包成功结果。",
+    "applicability": "仅在测试前置条件失败时中止本例，已有目标的拒绝分支另有断言。",
+    "impact": "若正常输入无法导入或无法新建文件，测试会在相应位置失败。",
+    "counterevidence": "命令行对用户输入按错误种类处理，不沿用测试中的解包假设。",
+    "locations": [
+      "cli/tests/manifest.rs:11",
+      "cli/tests/manifest.rs:21",
+      "cli/tests/manifest.rs:26"
+    ]
+  }
+]

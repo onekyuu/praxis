@@ -30,7 +30,8 @@ test('App Router 跟踪布局、分组、参数、私有目录和 CSS Modules �
   );
   const next = index.stacks.next;
   assert.equal(next.version, '15.5.24');
-  assert.equal(next.calibrated, false);
+  assert(next.available);
+  assert(!Object.hasOwn(next, 'calibrated'));
   assert.deepEqual(
     index.pages.map((p) => [p.role, p.definition.name, p.definition.line]),
     [
@@ -106,6 +107,7 @@ test('动态配置与交付脚本不执行，动态样式与未知页面均保�
     ['pages/detail.jsx', 'export default dynamic(() => import(getPath()));'],
   ]);
   const unknown = indexProject(files, { conventions: { ordinaryModules: true } });
+  assert.equal(unknown.stacks.next.available, false);
   assert.deepEqual(unknown.stacks.next.entries, []);
   assert.equal(unknown.exports.find((e) => e.file === 'pages/index.jsx').status, 'UNKNOWN');
   assert(unknown.gaps.some((gap) => gap.reason.includes('pageExtensions')));
@@ -116,4 +118,19 @@ test('动态配置与交付脚本不执行，动态样式与未知页面均保�
   assert.equal(index.gaps.filter((gap) => gap.reason.includes('动态 className')).length, 2);
   assert.equal(index.pages.find((p) => p.role === '/detail').status, 'UNKNOWN');
   assert.deepEqual(index.styles.find((style) => style.name === 'card').consumers, []);
+});
+
+test('未核实的 Next.js 主版本不授予路由或默认导出例外', () => {
+  const index = indexProject(
+    new Map([
+      ['package.json', '{"dependencies":{"next":"16.0.0"}}'],
+      ['app/page.tsx', 'export default function Page(){return <h1>清单</h1>}'],
+    ]),
+    { conventions: { ordinaryModules: true } },
+  );
+  assert.equal(index.stacks.next.version, '16.0.0');
+  assert.equal(index.stacks.next.available, false);
+  assert.deepEqual(index.pages, []);
+  assert.equal(index.exports[0].status, 'UNKNOWN');
+  assert(index.gaps.some((gap) => gap.reason.includes('主版本')));
 });

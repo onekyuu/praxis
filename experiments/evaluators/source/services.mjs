@@ -34,7 +34,7 @@ export function indexServices(files) {
       index.stacks.python = {
         version: 'Python ast ' + rows.version,
         manifests: rows.manifests,
-        calibrated: false,
+        available: true,
         limits: [
           '仅静态模块、顶层绑定与常用路由写法，未导入应用或解析外部依赖；同名绑定保守留断点',
         ],
@@ -58,7 +58,7 @@ export function indexServices(files) {
         index.stacks.rust = {
           version: 'syn 3.0.9 / toml 0.9.12',
           digest: sha256(fs.readFileSync(parser)),
-          calibrated: false,
+          available: true,
           limits: [
             '只追直接模块与本地路径依赖，不推导类型、组合 use、宏或构建条件，不执行构建脚本',
           ],
@@ -73,7 +73,7 @@ export function indexServices(files) {
     const diagnostic =
       result.error?.code || result.stderr?.trim().split('\n')[0] || result.signal || result.status;
     const reason = stack + ' 解析器不可用：' + diagnostic;
-    index.stacks[stack] = { version: null, calibrated: false, limits: [reason] };
+    index.stacks[stack] = { version: null, available: false, limits: [reason] };
     for (const [file] of entries) {
       index.files.push({ file, status: 'unknown', reason });
       index.gaps.push({ file, line: 1, reason });

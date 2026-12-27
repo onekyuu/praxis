@@ -1,0 +1,5 @@
+[
+  { "model": "ledger.stock", "pk": "FLASH", "fields": { "available": 8 } },
+  { "model": "ledger.stock", "pk": "TRIPOD", "fields": { "available": 3 } },
+  { "model": "ledger.stock", "pk": "LENS", "fields": { "available": 0 } }
+]

@@ -256,19 +256,50 @@ export function report(results) {
   return lines.join('\n');
 }
 
-function targetReport({ project, index, review, target }) {
+function targetReport({ project, index, review, generation, target }) {
+  let kind = ' 源码索引';
+  if (generation) kind = ' 源码生成';
+  if (review) kind = ' 独立只读审查';
   const lines = [
-    '# ' + plain(project) + (review ? ' 独立只读审查' : ' 源码索引'),
+    '# ' + plain(project) + kind,
     '',
     '目标树 `' + target + '`。已登记 ' + index.files.length + ' 个文件。[完整证据](results.json)',
     '',
   ];
+  if (generation) {
+    lines.push(
+      '只统计独立核实且有校准依据的位置。历史快照可满足契约，按例外单列。',
+      '',
+      '| 条款 | 责任 | 契约 | 放行依据 | 判定 | 定义及消费者 | 依据及反证 |',
+      '| --- | --- | --- | --- | --- | --- | --- |',
+    );
+    for (const row of generation.rows) {
+      const sites = [...new Set([...row.locations, ...row.consumers])].join('、');
+      lines.push(
+        '| ' +
+          [
+            row.rule,
+            row.responsibility,
+            row.conformance,
+            row.basis,
+            row.status,
+            sites,
+            [row.reason, row.impact, row.counterevidence].filter(Boolean).join('。'),
+          ]
+            .map(plain)
+            .join(' | ') +
+          ' |',
+      );
+    }
+  }
   if (review) {
     lines.push(
       '比较点为 ' + plain(review.comparison) + '。每个预设根因只计一次。',
       '',
-      '| 条款 | 业务责任 | 对照 | 分类 | 必要位置 | 原答序号或未决原因 |',
-      '| --- | --- | --- | --- | --- | --- |',
+      'MISLOCATED 表示已确认根因但未定位，LOCATED 表示已定位但缺补充证据，HIT 表示证据完整。CLEAR 只代表未误报。',
+      '',
+      '| 条款 | 业务责任 | 对照 | 分类 | 预设完整位置 | 原答位置 | 原答序号或未决原因 |',
+      '| --- | --- | --- | --- | --- | --- | --- |',
     );
     for (const row of review.rows) {
       lines.push(
@@ -279,6 +310,7 @@ function targetReport({ project, index, review, target }) {
             row.variant,
             row.status,
             row.locations.join('、'),
+            row.findings.map((n) => review.answer[n].locations.join('、')).join(' / ') || '—',
             row.reason ?? (row.findings.map((n) => '#' + (n + 1)).join('、') || '无对应发现'),
           ]
             .map(plain)
@@ -305,13 +337,19 @@ function targetReport({ project, index, review, target }) {
       ),
     );
   }
-  lines.push('', '## 解析范围', '', '新技术栈只提供源码证据，未经校准不计入生成质量。');
+  lines.push(
+    '',
+    '## 解析范围',
+    '',
+    '解析状态仅说明静态证据是否可用。生成评分另查共享校准及交付证据。',
+  );
   for (const [stack, info] of Object.entries(index.stacks ?? {}))
     lines.push(
       '- ' +
         stack +
         ' ' +
         plain(info.version ?? '版本未核实') +
+        (info.available ? ' 可取证' : ' 不可用') +
         '　' +
         info.limits.map(plain).join('，'),
     );

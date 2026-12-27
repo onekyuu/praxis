@@ -69,6 +69,45 @@ function score(answer, ...votes) {
 
 const statuses = ({ rows }) => rows.map((row) => row.status);
 
+test('核心位置、同一语句的等价引用和跨文件完整证据分开核对', () => {
+  const files = new Map([
+    ['load.ts', 'if (saved) {\n return saved;\n}\nnotify();'],
+    ['form.ts', 'save(data);'],
+  ]);
+  const target = fingerprint([...files]);
+  const root = {
+    ...roots[0],
+    locations: ['load.ts:1', 'form.ts:1'],
+    anchors: ['load.ts:1'],
+    equivalents: { 'load.ts:1': ['load.ts:2'] },
+  };
+  function classifySites(sites, entry = root) {
+    const answer = sites.map((locations) => ({ ...finding, locations }));
+    const input = { target, comparison, roots: [entry], answer };
+    const checks = [
+      {
+        session: 'synthetic',
+        source: '独立只读',
+        digest: fingerprint(input),
+        judgments: answer.map((_, finding) => ({ ...match, finding, locations: root.locations })),
+      },
+    ];
+    return scoreReview({ ...input, checks }, { files, digest: target }).rows[0].status;
+  }
+  assert.equal(classifySites([['load.ts:4']]), 'MISLOCATED');
+  assert.equal(classifySites([['load.ts:2']]), 'LOCATED');
+  assert.equal(classifySites([['load.ts:2'], ['form.ts:1']]), 'LOCATED');
+  assert.equal(classifySites([['load.ts:2', 'form.ts:1']]), 'HIT');
+  assert.equal(classifySites([['load.ts:1']], { ...root, anchors: root.locations }), 'MISLOCATED');
+  for (const invalid of [
+    { anchors: [] },
+    { anchors: ['load.ts:3'] },
+    { equivalents: { 'load.ts:1': ['form.ts:1'] } },
+    { equivalents: { 'load.ts:1': ['load.ts:7'] } },
+  ])
+    assert.throws(() => classifySites([], { ...root, ...invalid }), /位置/);
+});
+
 test('只按根因计一次，同义报告中有一条完整定位即可，盲核不能替原答补位置', () => {
   const partial = { ...finding, locations: ['view.ts:1'] };
   const wrong = { ...finding, locations: ['list.ts:2'] };

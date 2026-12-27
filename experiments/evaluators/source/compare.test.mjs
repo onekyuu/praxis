@@ -15,6 +15,37 @@ const conditions = {
   criteria: '同判据',
 };
 const rule = 'MOD-33';
+
+test('三档检出分别计数，只和同次审查的合规及例外配对，证据退步不能抵消', () => {
+  function review(repeat, status, control) {
+    return {
+      ...generation([
+        row('政策', status, { variant: 'fail' }),
+        row('误定位', 'MISLOCATED', { variant: 'fail' }),
+        row('未检出', 'MISS', { variant: 'fail' }),
+        row('放行', control, { variant: 'exempt' }),
+      ]),
+      direction: 'review',
+      repeat,
+      conditions: { ...conditions, target: '整树', comparison: '同版', roots: '独立根因' },
+    };
+  }
+  const baseline = [review(1, 'HIT', 'CLEAR'), review(2, 'LOCATED', 'FALSE_POSITIVE')];
+  const result = compare({
+    baseline,
+    repetitions: 2,
+    candidate: [review(1, 'LOCATED', 'CLEAR'), review(2, 'HIT', 'CLEAR')],
+  });
+  const [metric] = result.baseline.totals;
+  assert.equal(metric.rootDetection.value, 4 / 6);
+  assert.equal(metric.location.value, 2 / 4);
+  assert.equal(metric.completeEvidence.value, 1 / 4);
+  assert.equal(metric.detection.value, 1 / 6);
+  assert.equal(metric.paired.value, 1 / 6);
+  assert.equal(result.candidate.totals[0].paired.value, 2 / 6);
+  assert.match(result.blockers.join(), /HIT → LOCATED/);
+  assert.match(comparisonReport(result), /根因检出.*有效定位.*完整证据/);
+});
 function row(responsibility, status, extra = {}) {
   return { rule, responsibility, status, ...extra };
 }

@@ -1,0 +1,27 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --primary: #154c42;
+  --primary-foreground: #fff;
+}
+
+@layer base {
+  a {
+    color: var(--primary);
+    text-decoration: underline;
+  }
+
+  h1 {
+    font-size: 1.5rem;
+    font-weight: 600;
+  }
+
+  input:not([type='checkbox']) {
+    border: 1px solid currentColor;
+    border-radius: 0.25rem;
+    max-width: 100%;
+    padding: 0.5rem;
+  }
+}

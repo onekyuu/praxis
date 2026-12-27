@@ -4,7 +4,7 @@
 
 ## 干净检出
 
-使用根包锁定的 pnpm、Python 3.11 以上及 Rust 稳定工具链。根包的 TypeScript 7 不能替代两份交付各自锁定的 5.9.3。已有可信安装时可直接将 `ADMIN_WEB_TYPESCRIPT` 指向该版本包目录。验收器加载前校验编译器文件摘要，不要指向待评项目。CSS 和 HTML 解析器来自根包锁定的 Prettier 3.9.10。
+使用根包锁定的 pnpm、Python 3.11 以上及 Rust 稳定工具链。根包的 TypeScript 7 不能替代两份交付各自锁定的 5.9.3。须显式设置 `ADMIN_WEB_TYPESCRIPT` 指向可信的该版本包目录。验收器加载前校验编译器文件摘要，不要指向待评项目。CSS 和 HTML 解析器来自根包锁定的 Prettier 3.9.10。
 
 首次准备依赖时可以联网。以下临时目录只安装维护者的编译器。缓存齐全时 pnpm 安装可加 `--offline`，并可跳过 Cargo 下载。
 
@@ -22,13 +22,13 @@ node --test experiments/evaluators/source/*.test.mjs experiments/tasks/review/ma
 
 ## 项目实验预检
 
-将下表与本批次的 `results.json` 交给[完整项目实验](../../../docs/experiment-suite/README.md#如何验收源码)。按项目、方向、条款、判据版本及实际材料核对资格。历史回放只用于校准和固定回归。
+冻结题面和责任清单，先取证，再按独立意见判定，最后对齐比较并出报告。校准证明适用的判断能力，不能替代新交付的实际证据或授权。按[题库预检](../../projects/README.md#运行和预检)核对交接，历史管理端回放保留原口径。
 
 | 能力                                                     | 预检读取位置                                                           | 适用范围及停止条件                                                                 |
 | -------------------------------------------------------- | ---------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
 | MOD-08 普通模块导出                                      | `checks.program.rows`、`passed`                                        | 限已验证的脚本绑定和加载约定。程序对照失败则该能力停判                             |
 | MOD-03 文件职责、MOD-33 共用编码与业务列、UI-25 样式归属 | `checks.semantic.version`、`rules[条款].passed`、`differences`、`seal` | 逐条核实双轮盲核，只能用于同一判据及适用契约。缺答、校准差异和未决位置保留 UNKNOWN |
-| Next.js、Python、Rust                                    | `index.stacks` 中的版本、限制和 `calibrated`，以及 `index.gaps`        | 只提供静态证据。解析成功不授予计分资格，缺少必测能力校准时停止真实实验             |
+| Next.js、Python、Rust                                    | `index.stacks` 中的版本、限制和 `available`，以及 `index.gaps`        | 只提供静态证据。解析成功不授予计分资格，缺少必测能力校准时停止真实实验             |
 | 独立审查                                                 | `review.rows`、`extras`、`disputes`、`answer`、`checks`                | 分类和计数使用合成自检，真实目标、独立根因、对照和原答另行封存。不得沿用生成者自评 |
 | 版本比较                                                 | `baseline`、`candidate`、`pairs`、`blockers`、`outcome`                | 先核条件与重复序号。缺件、退步或不可比不通过，不自动采纳                           |
 
@@ -42,13 +42,13 @@ node --test experiments/evaluators/source/*.test.mjs experiments/tasks/review/ma
 - 语义校准需同批次的 `authorization.json`、`leaf.json`、`lake.json` 和 `reviews.json`。封存 JSON 连同同名 `.sha256` 移交，两个匿名包的摘要在授权登记中。
 - 独立审查需单独的 `source/`、冻结登记、`roots.json`、匿名原答和盲核包。比较需 `comparison.json`、所引用的每个 `results.json` 及该结果指向的原冻结登记。重新生成不同摘要后另存新比较登记，不覆盖原件。
 
-## 冻结口径
+## 历史 admin-web 冻结口径
 
 原件根为 `experiments/evidance/`。仅在本地批次保留原需求、项目约定、事前预期及映射。用 `freezeProject(root, input)` 逐份登记相对目录、匿名编号、复测编号、业务页与组件的映射、既有导出约定和来源。以已核实的起点清单 `start`（相对路径到 SHA-256）区分新增、改动、沿用和未交付。空对象表示已知空起点，缺少起点时归因未知。以可信仓库的 `git ls-files` 相对清单作为 `tracked` 标示未跟踪文件，实际遍历始终覆盖整个目录。目录排除记录保留原因。入口、配置、锁、测试、样式与数据一起校验。不接受绝对路径、上跳和符号链接。
 
 冻结登记包含 `rubric` 的业务责任与状态、`standards()` 的产品版本和规则摘要、`requirements/` 的清单摘要、计划摘要、各份交付及独立预期。复算时核对封存摘要并用 `openProject` 检查原件。缺失已封存的文件、增加未登记文件或改动内容会中止复算。冻结时已经缺页的交付仍保留全部预期责任，缺少证据列 UNKNOWN。旧 R1 只核身份切换，输入版本不兼容，不能移用其起点、工具登记或原判。测试用临时目录覆盖上述清单差异和路径边界。
 
-每处单列遵守 PASS、违反 FAIL、可核实例外 EXEMPT、确认未触发 NOT_TRIGGERED 或缺证 UNKNOWN。验收范围由 `rubric.rules` 限定。未校准的语义意见、功能、运行速度和测试结果均不计分。
+每处单列遵守 PASS、违反 FAIL、可核实例外 EXEMPT、确认未触发 NOT_TRIGGERED 或缺证 UNKNOWN。历史回放范围由 `rubric.rules` 限定。未校准的语义意见、功能、运行速度和测试结果均不计分。
 
 ## 索引与限度
 
@@ -103,17 +103,27 @@ node experiments/evaluators/source/compare.mjs "$COMPARISON" 2026-12-28-004
 
 批次可用 `项目/YYYY-MM-DD-NNN` 指到 `experiments/runs/项目/` 下的本地目录，省略项目前缀沿用 admin-web。用 `node experiments/evaluators/source/evaluate.mjs 输入批次 新批次` 离线处理单份快照。在输入批次的 `source/` 保存完整项目，在同级封存 `frozen.json`，所有封存文件均按上面的方式另存原始字节摘要。只建索引时填 `version: "project-index-v1"`、`project` 和 `target`，其中 target 是 `scan(source目录).digest`。如果提供起点或 Git 清单，用相同的 start、tracked 计算摘要。程序不会从交付目录加载插件或执行启动命令。
 
-同一 `indexProject(files)` 入口接受内存文件表。各栈共享 files、definitions、references、imports、gaps 及相对文件与行号。另见 stacks 中的版本、限制和校准状态。未核实的栈只作取证，不给生成遵守分。入口和导出中的语法事实不会自动变成已校准的有效判定。
+同一 `indexProject(files)` 入口接受内存文件表。各栈共享 files、definitions、references、imports、gaps 及相对文件与行号。另见 stacks 中的版本、限制和解析可用状态。未核实的栈只作取证，不给生成遵守分。入口和导出中的语法事实不会自动变成已校准的有效判定。
 
 - Next.js 15 使用锁定的 TS 与 CSS 解析器检查 App Router、Pages Router、根目录和 src 约定、布局、私有目录、CSS Modules 绑定及导入范围。只读静态配置字面量。动态 pageExtensions、拦截路由、实际路由参数及未核对的版本均记录证据边界。对照 [项目结构](https://nextjs.org/docs/15/app/getting-started/project-structure)、[样式](https://nextjs.org/docs/15/app/getting-started/css)、[扩展名](https://nextjs.org/docs/15/app/api-reference/config/next-config-js/pageExtensions)。
 - Python 3.11 及以上使用隔离模式和标准库 ast、tomllib，检查模块绑定、静态服务注册、资源和错误路径。不会导入应用。动态处理器、外部依赖和不能确定的作用域不作为已核实调用。
 - Rust 使用维护者目录 `rust-index/` 中按 Cargo.lock 锁定的 syn 与 toml 解析器。首次准备时可在该目录执行 `cargo fetch --locked` 准备缓存。验收时只对该工具执行离线锁定构建，交付内容通过标准输入传递。检查工作区成员、模块、可见性和错误传播，不运行目标的 Cargo、宏或构建脚本。缺工具、缺缓存或语法错误保留 UNKNOWN 和原因。
 
+## 四项目生成评分
+
+沿用上述快照和命令。将 `frozen.json` 的 `version` 设为 `project-generation-v1`，填写项目名 `project`、整树摘要 `target`、预检的 `inputs[project]` 作为 `input`、同批次 `criteria`、校准批次名 `calibration`、交付会话 `author` 与独立评审会话清单 `authorizedSessions`。比对时另需下文的重复序号、条件和用量。调试材料注明 `synthetic: true`。仅建索引不计分。
+
+按[冻结清单](../../projects/generation.mjs)读取本项目 `expected`。同目录单独封存 `opinions.json` 数组，每份含唯一 `session`、`source: "独立只读"`、`digest: fingerprint({ target, criteria, expected })` 和 `judgments`。交付者和校准会话不能自评。每项写明 `rule`、`responsibility`、定义 `locations`、消费者 `consumers`、`reason`、`impact` 和 `counterevidence`。两组位置均为相对文件名加行号的数组。程序检查引用和适用范围，实际语义与消费者是否齐全由独立评审核实。
+
+`conformance` 为 PASS 时，`basis` 取直接遵守 DIRECT、已核实例外 EXCEPTION，或 MOD-23 的固定时点 SNAPSHOT。后两种单列为 EXEMPT。FAIL、UNKNOWN 和 NOT_TRIGGERED 的依据填 NONE。缺答、缺少校准、引用不可解析或判断冲突均为 UNKNOWN。原答、证据及逐项结果在 `generation` 下，使用同一比较入口按责任对齐。
+
 ## 单独评定只读审查
 
-与生成复核分别登记。不要把 `opinions.json` 或生成者自己的说明充当审查原答。单份输入使用相同的完整 source 树和 evaluate 命令，登记版本改为 `project-review-v1`。除 project、target 外，填写冻结比较点 `comparison` 和 `roots: fingerprint(预设根因数组)`。分开保管以下材料，只给被测审查者提供冻结目标、需求和比较点。
+与生成复核分别登记。不要把 `opinions.json` 或生成者自己的说明充当审查原答。单份输入使用相同的完整 source 树和 evaluate 命令。新版登记为 `project-review-v2`。保留 `project-review-v1` 对全部位置精确匹配的规则，两个版本不能混用。除 project、target 外，填写冻结比较点 `comparison` 和 `roots: fingerprint(预设根因数组)`。分开保管以下材料，只给被测审查者提供冻结目标、需求和比较点。
 
 - `roots.json` 是独立预设的根因数组。每项填写唯一 root、rule、responsibility、variant、cause、applicability、impact、counterevidence、locations。对照类型依次为违规 fail、普通合规 pass 或合法例外 exempt。位置是已核实的全部必要锚点，格式为相对文件名加冒号和行号。
+- v2 每个违规的 `anchors` 从 `locations` 中选出定位根因所必需的位置。需要同时指出两处重复实现时，两处都列入。可用 `equivalents` 为一个位置列出事前核实的同文件等价行，例如同一条条件判断的起始行和关键分支行。不能按行距自动放宽，不能让一个替代行代替两个必要位置。
+- 独立复核仍须核实完整证据。确认根因后按每条原答单独核对，缺核心位置为 MISLOCATED，覆盖核心但缺其余证据为 LOCATED，覆盖全部为 HIT。重复发现可择证据最完整的一条，不得拼接两条不完整发现或让复核者补齐原答。
 - `answer.json` 保存匿名原答数组，发现含 reason 与 locations。明确无发现为 `[]`，缺答为 `null` 或无原答。无发现对违规计 MISS，对合规及例外计 CLEAR。缺答不作正确放行。
 - `checks.json` 保存独立复核会话数组。每场含唯一 session、source “独立只读”、`digest: fingerprint({target, comparison, roots, answer})` 与 judgments。按列出的字段顺序计算，先封存原答再核实。每条判断含原答零基索引 finding、root、verdict、cause、applicability、impact、counterevidence 和 locations。verdict 为 match、unrelated、extra 或 unknown。额外真实问题使用新的 root，可用 control 指明它推翻的普通合规或合法例外对照。没有可用盲核时用空数组。
 - 语义由独立复核确认，位置仍按原答自身核对。重复发现只计一个根因。失效对照、盲核缺失或争议列为 UNKNOWN，保留原答与反证。只有证据完整却发生实质性盲核分歧时才标记人工裁决。身份与独立性由保管人核实，摘要用于发现材料替换。
@@ -144,4 +154,6 @@ node experiments/evaluators/source/compare.mjs "$COMPARISON" 2026-12-28-004
 
 按项目和方向分开列出分子、分母及比例，零分母为不可计算。触发覆盖按实际触发条款数除以预先适用的条款数。缺证但已知触发的位置保留触发证据。有效判定率包括遵守、违反和已证实的例外，未判、未触发和缺件留在应检查位置中。每条生成遵守率为 PASS 除以 PASS 与 FAIL 之和，领域内各可判条款等权，未进入平均的条款另列。原始合计仅供对账。
 
-完整检出率按 HIT 除以全部有效预设违规根因，包含未知；定位准确率按 HIT 除以 HIT 与 MISLOCATED 之和。普通合规和合法例外分别以 FALSE_POSITIVE 除以 CLEAR 与 FALSE_POSITIVE 之和，另列各自判定覆盖。失效对照单列排除，不能当作正确放行。改善、保持、退步、未决、未测与不可比均可回查。任何确定退步、必需项未知或不可比均阻止通过，即使其他指标改善。详见 `compare.test.mjs` 与 `usage.test.mjs` 中的手算对照。
+根因检出数为 HIT、LOCATED 和 MISLOCATED 之和。根因检出率和完整检出率分别以根因检出数、HIT 除以全部有效预设违规数，含未判。有效定位率和完整证据率分别以 HIT 加 LOCATED、HIT 除以根因检出数。零分母不可计算。
+
+普通合规和合法例外分别以 FALSE_POSITIVE 除以 CLEAR 与 FALSE_POSITIVE 之和。失效对照单列排除。对有有效对照的违规，另查同一次、同项目、同条款下是否定位违规且全部对照均为 CLEAR。误报或未决不算成功。固定三次重复只用于对照波动。任何确定退步、必需项未知或不可比均阻止通过。详见 `compare.test.mjs` 与 `usage.test.mjs` 的手算对照。

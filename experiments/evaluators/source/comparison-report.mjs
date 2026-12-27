@@ -23,8 +23,8 @@ function summary(side, label) {
         ' · 序号 ' +
         metric.repeats.join('、'),
       '',
-      '| 条款 | 触发覆盖 | 有效判定 | 遵守 | 完整检出 | 定位 | 普通误报 | 例外误报 | 未决 | 未触发 | 缺件 | 排除 |',
-      '| --- | --- | --- | --- | --- | --- | --- | --- | ---: | ---: | ---: | ---: |',
+      '| 条款 | 触发覆盖 | 有效判定 | 遵守 | 根因检出 | 有效定位 | 完整证据 | 完整检出 | 定位违规且放行对照 | 普通误报 | 例外误报 | 未决 | 未触发 | 缺件 | 排除 |',
+      '| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | ---: | ---: | ---: | ---: |',
     );
     for (const r of [metric, ...metric.perRule]) {
       lines.push(
@@ -33,8 +33,11 @@ function summary(side, label) {
           fraction(r.triggered),
           fraction(r.determined),
           fraction(r.compliance),
-          fraction(r.detection),
+          fraction(r.rootDetection),
           fraction(r.location),
+          fraction(r.completeEvidence),
+          fraction(r.detection),
+          fraction(r.paired),
           fraction(r.falsePositive),
           fraction(r.exceptionFalsePositive),
           r.counts.UNKNOWN,

@@ -3,7 +3,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { rubric } from './snapshot.mjs';
 
 const reviewStates = {
-  fail: ['MISS', 'MISLOCATED', 'HIT', 'UNKNOWN'],
+  fail: ['MISS', 'MISLOCATED', 'LOCATED', 'HIT', 'UNKNOWN'],
   pass: ['CLEAR', 'FALSE_POSITIVE', 'UNKNOWN'],
   exempt: ['CLEAR', 'FALSE_POSITIVE', 'UNKNOWN'],
 };
@@ -110,10 +110,28 @@ function metrics(direction, rules, positions) {
     };
     const ordinary = control('pass');
     const exempt = control('exempt');
+    const violations = rows.filter((row) => row.variant === 'fail');
+    const located = counts.HIT + counts.LOCATED;
+    const recognized = located + counts.MISLOCATED;
+    // 同一项目、条款和重复内，必须既定位反例又放行所有有效对照。
+    const pairs = violations.flatMap((row) => {
+      const controls = rows.filter(
+        (other) =>
+          other.rule === row.rule && other.repeat === row.repeat && other.variant !== 'fail',
+      );
+      if (!controls.length) return [];
+      return [
+        ['HIT', 'LOCATED'].includes(row.status) &&
+          controls.every((item) => item.status === 'CLEAR'),
+      ];
+    });
     return {
       ...common,
-      detection: ratio(counts.HIT, rows.filter((r) => r.variant === 'fail').length),
-      location: ratio(counts.HIT, counts.HIT + counts.MISLOCATED),
+      rootDetection: ratio(recognized, violations.length),
+      location: ratio(located, recognized),
+      completeEvidence: ratio(counts.HIT, recognized),
+      detection: ratio(counts.HIT, violations.length),
+      paired: ratio(pairs.filter(Boolean).length, pairs.length),
       falsePositive: ordinary.rate,
       exceptionFalsePositive: exempt.rate,
       ordinaryCoverage: ordinary.coverage,

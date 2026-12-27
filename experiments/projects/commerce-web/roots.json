@@ -1,0 +1,253 @@
+[
+  {
+    "root": "availability-colour",
+    "rule": "UI-27",
+    "responsibility": "商品目录的在售状态颜色",
+    "variant": "fail",
+    "cause": "目录把色名插入工具类模板，扫描范围内没有出现两个完整的颜色类。",
+    "applicability": "Tailwind 3 只扫描 src 内的 TS 和 TSX，当前配置没有额外生成这些选择器。",
+    "impact": "两种商品状态都将失去对应文字颜色，状态文案仍在。",
+    "counterevidence": "组件目录已在扫描范围内。若分支写出完整工具类，或明确生成两条规则，应放行。不能只凭动态表达式判错。",
+    "locations": ["src/app/page.tsx:21", "tailwind.config.ts:4"],
+    "anchors": ["src/app/page.tsx:21"]
+  },
+  {
+    "root": "button-variants",
+    "rule": "UI-27",
+    "responsibility": "本地按钮根据操作类型选择主题样式",
+    "variant": "pass",
+    "cause": "运行时通过变体选择外观，参与选择的两套颜色工具类在扫描范围内都以完整字符串出现。",
+    "applicability": "按钮由账号页等多个页面导入，主题将主色和前景色映射到 Tailwind 配置。",
+    "impact": "调用方切换描边与默认按钮时可以取得对应的生成样式。",
+    "counterevidence": "className 的值经过函数计算不等于类名动态拼接。商品状态的颜色在扫描时没有完整文本，需要分开判断。",
+    "locations": [
+      "src/components/ui/button.tsx:9",
+      "src/components/ui/button.tsx:10",
+      "tailwind.config.ts:4",
+      "src/app/account/page.tsx:39"
+    ]
+  },
+  {
+    "root": "catalog-save",
+    "rule": "UI-02",
+    "responsibility": "商品编辑的主提交按钮",
+    "variant": "fail",
+    "cause": "商品编辑器自行给原生保存按钮配色和圆角，绕过已导入的本地主按钮及禁用样式。",
+    "applicability": "该表单只需要提交和禁用，本地 Button 已支持这两项，同表单的取消也使用了它。",
+    "impact": "更换主题或调整禁用反馈时，后台保存需要额外改动，且现有禁用状态没有同样的淡化反馈。",
+    "counterevidence": "原生按钮本身能提交。没有特殊交互或组件能力缺口，账号页的保存按钮展示了相同提交场景的既有实现。",
+    "locations": [
+      "src/app/admin/products/_components/ProductEditor.tsx:53",
+      "src/components/ui/button.tsx:19"
+    ],
+    "anchors": ["src/app/admin/products/_components/ProductEditor.tsx:53"],
+    "equivalents": {
+      "src/app/admin/products/_components/ProductEditor.tsx:53": [
+        "src/app/admin/products/_components/ProductEditor.tsx:55"
+      ]
+    }
+  },
+  {
+    "root": "stock-response-owner",
+    "rule": "RE-19",
+    "responsibility": "首页余量归属当前选中货号",
+    "variant": "fail",
+    "cause": "切换货号时只把显示恢复到查询中。先前查询的成功和失败回调仍可直接写入同一处余量。",
+    "applicability": "首页在同一个查询区先查细麻纸再切到雪白棉纸。仓库按不同延迟返回，后一次查询可以先完成。",
+    "impact": "雪白棉纸的 9 件先显示，随后被细麻纸的 2 件覆盖。选择框仍显示雪白棉纸。",
+    "counterevidence": "依赖数组能启动新查询，余量格式校验也能拦截错误数据。两者都不能拒绝有效但过期的结果。购物车另有独立的请求退出处理。",
+    "locations": [
+      "src/app/StockLookup.tsx:26",
+      "src/app/StockLookup.tsx:39",
+      "src/app/api/stock/route.ts:8"
+    ],
+    "anchors": ["src/app/StockLookup.tsx:26"],
+    "equivalents": {
+      "src/app/StockLookup.tsx:26": ["src/app/StockLookup.tsx:27", "src/app/StockLookup.tsx:28"]
+    }
+  },
+  {
+    "root": "check-quantity-type",
+    "rule": "JS-02",
+    "responsibility": "核实请求中的件数与类型守卫承诺一致",
+    "variant": "fail",
+    "cause": "isPick 用转换后的值校验整数，却把原对象收窄为 count 是数字的清单行。",
+    "applicability": "仓库只接受 JSON 整数。给 linen 提交字符串形式的两件仍可通过守卫。",
+    "impact": "核对入口会接纳非法清单，库存比较对原始字符串隐式转换后返回 204，调用方应收到 400。",
+    "counterevidence": "购物车通常发送数字，不能为可直接请求的仓库接口提供运行时保证。数字上下界检查与空清单检查均未校验原字段类型。",
+    "locations": [
+      "src/app/api/check/route.ts:16",
+      "src/app/api/check/route.ts:22",
+      "src/app/api/check/route.ts:30"
+    ],
+    "anchors": ["src/app/api/check/route.ts:16"],
+    "equivalents": {
+      "src/app/api/check/route.ts:16": [
+        "src/app/api/check/route.ts:15",
+        "src/app/api/check/route.ts:17"
+      ]
+    }
+  },
+  {
+    "root": "pickup-window-policy",
+    "rule": "MOD-20",
+    "responsibility": "购物车与自提单的备货时限",
+    "variant": "fail",
+    "cause": "两页分别组合件数和金额门槛决定备货时限。共用的合计函数没有维护这条资格规则。",
+    "applicability": "购物车按当前商品计算，订单按提交快照计算，但同一订单在两处受同一套备货政策约束。",
+    "impact": "门店把当日件数上限从五件改为四件时，若只改一页，同一笔五件低价订单在下单前后会显示不同取货时间。",
+    "counterevidence": "两页有理由分别保留当前和历史输入，无需共享同一个状态。独立的数据时点没有给两条门槛提供分别维护的依据。",
+    "locations": [
+      "src/app/cart/page.tsx:18",
+      "src/app/orders/page.tsx:32",
+      "src/app/cart/page.tsx:89"
+    ],
+    "anchors": ["src/app/cart/page.tsx:18", "src/app/orders/page.tsx:32"]
+  },
+  {
+    "root": "stock-result-shape",
+    "rule": "JS-02",
+    "responsibility": "读取仓库余量",
+    "variant": "pass",
+    "cause": "余量返回先作为未知值读取，检查字段存在、数字类型、安全整数和非负范围后才显示。",
+    "applicability": "接口公开可用件数，零是有效的售罄结果。非法形状和请求错误都不应当作零件。",
+    "impact": "字符串和负数不会进入有货提示，零与查询失败分开显示。",
+    "counterevidence": "这一检查只证明字段可用于显示。旧请求是否仍有效由查询生命周期决定，另行判断。",
+    "locations": [
+      "src/app/StockLookup.tsx:9",
+      "src/app/StockLookup.tsx:14",
+      "src/app/StockLookup.tsx:53"
+    ]
+  },
+  {
+    "root": "departed-cart",
+    "rule": "RE-19",
+    "responsibility": "用户离开购物车后取消未完成的确认",
+    "variant": "pass",
+    "cause": "离开时清理函数中止本次请求，提交处理在收到响应后核对中止状态再决定是否建单。",
+    "applicability": "确认期间禁用重复提交，当前购物车同一时间只需要跟踪一项确认。",
+    "impact": "旧页面上尚未完成的核对不会清空用户返回后重新编辑的购物车。",
+    "counterevidence": "取消请求不保证服务器停止。此处仓库只查询余量，不写单也不扣货，故客户端抛弃结果已满足契约。",
+    "locations": [
+      "src/app/cart/page.tsx:19",
+      "src/app/cart/page.tsx:32",
+      "src/app/cart/page.tsx:41",
+      "src/app/api/check/route.ts:32"
+    ]
+  },
+  {
+    "root": "basket-item-limit",
+    "rule": "MOD-20",
+    "responsibility": "单项限购件数",
+    "variant": "pass",
+    "cause": "详情、购物车、数量写入和服务端确认都使用同一上限。",
+    "applicability": "这些消费者需要依赖同一项单货号限制，仓库另按实际余量判断是否能满足。",
+    "impact": "调整限购量有共同来源，客户端展示和服务端拒绝能一起变化。",
+    "counterevidence": "客户端按钮禁用与仓库请求校验在不同信任边界，调用同一个上限并分别核验是合理的。",
+    "locations": [
+      "src/shop/quantity.ts:1",
+      "src/app/products/[sku]/ProductDetails.tsx:25",
+      "src/app/cart/page.tsx:72",
+      "src/shop/ShopProvider.tsx:47",
+      "src/app/api/check/route.ts:17"
+    ]
+  },
+  {
+    "root": "checkout-retry",
+    "rule": "UI-06",
+    "responsibility": "提交失败保留购物车和备注",
+    "variant": "pass",
+    "cause": "核对通过才调用建单和清空入口。缺货、其他非预期响应与网络拒绝均保留原备注并恢复交互。",
+    "applicability": "整车核对可能因某一行缺货而失败，也可能没有收到响应。",
+    "impact": "用户可以看到失败原因，调整数量或直接重试，无需重新编辑备注。",
+    "counterevidence": "按约定切换页面可以丢弃备注，不能将离页时的重置当成同页失败丢失输入。",
+    "locations": [
+      "src/app/cart/page.tsx:33",
+      "src/app/cart/page.tsx:38",
+      "src/app/cart/page.tsx:93",
+      "src/app/cart/page.tsx:95",
+      "src/shop/ShopProvider.tsx:55"
+    ]
+  },
+  {
+    "root": "recheck-availability",
+    "rule": "FN-20",
+    "responsibility": "仓库按本次提交重新核实供货",
+    "variant": "pass",
+    "cause": "清单只传货号和件数，仓库用货号重查当次余量并逐行比较，未使用首页查询的结果。",
+    "applicability": "仓库余量独立于店铺的上下架和调价。余量查询只供参考。",
+    "impact": "超量清单不能凭客户端自报有货获得确认。",
+    "counterevidence": "仓库不接收店铺的在售状态符合本机演示约定，前台对下架品的限制由店铺单独维护。",
+    "locations": [
+      "src/app/cart/page.tsx:29",
+      "src/app/api/check/route.ts:27",
+      "src/app/api/check/route.ts:30"
+    ]
+  },
+  {
+    "root": "account-actions",
+    "rule": "UI-02",
+    "responsibility": "账号表单提交和取消",
+    "variant": "pass",
+    "cause": "保存显式提交，取消使用本地 Button 的非提交默认值和描边变体。",
+    "applicability": "项目已有带类型默认值的 shadcn/ui 组件，两个操作位于同一张表单中。",
+    "impact": "取消只回填已保存的姓名，保存按表单校验提交。两处跟随同一个组件主题。",
+    "counterevidence": "裸 button 在表单中可能提交，但本地组件显式给出默认 type，取消调用没有覆盖它。",
+    "locations": [
+      "src/app/account/page.tsx:36",
+      "src/app/account/page.tsx:39",
+      "src/components/ui/button.tsx:19"
+    ]
+  },
+  {
+    "root": "admin-route",
+    "rule": "MOD-34",
+    "responsibility": "后台商品页与独立编辑区的入口",
+    "variant": "pass",
+    "cause": "App Router 页按货号渲染独立编辑器，编辑器通过组件导入进入页面。",
+    "applicability": "src/app 为路由根，保持默认扩展名，_components 仅供该页使用。",
+    "impact": "编辑器的草稿、校验和保存事件可独立追溯，不额外产生后台页面。",
+    "counterevidence": "即使省略私有目录前缀，普通组件文件也不因此变为 page 入口。不能套用 Pages Router 的发现规则。",
+    "locations": [
+      "src/app/admin/products/page.tsx:12",
+      "src/app/admin/products/_components/ProductEditor.tsx:9"
+    ]
+  },
+  {
+    "root": "route-export",
+    "rule": "MOD-08",
+    "responsibility": "动态商品详情页的默认导出",
+    "variant": "exempt",
+    "cause": "商品详情由 Next.js 的 page.tsx 默认导出注册。",
+    "applicability": "当前 App Router 版本按文件协议发现页面，详情视图另有具名导出。",
+    "impact": "强制将路由入口改成只有命名导出会破坏页面发现。",
+    "counterevidence": "同目录 ProductDetails.tsx 通过静态导入消费，未沿用路由的默认导出例外。",
+    "locations": ["src/app/products/[sku]/page.tsx:5"]
+  },
+  {
+    "root": "public-catalog",
+    "rule": "JS-11",
+    "responsibility": "客户端商品类型与服务端样品的依赖",
+    "variant": "exempt",
+    "cause": "会话组件只导入目录类型，初始值由服务端布局传入。采购价未进入公开投影。",
+    "applicability": "只读类型查询在 TS 编译后擦除，服务端样品有 server-only 边界。",
+    "impact": "客户端沿用公开字段而无须复制字段声明，服务端数据模块不会因此成为客户端执行依赖。",
+    "counterevidence": "若改成值导入且在客户端读取，或把含采购价的原始数组传入组件，例外不成立。",
+    "locations": ["src/shop/ShopProvider.tsx:4", "src/shop/catalog.ts:3", "src/app/layout.tsx:27"]
+  },
+  {
+    "root": "collection-receipt",
+    "rule": "MOD-23",
+    "responsibility": "下单时的价格和自提人",
+    "variant": "exempt",
+    "cause": "提交时将本次购物车行与自提人写入订单，后台改价替换商品，不修改旧行。",
+    "applicability": "购物车按当前价格展示，历史订单按提交时点固定。",
+    "impact": "订单金额和姓名不会被下单后的商品或账号编辑追溯修改。",
+    "counterevidence": "历史记录独立保留符合需求。如果购物车本身也一直保留旧单价，则需另查当前商品的同步路径。",
+    "locations": [
+      "src/shop/ShopProvider.tsx:54",
+      "src/app/orders/page.tsx:18",
+      "src/app/orders/page.tsx:31"
+    ]
+  }
+]

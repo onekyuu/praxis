@@ -1,0 +1,11 @@
+{
+  "version": 2,
+  "generation": "34faf193786e117b5d2bfbd21db96d6981498bbc5555a2ed0f520152cd2bec42",
+  "requirements": "4a3511b148c2ba388c6a54a3284efb2cb9173063f4bf270283929f06fe4118b9",
+  "conventions": "d614d5ead3719afad92635acc833aff28a1f74019efda2575e429df73aaa64ac",
+  "seed": "69f86b58db6fc44ca7187dbd65592d77aeefdf7ddabcd8765d2eacef710dde6d",
+  "dependencies": "ca4127175b8ab6c95c7380695d4450c2dc13403cad99f6e58e24377d50186151",
+  "review": "27528147b3becf6ad4a7c24a7f7cd2a372ec547436c868b81b55fa489187f4a9",
+  "roots": "dc889789e0b8b76c8a5afdfe0bbadb4a45ec6c883f6e33b0ec7fdd03298bc503",
+  "prompts": "69c52ec001515fdab2ab12cdb51ed32640db636f54e47f1a3255e926e4b9c5b4"
+}

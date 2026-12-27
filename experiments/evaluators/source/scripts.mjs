@@ -259,6 +259,8 @@ function hasView(ts, node) {
 }
 
 function reference(ts, checker, node, gaps) {
+  // 类型查询中的 typeof 不会加载值，运行时 typeof 表达式仍须核实绑定。
+  if (ts.findAncestor(node, ts.isTypeQueryNode)) return;
   let symbol = ts.isShorthandPropertyAssignment(node.parent)
     ? checker.getShorthandAssignmentValueSymbol(node.parent)
     : checker.getSymbolAtLocation(node);

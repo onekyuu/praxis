@@ -14,6 +14,7 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
+import { configure, invoke } from './native.mjs';
 
 test('The offline runner uses a simulated client and login', (t) => {
   const root = mkdtempSync(join(tmpdir(), 'role-test-'));
@@ -30,6 +31,7 @@ test('The offline runner uses a simulated client and login', (t) => {
       encoding: 'utf8',
     });
   cpSync(import.meta.dirname + '/run.mjs', root + '/experiments/run.mjs');
+  cpSync(import.meta.dirname + '/native.mjs', root + '/experiments/native.mjs');
   cpSync(import.meta.dirname + '/tasks/role-coverage', join(root, task), { recursive: true });
   symlinkSync(join(import.meta.dirname, '../node_modules'), root + '/node_modules');
   for (const args of [
@@ -135,6 +137,10 @@ esac
   assert.equal(score('0/initial.json').coverage, 'fail');
   assert.equal(score('1/initial.json').coverage, 'pass');
   assert.equal(score('1/summary.json').turns[0].input_tokens, 10);
+  assert.equal(readFileSync(join(dir, '0/answer.txt'), 'utf8'), 'done\n');
+  assert.equal(score('0/events.jsonl').type, 'turn.completed');
+  assert.equal(readFileSync(join(dir, '0/stderr'), 'utf8'), '');
+  assert(!existsSync(join(dir, '0/source/.git')));
   const replay = execFileSync(
     process.execPath,
     [root + '/' + task + '/evaluate.mjs', 'initial', dir + '/0/source'],
@@ -188,4 +194,52 @@ esac
   for (const name of readdirSync(join(root, scratch)).filter((name) => name.startsWith('h-'))) {
     assert(!readdirSync(join(root, scratch, name, '.codex')).includes('auth.json'));
   }
+});
+
+test('原生会话按配置只读开放依赖，在超时后移除临时登录链接并保留原始输出', (t) => {
+  const root = mkdtempSync(join(tmpdir(), 'native-test-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const work = mkdtempSync(join(root, 'work-'));
+  const home = mkdtempSync(join(root, 'home-'));
+  const modules = mkdtempSync(join(root, 'modules-'));
+  const agent = join(root, 'client');
+  const login = join(root, 'login');
+  writeFileSync(login, '{}');
+  writeFileSync(
+    agent,
+    `#!/bin/sh
+set -eu
+test -L "$CODEX_HOME/auth.json"
+cat > "$4"
+echo started
+echo interrupted >&2
+exec sleep 10
+`,
+    { mode: 0o700 },
+  );
+  const options = configure({
+    work,
+    home,
+    praxis: false,
+    readonly: true,
+    modules,
+    agent,
+    login,
+    root: join(root, 'repository'),
+    tools: join(root, 'tools'),
+    model: 'test',
+    effort: 'high',
+  });
+  const config = readFileSync(join(options.env.CODEX_HOME, 'config.toml'), 'utf8');
+  for (const path of [modules, work]) assert(config.includes(JSON.stringify(path) + ' = "read"'));
+  assert(config.includes(JSON.stringify(login) + ' = "deny"'));
+  const input = { agent, login, options, out: root, prompt: '测试输入' };
+  assert.throws(() => invoke({ ...input, seconds: 0 }), /timeout/);
+  const result = invoke({ ...input, seconds: 1 });
+  assert.equal(result.status, 124, result.stderr);
+  assert(Number.isFinite(result.elapsedSeconds) && result.elapsedSeconds > 0);
+  assert.equal(readFileSync(join(root, 'answer.txt'), 'utf8'), input.prompt);
+  assert.equal(readFileSync(join(root, 'events.jsonl'), 'utf8'), 'started\n');
+  assert.equal(readFileSync(join(root, 'stderr'), 'utf8'), 'interrupted\n');
+  assert(!readdirSync(options.env.CODEX_HOME).includes('auth.json'));
 });

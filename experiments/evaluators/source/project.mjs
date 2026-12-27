@@ -7,6 +7,15 @@ import { indexScripts, script } from './scripts.mjs';
 import { indexNext } from './next.mjs';
 import { indexServices } from './services.mjs';
 
+export function parserVersions(index) {
+  return Object.fromEntries(
+    Object.entries(index.stacks ?? {}).map(([name, { version, available, digest }]) => [
+      name,
+      { version, available, ...(digest && { digest }) },
+    ]),
+  );
+}
+
 export function indexProject(files, { pages, conventions } = {}) {
   const index = indexScripts(
     [...files.keys()].some((file) => script.test(file)) ? compiler() : null,

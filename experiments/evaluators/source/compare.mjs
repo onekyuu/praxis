@@ -12,10 +12,36 @@ function sample({ batch, id, sha256: digest }) {
   const frozen = readSeal(readBatch(result.registration), 'frozen');
   assert.equal(fingerprint(frozen), result.frozen, '评价结果与原登记不符');
   const source = { batch, sha256: digest, id };
+  if (result.generation) {
+    assert(
+      frozen.version === 'project-generation-v1' && frozen.target === result.target,
+      '生成交付与登记不符',
+    );
+    const { rules, rows, expected } = result.generation;
+    return {
+      source,
+      project: frozen.project,
+      direction: 'generation',
+      repeat: frozen.repeat ?? 1,
+      rules,
+      rows,
+      expected,
+      conditions: {
+        ...frozen.conditions,
+        requirements: result.generation.requirements,
+        start: result.generation.start,
+        criteria: frozen.criteria,
+        input: frozen.input,
+        analyzer: result.analyzer,
+        synthetic: frozen.synthetic === true,
+      },
+      usage: frozen.usage,
+    };
+  }
   if (result.review) {
     const { target, comparison, rows, extras, disputes } = result.review;
     assert(
-      frozen.version === 'project-review-v1' &&
+      ['project-review-v1', 'project-review-v2'].includes(frozen.version) &&
         frozen.target === target &&
         frozen.comparison === comparison,
       '独立目标或比较点不符',
@@ -28,10 +54,11 @@ function sample({ batch, id, sha256: digest }) {
       rules: frozen.rules ?? Object.fromEntries(rows.map((r) => [r.rule, r.domain ?? '审查'])),
       conditions: {
         ...frozen.conditions,
+        reviewVersion: frozen.version,
         target,
         comparison,
         roots: frozen.roots,
-        analyzer: result.analyzer.code,
+        analyzer: result.analyzer,
         synthetic: frozen.synthetic === true,
       },
       rows,

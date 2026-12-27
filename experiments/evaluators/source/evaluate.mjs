@@ -5,9 +5,14 @@ import { isDeepStrictEqual } from 'node:util';
 import { inspectAdmin, checkReplay, responsibilities } from './admin-web.mjs';
 import { analyzer, readBatch, readSeal, saveBatch } from './batch.mjs';
 import { calibrate } from './calibrate.mjs';
-import { indexProject } from './project.mjs';
+import { indexProject, parserVersions } from './project.mjs';
 import { report } from './report.mjs';
 import { scoreReview } from './review-score.mjs';
+import { scoreGeneration } from './generation-score.mjs';
+import { generationTargets } from '../../projects/generation.mjs';
+import { frozenMaterials } from '../../projects/inputs.mjs';
+import { coveredRules, dimension } from '../../projects/capabilities.mjs';
+import { loadCalibration, readCalibration, scoringCriteria } from '../../projects/calibration.mjs';
 import { script } from './scripts.mjs';
 import { projectPackets, importOpinions, reconcile } from './reviews.mjs';
 import { fingerprint, inside, openProject, rubric, scan, sha256, standards } from './snapshot.mjs';
@@ -15,7 +20,14 @@ import { fingerprint, inside, openProject, rubric, scan, sha256, standards } fro
 export function evaluate(registration, calibration, opinions) {
   const dir = readBatch(registration);
   const frozen = readSeal(dir, 'frozen');
-  if (['project-index-v1', 'project-review-v1'].includes(frozen.version)) {
+  if (
+    [
+      'project-index-v1',
+      'project-generation-v1',
+      'project-review-v1',
+      'project-review-v2',
+    ].includes(frozen.version)
+  ) {
     assert(!calibration && !opinions, '单份目标只读取本批次中独立封存的材料');
     return evaluateTarget(registration, dir, frozen);
   }
@@ -129,13 +141,14 @@ export function evaluate(registration, calibration, opinions) {
   return { results, packets };
 }
 
-// 独立审查目标与新技术栈快照没有 admin-web 的六页责任或既有语义校准。
+// 整树快照共用只读索引，实际交付允许采用与合成对照不同的目录结构。
 function evaluateTarget(registration, dir, frozen) {
   assert(typeof frozen.project === 'string' && frozen.project.trim(), '缺少冻结项目名');
   const snapshot = scan(inside(dir, 'source'), frozen);
   assert.equal(snapshot.digest, frozen.target, '完整目标树摘要变化');
   const index = indexProject(snapshot.files, { conventions: frozen.conventions });
   const tools = analyzer({ scripts: [...snapshot.files.keys()].some((file) => script.test(file)) });
+  tools.stacks = parserVersions(index);
   const results = {
     registration,
     frozen: fingerprint(frozen),
@@ -144,7 +157,7 @@ function evaluateTarget(registration, dir, frozen) {
     inventory: snapshot.inventory,
     index,
     analyzer: tools,
-    outcome: { completed: true, calibrated: false, optimization: '未评估', adopted: false },
+    outcome: { completed: true, optimization: '未评估', adopted: false },
     binding: fingerprint({
       target: snapshot.digest,
       tools,
@@ -152,9 +165,67 @@ function evaluateTarget(registration, dir, frozen) {
       conventions: frozen.conventions,
     }),
   };
-  if (frozen.version === 'project-review-v1') {
+  if (frozen.version === 'project-generation-v1') {
+    const input = frozenMaterials(frozen.project);
+    assert.equal(frozen.input, fingerprint(input.frozen), '生成题版不符');
+    const calibration = frozen.calibration ? readCalibration(frozen.calibration) : null;
+    assert.equal(frozen.criteria, scoringCriteria(calibration), '生成判据变化');
+    const { groups, sessions } = loadCalibration(calibration);
+    const expected = generationTargets(frozen.project);
+    const rules = Object.fromEntries(expected.map(({ rule }) => [rule, dimension(rule)]));
+    const opinions = fs.existsSync(path.join(dir, 'opinions.json'))
+      ? readSeal(dir, 'opinions')
+      : [];
+    const { authorizedSessions = [], author } = frozen;
+    assert(typeof author === 'string' && author.trim(), '缺少交付会话身份');
+    assert(
+      Array.isArray(authorizedSessions) &&
+        authorizedSessions.every((id) => id !== author && !sessions.includes(id)),
+      '禁止自评或复用校准会话',
+    );
+    const eligible = coveredRules(groups);
+    const parsed = new Map(
+      index.files
+        .filter((file) => file.status === 'parsed')
+        .map(({ file }) => [file, snapshot.files.get(file)]),
+    );
+    const stack = { 'commerce-web': 'next', 'business-api': 'python', 'workspace-cli': 'rust' }[
+      frozen.project
+    ];
+    const unavailable = stack && !index.stacks?.[stack]?.available;
+    const scored = scoreGeneration(
+      {
+        target: snapshot.digest,
+        criteria: frozen.criteria,
+        expected,
+        rules,
+        opinions,
+        authorizedSessions,
+        eligible: unavailable ? new Set() : eligible,
+      },
+      { digest: snapshot.digest, files: parsed },
+    );
+    results.generation = {
+      ...scored,
+      opinions,
+      capabilities: groups,
+      requirements: input.frozen.requirements,
+      start: input.frozen.seed,
+    };
+  }
+  if (frozen.version === 'project-review-v1' || frozen.version === 'project-review-v2') {
     const roots = readSeal(dir, 'roots');
     assert.equal(fingerprint(roots), frozen.roots, '预设审查根因摘要变化');
+    if (frozen.version === 'project-review-v1')
+      assert(
+        roots.every((row) => !('anchors' in row || 'equivalents' in row)),
+        '旧版审查不接受新版定位判据',
+      );
+    else
+      assert(
+        roots.every((row) => row.variant !== 'fail' || row.anchors?.length),
+        '新版违规根因必须登记核心位置',
+      );
     const answer = fs.existsSync(path.join(dir, 'answer.json')) ? readSeal(dir, 'answer') : null;
     const checks = fs.existsSync(path.join(dir, 'checks.json')) ? readSeal(dir, 'checks') : [];
     const { target, comparison } = frozen;

@@ -5,6 +5,8 @@ import fs from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
 import { fingerprint, inside, scan, sha256 } from './snapshot.mjs';
+import { assemble, frozenMaterials, projects } from '../../projects/inputs.mjs';
+import { scoringCriteria } from '../../projects/calibration.mjs';
 
 test('干净检出可离线走通三个入口，报告可回查，复算不覆盖输入或已有批次', (t) => {
   const experiments = join(import.meta.dirname, '../..');
@@ -13,7 +15,7 @@ test('干净检出可离线走通三个入口，报告可回查，复算不覆�
   const root = join(inside(experiments, 'runs'), project);
   fs.mkdirSync(root, { mode: 0o700 });
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
-  const batch = (n) => project + '/2026-01-01-00' + n;
+  const batch = (n) => project + '/2026-01-01-' + String(n).padStart(3, '0');
   const dir = (n) => join(experiments, 'runs', batch(n));
   function seal(n, key, value) {
     const text = JSON.stringify(value);
@@ -92,4 +94,90 @@ test('干净检出可离线走通三个入口，报告可回查，复算不覆�
   fs.appendFileSync(join(dir(3), 'results.json'), ' ');
   assert.equal(run('compare', 5, 7).status, 2);
   assert(!fs.existsSync(dir(7)));
+
+  const targetDir = join(dir(8), 'source');
+  fs.mkdirSync(targetDir, { recursive: true });
+  fs.writeFileSync(
+    join(targetDir, 'booking.ts'),
+    'if (saved) {\n  if (saved.sku !== sku) throw Error();\n  return saved;\n}\n',
+  );
+  const conflict = {
+    root: 'repeat',
+    rule: 'SVC-08',
+    responsibility: '已有单号改变数量',
+    variant: 'fail',
+    cause: '未比较数量',
+    applicability: '同商品不同数量',
+    impact: '错误返回原订单',
+    counterevidence: '换商品会拒绝',
+    locations: ['booking.ts:2', 'booking.ts:3'],
+    anchors: ['booking.ts:2'],
+    equivalents: { 'booking.ts:2': ['booking.ts:1'] },
+  };
+  const target = scan(targetDir).digest;
+  const answer = [{ reason: '同一商品改数量后仍返回原单', locations: ['booking.ts:1'] }];
+  const input = { target, comparison: '整树', roots: [conflict], answer };
+  seal(8, 'frozen', {
+    version: 'project-review-v2',
+    project: '合成检查',
+    synthetic: true,
+    target,
+    comparison: input.comparison,
+    roots: fingerprint(input.roots),
+  });
+  seal(8, 'roots', input.roots);
+  seal(8, 'answer', answer);
+  seal(8, 'checks', [
+    {
+      source: '独立只读',
+      session: 'synthetic',
+      digest: fingerprint(input),
+      judgments: [{ ...conflict, finding: 0, verdict: 'match' }],
+    },
+  ]);
+  const located = result('evaluate', 8, 9);
+  assert.match(located.report, /LOCATED.*booking.ts:1/);
+  fs.mkdirSync(dir(10));
+  seal(10, 'comparison', {
+    version: 'source-comparison-v1',
+    baseline: [{ batch: batch(9), sha256: located.digest }],
+  });
+  const [metric] = result('compare', 10, 11).json.baseline.totals;
+  assert.equal(metric.rootDetection.value, 1);
+  assert.equal(metric.location.value, 1);
+  assert.equal(metric.completeEvidence.value, 0);
+  assert.equal(metric.paired.value, null);
+
+  // 固定整树只用于验证跨栈取证及缺答分母，不能算作生成交付成绩。
+  const baseline = [];
+  let count = 0;
+  for (const [i, project] of projects.entries()) {
+    const n = 12 + 2 * i;
+    const source = join(dir(n), 'source');
+    fs.mkdirSync(source, { recursive: true });
+    assemble({ project, direction: 'review' }, source);
+    const frozen = {
+      version: 'project-generation-v1',
+      project,
+      synthetic: true,
+      author: 'synthetic-author',
+      target: scan(source).digest,
+      input: fingerprint(frozenMaterials(project).frozen),
+      criteria: scoringCriteria(null),
+    };
+    seal(n, 'frozen', frozen);
+    const { json, report, digest } = result('evaluate', n, n + 1);
+    assert.match(report, /源码生成/);
+    assert.match(report, /缺少预期位置/);
+    assert(json.generation.rows.every((r) => r.status === 'UNKNOWN' && r.missing));
+    count += json.generation.rows.length;
+    baseline.push({ batch: batch(n + 1), sha256: digest });
+  }
+  assert.equal(count, 76);
+  fs.mkdirSync(dir(20));
+  seal(20, 'comparison', { version: 'source-comparison-v1', baseline });
+  assert.equal(
+    result('compare', 20, 21).json.baseline.totals.reduce((n, r) => n + r.missing, 0),
+    76,
+  );
 });
