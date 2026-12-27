@@ -1,0 +1,16 @@
+[package]
+name = "source-rust-index"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[[bin]]
+name = "source-rust-index"
+path = "main.rs"
+
+[dependencies]
+proc-macro2 = { version = "=1.0.107", features = ["span-locations"] }
+quote = "=1.0.47"
+serde_json = "=1.0.154"
+syn = { version = "=3.0.9", features = ["full", "visit"] }
+toml = { version = "=0.9.12", default-features = false, features = ["parse", "serde", "std"] }

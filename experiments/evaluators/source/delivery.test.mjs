@@ -1,0 +1,95 @@
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
+import fs from 'node:fs';
+import { join } from 'node:path';
+import test from 'node:test';
+import { fingerprint, inside, scan, sha256 } from './snapshot.mjs';
+
+test('干净检出可离线走通三个入口，报告可回查，复算不覆盖输入或已有批次', (t) => {
+  const experiments = join(import.meta.dirname, '../..');
+  fs.mkdirSync(join(experiments, 'runs'), { recursive: true });
+  const project = 'smoke-' + randomUUID();
+  const root = join(inside(experiments, 'runs'), project);
+  fs.mkdirSync(root, { mode: 0o700 });
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const batch = (n) => project + '/2026-01-01-00' + n;
+  const dir = (n) => join(experiments, 'runs', batch(n));
+  function seal(n, key, value) {
+    const text = JSON.stringify(value);
+    fs.writeFileSync(join(dir(n), key + '.json'), text);
+    fs.writeFileSync(join(dir(n), key + '.sha256'), sha256(text));
+  }
+  function run(name, ...ids) {
+    return spawnSync(
+      process.execPath,
+      [join(import.meta.dirname, name + '.mjs'), ...ids.map(batch)],
+      { encoding: 'utf8' },
+    );
+  }
+  function result(name, ...ids) {
+    const cmd = run(name, ...ids);
+    assert.equal(cmd.status, 0, cmd.stderr);
+    const folder = dir(ids.at(-1));
+    const text = fs.readFileSync(join(folder, 'results.json'), 'utf8');
+    const report = fs.readFileSync(join(folder, 'report.md'), 'utf8');
+    for (const [, link] of report.matchAll(/\]\(([^)]+)\)/g))
+      assert(fs.existsSync(join(folder, link)), link);
+    return { json: JSON.parse(text), report, digest: sha256(text) };
+  }
+
+  const control = result('calibrate', 1);
+  assert(control.json.program.passed);
+  assert(!control.json.semantic.passed);
+  assert.match(control.report, /无独立封存意见/);
+  const source = join(dir(2), 'source');
+  fs.mkdirSync(source, { recursive: true });
+  fs.writeFileSync(
+    join(source, 'plugin.ts'),
+    'export default function load(){}\nthrow Error("禁止执行")',
+  );
+  const roots = [
+    {
+      root: 'entry',
+      rule: 'MOD-08',
+      responsibility: '插件入口',
+      variant: 'exempt',
+      cause: '默认导出',
+      applicability: '既有加载协议',
+      impact: '命名导出会破坏加载',
+      counterevidence: '普通模块约定不适用',
+      locations: ['plugin.ts:1'],
+    },
+  ];
+  seal(2, 'frozen', {
+    version: 'project-review-v1',
+    project: '合成检查',
+    synthetic: true,
+    target: scan(source).digest,
+    comparison: '完整树',
+    roots: fingerprint(roots),
+  });
+  seal(2, 'roots', roots);
+  seal(2, 'answer', []);
+  const original = scan(dir(2)).digest;
+  const first = result('evaluate', 2, 3);
+  assert.equal(first.json.review.rows[0].status, 'CLEAR');
+  assert.match(first.report, /MOD-08.*CLEAR.*plugin.ts:1/);
+  assert.equal(result('evaluate', 2, 4).digest, first.digest);
+  assert.equal(run('evaluate', 2, 3).status, 2);
+  assert.equal(sha256(fs.readFileSync(join(dir(3), 'results.json'))), first.digest);
+  assert.equal(scan(dir(2)).digest, original);
+
+  fs.mkdirSync(dir(5));
+  seal(5, 'comparison', {
+    version: 'source-comparison-v1',
+    baseline: [{ batch: batch(3), sha256: first.digest }],
+  });
+  const comparison = result('compare', 5, 6);
+  assert.equal(comparison.json.baseline.totals[0].exceptionFalsePositive.value, 0);
+  assert.match(comparison.report, /MOD-08.*0\/1（0.0%）/);
+  assert.match(comparison.report, /仅有基线/);
+  fs.appendFileSync(join(dir(3), 'results.json'), ' ');
+  assert.equal(run('compare', 5, 7).status, 2);
+  assert(!fs.existsSync(dir(7)));
+});
