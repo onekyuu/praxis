@@ -42,6 +42,25 @@ node experiments/run.mjs user-editor --preflight
 
 按打印的批次路径查阅 `run.txt`。编号 0、1 为 A、B 开发，2、3 为 B、A 理解，4、5 为 A、B 修改。各场的 `source/`、`answer.txt`、`events.jsonl`、`stderr`、`summary.json` 和判定文件用于核对。预测作答须结合事件确认未运行项目，非 JSON 回答需人工核实。按[复判示例](role-coverage/README.md#本地验收)替换批次路径即可离线验收。运行 `node --test experiments/run.test.mjs` 可用替代客户端测试流程。
 
+## 补货审查样本
+
+[补货样本](review/replenishment.mjs)单独校准两个入口的草稿和限额归属。采购与调拨可以各自持有草稿。两者适用同一项限额政策时，调整规则应同时影响两个入口。独立发布的限额即使同值也可以分别维护。样本已公开，只用于校准和固定回归，不加入[原六组审查](review/README.md)的分母。
+
+在仓库根目录安装锁定的开发依赖和上文的 `user-editor` 依赖后，用新建的本地目录组装一次。以下命令不调用模型。
+
+```sh
+set -e
+mkdir -p experiments/runs/replenishment
+run="$PWD/experiments/runs/replenishment/$(date +%F)-001"
+mkdir "$run"
+node experiments/tasks/review/replenishment.mjs prepare "$run/input"
+node experiments/tasks/review/replenishment.mjs calibrate "$run/input" > "$run/first.jsonl"
+node experiments/tasks/review/replenishment.mjs calibrate "$run/input" > "$run/second.jsonl"
+cmp "$run/first.jsonl" "$run/second.jsonl"
+```
+
+`prepare` 随机排列三个变体。两次校准必须共用同一份输入。复核时以 `src` 为起点，将 `after` 叠加到工作树的 `src`。只给审查者题面、项目配置及对应源码，隔离 `key.json`、校准输出和其他交付。程序核实草稿、提交及调整限额后的调用，是否需要共用规则仍取决于题面约定。
+
 ## 本地记录与清理
 
 会话在仓库外的临时 Git 仓库中运行。将本批清单、预检结果、源码快照、回答、日志和评分结果统一留在 `experiments/runs/<题目>/YYYY-MM-DD-NNN/`。按实验日期从 `001` 顺排，同题同日不覆盖已有批次。确认留存完整后清理本场临时仓库，保存失败则保留现场。
