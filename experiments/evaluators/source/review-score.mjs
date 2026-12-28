@@ -28,7 +28,10 @@ function validateLocations({ root, locations, anchors = locations, equivalents =
   }
 }
 
-export function scoreReview({ target, comparison, roots, answer, checks = [] }, snapshot) {
+export function scoreReview(
+  { target, comparison, roots, answer, checks = [], requireRefutation = true },
+  snapshot,
+) {
   assert(text(target) && target === snapshot.digest, '审查目标树不符');
   assert(text(comparison) && Array.isArray(roots) && roots.length, '缺少比较点或预设根因');
   const digest = fingerprint({ target, comparison, roots, answer });
@@ -72,7 +75,15 @@ export function scoreReview({ target, comparison, roots, answer, checks = [] }, 
         if (first.control !== undefined) {
           const control = registry.get(first.control);
           assert(control && control.variant !== 'fail', '额外发现指向无效对照');
-          control.invalidated = true;
+          // 额外缺陷成立，并不自动推翻同处的合规或例外前提。
+          if (requireRefutation && ballots.some((vote) => !text(vote.refutation))) {
+            disputes.push({
+              finding,
+              roots: [control.root],
+              manual: false,
+              reason: '未说明额外发现如何推翻该对照的适用前提',
+            });
+          } else control.invalidated = true;
         }
         if (!extras.has(first.root)) extras.set(first.root, { root: first.root, findings: [] });
         extras.get(first.root).findings.push(finding);

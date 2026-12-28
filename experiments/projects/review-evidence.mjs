@@ -1,8 +1,40 @@
 import assert from 'node:assert/strict';
+import { isDeepStrictEqual } from 'node:util';
 import { fingerprint } from '../evaluators/source/snapshot.mjs';
 import { frozenMaterials } from './inputs.mjs';
 
-export const evidenceVersion = 'project-evidence-v2.1';
+export const evidenceVersion = 'project-evidence-v2.2';
+
+// 复核者用匿名编号回指责任。原判、预期类别和分组只留在保管人侧。
+export function verificationPacket(project, files, rows, submission) {
+  const { requirements, conventions, review } = frozenMaterials(project);
+  const tasks = rows.map(({ rule, responsibility, locations }, i) => ({
+    id: 'R' + (i + 1),
+    rule,
+    responsibility,
+    sites: locations,
+  }));
+  const packet = {
+    evidenceVersion,
+    requirements,
+    conventions,
+    tasks,
+    files: Object.fromEntries(files),
+  };
+  if (submission) {
+    assert(isDeepStrictEqual(files, review), '审查复核材料须与冻结整树一致，含依赖锁');
+    packet.comparison = submission.comparison;
+    packet.answer = submission.answer;
+    packet.instructions =
+      '逐条区分归属和指控是否成立。已核实与全部预设责任无关时，可用 unrelated 并说明排除依据。' +
+      '无法判明用 unknown，能确定受影响责任时写明编号。额外真实问题用 extra。' +
+      '只有推翻对照前提才填 control，同时以 applicability 写明原前提，以 refutation 说明何处事实如何推翻它。';
+  } else {
+    packet.instructions =
+      '定义和消费者各自引用实现位置。说明、配置和依赖锁可以辅助，不能代替源码。';
+  }
+  return packet;
+}
 
 // 只更换六处取证契约。业务源码、对照类别和 v2 原始登记保留不动。
 const revisions = {

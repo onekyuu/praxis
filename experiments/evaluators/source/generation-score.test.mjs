@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { scoreGeneration } from './generation-score.mjs';
+import { generationSources, scoreGeneration } from './generation-score.mjs';
 import { fingerprint } from './snapshot.mjs';
 
 const files = new Map([
@@ -93,6 +93,49 @@ test('非空实存位置与消费者均不可缺失，未触发须有证据', ()
     assert.equal(status(change), 'UNKNOWN');
   }
   assert.throws(() => status({ basis: 'DIRECT' }));
+});
+
+test('两列各有源码才能附带背景，失效引用不能过滤后放行', () => {
+  const files = new Map([
+    ...snapshot.files,
+    ['README.md', '启动说明\n  '],
+    ['package-lock.json', '{}'],
+    ['broken.ts', 'export const x ='],
+  ]);
+  const index = [
+    { file: 'history.ts', status: 'parsed' },
+    { file: 'screen.ts', status: 'parsed' },
+    { file: 'README.md', status: 'context' },
+    { file: 'package-lock.json', status: 'parsed' },
+    { file: 'broken.ts', status: 'unknown' },
+  ];
+  const target = fingerprint([...files]);
+  const sources = generationSources({ files, digest: target }, index, true);
+  const mixed = {
+    ...receipt,
+    locations: ['README.md:1', 'history.ts:1'],
+    consumers: ['screen.ts:1', 'package-lock.json:1'],
+  };
+  function check(change, evidence = sources) {
+    const review = opinion('one', { ...mixed, ...change });
+    review.digest = fingerprint({ target, criteria, expected });
+    return scoreGeneration({ ...input, target, opinions: [review] }, evidence).rows[0];
+  }
+  assert.equal(
+    check({}, generationSources({ files, digest: target }, index, false)).status,
+    'UNKNOWN',
+  );
+  const row = check({});
+  assert.equal(row.status, 'EXEMPT');
+  assert.deepEqual(row.locations, receipt.locations);
+  assert.deepEqual(row.consumers, receipt.consumers);
+  assert.equal(check({ conformance: 'FAIL', basis: 'NONE' }).status, 'FAIL');
+  for (const key of ['locations', 'consumers']) {
+    for (const bad of ['README.md:2', 'README.md:3', '../README.md:1', 'broken.ts:1', null]) {
+      assert.equal(check({ [key]: [...mixed[key], bad] }).status, 'UNKNOWN');
+    }
+    assert.equal(check({ [key]: ['README.md:1', 'package-lock.json:1'] }).status, 'UNKNOWN');
+  }
 });
 
 test('不同会话对同一责任有分歧时保留原判和两处消费者，不拼接证据', () => {

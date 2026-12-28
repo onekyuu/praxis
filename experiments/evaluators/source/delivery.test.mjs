@@ -5,8 +5,10 @@ import fs from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
 import { fingerprint, inside, scan, sha256 } from './snapshot.mjs';
+import { readSeal } from './batch.mjs';
 import { assemble, frozenMaterials, projects } from '../../projects/inputs.mjs';
 import { scoringCriteria } from '../../projects/calibration.mjs';
+import { evidenceVersion, reviewRoots } from '../../projects/review-evidence.mjs';
 
 test('干净检出可离线走通三个入口，报告可回查，复算不覆盖输入或已有批次', (t) => {
   const experiments = join(import.meta.dirname, '../..');
@@ -136,6 +138,7 @@ test('干净检出可离线走通三个入口，报告可回查，复算不覆�
     },
   ]);
   const located = result('evaluate', 8, 9);
+  assert(!fs.existsSync(join(dir(9), 'verification.json')));
   assert.match(located.report, /LOCATED.*booking.ts:1/);
   fs.mkdirSync(dir(10));
   seal(10, 'comparison', {
@@ -164,9 +167,13 @@ test('干净检出可离线走通三个入口，报告可回查，复算不覆�
       target: scan(source).digest,
       input: fingerprint(frozenMaterials(project).frozen),
       criteria: scoringCriteria(null),
+      conditions: { evidenceVersion },
     };
     seal(n, 'frozen', frozen);
     const { json, report, digest } = result('evaluate', n, n + 1);
+    const packet = readSeal(dir(n + 1), 'verification');
+    assert.deepEqual(packet.files, Object.fromEntries(frozenMaterials(project).review));
+    assert(!('answer' in packet));
     assert.match(report, /源码生成/);
     assert.match(report, /缺少预期位置/);
     assert(json.generation.rows.every((r) => r.status === 'UNKNOWN' && r.missing));
@@ -180,4 +187,54 @@ test('干净检出可离线走通三个入口，报告可回查，复算不覆�
     result('compare', 20, 21).json.baseline.totals.reduce((n, r) => n + r.missing, 0),
     76,
   );
+
+  const files = join(dir(22), 'source');
+  fs.mkdirSync(files, { recursive: true });
+  const api = 'business-api';
+  const { tree } = assemble({ project: api, direction: 'review' }, files);
+  const references = reviewRoots(api);
+  const claim = [{ reason: '锁中 Python 版本约束可能影响安装', locations: ['uv.lock:3'] }];
+  const request = { target: tree, comparison: '整树', roots: references, answer: claim };
+  seal(22, 'frozen', {
+    version: 'project-review-v2',
+    project: api,
+    target: tree,
+    comparison: request.comparison,
+    roots: fingerprint(references),
+    conditions: { evidenceVersion },
+  });
+  seal(22, 'roots', references);
+  seal(22, 'answer', claim);
+  const { packetDigest } = result('evaluate', 22, 23).json;
+  const packet = readSeal(dir(23), 'verification');
+  assert.equal(sha256(fs.readFileSync(join(dir(23), 'verification.json'))), packetDigest);
+  assert.deepEqual(packet.answer, claim);
+  assert.equal(packet.files['uv.lock'], fs.readFileSync(join(files, 'uv.lock'), 'utf8'));
+  assert(packet.tasks.every((r) => !('variant' in r || 'root' in r || 'cause' in r)));
+  const check = {
+    session: 'reviewer',
+    source: '独立只读',
+    digest: fingerprint(request),
+    judgments: [
+      {
+        finding: 0,
+        verdict: 'unrelated',
+        root: '-',
+        locations: claim[0].locations,
+        cause: '解释器版本不属于预设的业务责任',
+        applicability: '锁校验',
+        impact: '影响安装',
+        counterevidence: '不同写法可能兼容',
+      },
+    ],
+  };
+  delete packet.files['uv.lock'];
+  const omitted = sha256(JSON.stringify(packet, null, 2) + '\n');
+  for (const receipt of [undefined, omitted]) {
+    seal(22, 'checks', [{ ...check, packetDigest: receipt }]);
+    assert.match(run('evaluate', 22, 24).stderr, /实收材料摘要/);
+    assert(!fs.existsSync(dir(24)));
+  }
+  seal(22, 'checks', [{ ...check, packetDigest }]);
+  assert.deepEqual(result('evaluate', 22, 24).json.review.disputes, []);
 });

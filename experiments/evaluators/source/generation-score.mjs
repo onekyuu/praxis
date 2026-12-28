@@ -5,6 +5,24 @@ import { fingerprint, validSites } from './snapshot.mjs';
 
 const text = (value) => typeof value === 'string' && value.trim().length > 0;
 
+export function generationSources(snapshot, index, includeContext) {
+  const files = new Map();
+  const context = new Set();
+  for (const { file, status } of index) {
+    if (status !== 'parsed' && !(includeContext && status === 'context')) continue;
+    files.set(file, snapshot.files.get(file));
+    // JSON 锁文件能解析，仍不能充当定义或消费者。
+    if (includeContext && (status === 'context' || /(^|\/)package-lock\.json$/.test(file)))
+      context.add(file);
+  }
+  return { digest: snapshot.digest, files, context };
+}
+
+function sourceSites(sites, { files, context }) {
+  if (!validSites(sites, files)) return [];
+  return sites.filter((site) => !context?.has(site.split(':')[0]));
+}
+
 export function scoreGeneration(
   { target, criteria, expected, rules, opinions = [], authorizedSessions = [], eligible },
   snapshot,
@@ -38,12 +56,18 @@ export function scoreGeneration(
       assert(scope.has(key) && !seen.has(key), '未登记或重复的生成责任');
       seen.add(key);
       const status = judgmentStatus(judgment);
-      const sites = validSites(locations, snapshot.files);
-      const uses = validSites(consumers, snapshot.files);
+      const sites = sourceSites(locations, snapshot);
+      const uses = sourceSites(consumers, snapshot);
       let gap;
       if (!eligible.has(rule)) gap = '共享能力尚未校准';
       else if (conformance === 'PASS' && status === 'UNKNOWN') gap = '缺少适用的放行依据';
-      else if (!sites || !uses || !text(reason) || !text(impact) || !text(counterevidence))
+      else if (
+        !sites.length ||
+        !uses.length ||
+        !text(reason) ||
+        !text(impact) ||
+        !text(counterevidence)
+      )
         gap = '缺少定义、消费者、判断依据、影响或反证';
       judgments.push({
         rule,
@@ -53,8 +77,8 @@ export function scoreGeneration(
         basis,
         impact,
         counterevidence,
-        locations: sites ? locations : [],
-        consumers: uses ? consumers : [],
+        locations: sites,
+        consumers: uses,
         status: gap ? 'UNKNOWN' : status,
         reason: gap ?? reason,
       });

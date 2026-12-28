@@ -31,7 +31,7 @@
 
 商城按 [Next.js 15 App Router 的跨组件传值](https://nextjs.org/docs/15/app/getting-started/server-and-client-components#how-do-server-and-client-components-work-in-nextjs)核对浏览器实际收到的字段。后台分别核对 [Django 5.2 的迁移包映射](https://docs.djangoproject.com/en/5.2/ref/settings/#migration-modules)和 [FastAPI 的路由注册](https://fastapi.tiangolo.com/tutorial/bigger-applications/#include-the-apirouters-for-users-and-items)。
 
-### 取证判据 v2.1
+### 取证判据 v2.2
 
 题面、种子、整树、审查格式和原始 `roots.json` 继续使用 v2。[取证修订](review-evidence.mjs)单独登记六处责任及必要证据。用 `node experiments/projects/review-evidence.mjs admin-web` 输出一个项目的当前评审键，按验收器要求在本地单独封存，绑定完整数组摘要。只有校准员可见 `scope`，不要把这些定向问题或行号交给被测审查者。
 
@@ -39,7 +39,9 @@
 - 商城核对离页中止、成功及异常分支与仓库的实际副作用。历史订单需要成交记录、后续改价和旧姓名的消费证据。读取成交单价或用旧订单行求合计可证明价格来源，当前目录价格不能替代。
 - Rust 测试解包核对合法输入、默认站点、导入、创建目录和首次保存。目标已存在时的错误断言仍由资源保护条款独立核实。
 
-运行登记的 `settings.evidenceVersion` 使用 `project-evidence-v2.1`。取证修订随清单保留，已封存的原判仍用原版本复算。新判分别记录契约和放行依据。历史单按成交时点保留姓名与单价时，契约可满足，统计仍按快照例外单列。时点或后续更新路径未核实时保留未知。
+运行登记的 `settings.evidenceVersion` 使用 `project-evidence-v2.2`，原样写入每份评分登记的 `conditions.evidenceVersion`。按[匿名复核材料](../evaluators/source/README.md#四项目匿名复核材料)准备完整目标和依赖锁，核对实收摘要。生成引用分开核实源码和背景，审查中的额外发现须另证为何会推翻对照前提。沿用 v2.1 的责任、锚点与等价位置。
+
+已封存的原判仍用原版本复算。新判分别记录契约和放行依据。历史单按成交时点保留姓名与单价时，契约可满足，统计仍按快照例外单列。时点或后续更新路径未核实时保留未知。
 
 管理端采用新编走访需求与数据。两份旧交付、历史题面、已出现在指导中的人员编辑、导出和样式示例只供校准或固定回归，不作同条件收益或独立泛化证明。页面组件经解构取得、下载按钮经子组件回调等间接关系须回查原件，不可按索引缺口判缺页或未复用。
 
