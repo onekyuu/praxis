@@ -75,6 +75,10 @@ function sessionEvidence(home, out, settings, enabled) {
   assert.equal(sessions.length, 1, '缺少唯一会话');
   const log = inside(home, sessions[0]);
   fs.copyFileSync(log, join(out, 'session.jsonl'));
+  verifySessionLog(log, settings, enabled);
+}
+
+export function verifySessionLog(log, settings, enabled) {
   const records = lines(fs.readFileSync(log, 'utf8'));
   const contexts = records.filter((event) => event.type === 'turn_context');
   assert(
@@ -84,12 +88,20 @@ function sessionEvidence(home, out, settings, enabled) {
       ),
     '实际模型或推理档位不符',
   );
-  const hooks = records.filter(
-    ({ payload }) =>
-      payload?.type === 'message' &&
-      payload.role === 'developer' &&
-      JSON.stringify(payload.content).includes('source-guidance'),
-  );
+  // 技能目录也列出 source-guidance。开启组只计实际提醒，关闭组仍拒绝泄露技能。
+  const messages = records.flatMap(({ payload }) => {
+    if (payload?.type !== 'message' || payload.role !== 'developer') return [];
+    if (typeof payload.content === 'string') return [payload.content];
+    return payload.content.flatMap((part) => (typeof part.text === 'string' ? [part.text] : []));
+  });
+  const hooks = messages.filter((text) => {
+    if (!enabled) return text.includes('source-guidance');
+    return (
+      text.startsWith('源码实现：') &&
+      text.includes('/source-guidance/SKILL.md') &&
+      text.includes('/source-review/SKILL.md')
+    );
+  });
   assert.equal(hooks.length, enabled ? 1 : 0, '实际提醒与登记组不符');
 }
 

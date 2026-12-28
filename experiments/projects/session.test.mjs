@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { fingerprint, scan, sha256 } from '../evaluators/source/snapshot.mjs';
 import { materials } from './inputs.mjs';
-import { runPosition, verifyPosition } from './session.mjs';
+import { runPosition, verifyPosition, verifySessionLog } from './session.mjs';
 
 const project = 'admin-web';
 const fake = String.raw`#!/bin/sh
@@ -34,7 +34,10 @@ case "$1" in
  mkdir "$CODEX_HOME/sessions"
  log="$CODEX_HOME/sessions/one.jsonl"
  echo '{"type":"turn_context","payload":{"model":"offline-model","effort":"high"}}' > "$log"
- if test -d "$CODEX_HOME/plugins"; then echo '{"payload":{"type":"message","role":"developer","content":"源码实现 source-guidance"}}' >> "$log"; fi
+ if test -d "$CODEX_HOME/plugins"; then
+   echo '{"payload":{"type":"message","role":"developer","content":[{"type":"input_text","text":"<skills_instructions>praxis:source-guidance</skills_instructions>"}]}}' >> "$log"
+   echo '{"payload":{"type":"message","role":"developer","content":[{"type":"input_text","text":"源码实现：按 /skills/source-guidance/SKILL.md 实现，交付前按 /skills/source-review/SKILL.md 审查。"}]}}' >> "$log"
+ fi
  echo '{"type":"thread.started","thread_id":"mock-'$$'"}'
  case "$(cat)" in
  *只读审查*)
@@ -106,6 +109,32 @@ function fixture(t) {
   }
   return { root, run, product, settings };
 }
+
+test('实际提醒与技能目录分开核对，不能仅凭目录、重复提醒或其他角色放行', (t) => {
+  const { root, settings } = fixture(t);
+  const log = join(root, 'session.jsonl');
+  const catalog = '<skills_instructions>praxis:source-guidance</skills_instructions>';
+  const reminder =
+    '源码实现：按 /skills/source-guidance/SKILL.md 实现，交付前按 /skills/source-review/SKILL.md 审查。';
+  function check(enabled, ...texts) {
+    const events = [
+      { type: 'turn_context', payload: settings },
+      { payload: { type: 'message', role: 'user', content: reminder } },
+      ...texts.map((text) => ({
+        payload: { type: 'message', role: 'developer', content: [{ type: 'input_text', text }] },
+      })),
+    ];
+    fs.writeFileSync(log, events.map((e) => JSON.stringify(e)).join('\n'));
+    verifySessionLog(log, settings, enabled);
+  }
+  check(true, catalog, reminder);
+  check(false);
+  assert.throws(() => check(true, catalog), /实际提醒/);
+  assert.throws(() => check(true, reminder, reminder), /实际提醒/);
+  assert.throws(() => check(true), /实际提醒/);
+  assert.throws(() => check(false, reminder), /实际提醒/);
+  assert.throws(() => check(false, catalog), /实际提醒/);
+});
 
 test('模拟两组独立工作区与原答，预检不发题', (t) => {
   const { root, run } = fixture(t);
