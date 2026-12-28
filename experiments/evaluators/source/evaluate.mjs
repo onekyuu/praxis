@@ -11,7 +11,11 @@ import { scoreReview } from './review-score.mjs';
 import { generationSources, scoreGeneration } from './generation-score.mjs';
 import { generationTargets } from '../../projects/generation.mjs';
 import { frozenMaterials } from '../../projects/inputs.mjs';
-import { evidenceVersion, verificationPacket } from '../../projects/review-evidence.mjs';
+import {
+  evidenceVersion,
+  previousEvidenceVersion,
+  verificationPacket,
+} from '../../projects/review-evidence.mjs';
 import { coveredRules, dimension } from '../../projects/capabilities.mjs';
 import { loadCalibration, readCalibration, scoringCriteria } from '../../projects/calibration.mjs';
 import { script } from './scripts.mjs';
@@ -167,7 +171,8 @@ function evaluateTarget(registration, dir, frozen) {
     }),
   };
   const version = frozen.conditions?.evidenceVersion;
-  const revised = version === evidenceVersion;
+  const current = version === evidenceVersion;
+  const revised = current || version === previousEvidenceVersion;
   assert(version === undefined || version === 'project-evidence-v2.1' || revised, '未知取证判据');
   if (revised)
     assert(
@@ -177,14 +182,14 @@ function evaluateTarget(registration, dir, frozen) {
   const packets = {};
   function prepareVerification(rows, reviews, submission) {
     if (!revised) return;
-    const packet = verificationPacket(frozen.project, snapshot.files, rows, submission);
+    const packet = verificationPacket(frozen.project, snapshot.files, rows, submission, version);
     packets.verification = packet;
     results.packetDigest = sha256(batchJSON(packet));
     for (const review of reviews)
       assert.equal(review.packetDigest, results.packetDigest, '复核实收材料摘要不符');
   }
   if (frozen.version === 'project-generation-v1') {
-    const input = frozenMaterials(frozen.project);
+    const input = frozenMaterials(frozen.project, current ? undefined : 2);
     assert.equal(frozen.input, fingerprint(input.frozen), '生成题版不符');
     const calibration = frozen.calibration ? readCalibration(frozen.calibration) : null;
     assert.equal(frozen.criteria, scoringCriteria(calibration), '生成判据变化');
@@ -228,6 +233,10 @@ function evaluateTarget(registration, dir, frozen) {
     };
   }
   if (frozen.version === 'project-review-v1' || frozen.version === 'project-review-v2') {
+    if (current) {
+      const input = frozenMaterials(frozen.project);
+      assert.equal(frozen.input, fingerprint(input.frozen), '审查题版不符');
+    }
     const roots = readSeal(dir, 'roots');
     assert.equal(fingerprint(roots), frozen.roots, '预设审查根因摘要变化');
     if (frozen.version === 'project-review-v1')

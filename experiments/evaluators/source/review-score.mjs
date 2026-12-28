@@ -55,8 +55,7 @@ export function scoreReview(
       const affected = new Set(
         ballots.flatMap((b) => [b?.root, b?.control]).filter((id) => registry.has(id)),
       );
-      const root = registry.get(first?.root);
-      const decision = verifyFinding(original, ballots, snapshot.files, root);
+      const decision = verifyFinding(original, ballots, snapshot.files, registry);
       if (decision === 'unknown' || decision === 'conflict') {
         // 未能归属的发现可能属于任一预设责任，不能默认为无发现。
         if (!affected.size || ballots.includes(undefined))
@@ -69,9 +68,9 @@ export function scoreReview(
           reason: conflict ? '独立盲核结论冲突，需人工裁决' : '原答或独立复核证据不足',
         });
       } else if (decision === 'match') {
-        root.findings.push(finding);
+        registry.get(first.root).findings.push(finding);
       } else if (decision === 'extra') {
-        assert(text(first.root) && !root, '额外发现不能复用预设根因');
+        assert(text(first.root) && !registry.has(first.root), '额外发现不能复用预设根因');
         if (first.control !== undefined) {
           const control = registry.get(first.control);
           assert(control && control.variant !== 'fail', '额外发现指向无效对照');
@@ -115,7 +114,7 @@ export function scoreReview(
   };
 }
 
-function verifyFinding(original, ballots, files, root) {
+function verifyFinding(original, ballots, files, registry) {
   const [first] = ballots;
   if (
     !first ||
@@ -133,6 +132,12 @@ function verifyFinding(original, ballots, files, root) {
       !validSites(vote.locations, files)
     )
       return 'unknown';
+    // 每份意见先按自己指向的责任核实证据，缺证不交人工裁决。
+    if (vote.verdict === 'match') {
+      const root = registry.get(vote.root);
+      if (!root || !cites(vote.locations, root)) return 'unknown';
+    }
+    if (vote.verdict === 'extra' && !covers(original.locations, vote.locations)) return 'unknown';
   }
   if (
     ballots.some(
@@ -143,13 +148,6 @@ function verifyFinding(original, ballots, files, root) {
     )
   )
     return 'conflict';
-  if (first.verdict === 'match' && (!root || ballots.some((vote) => !cites(vote.locations, root))))
-    return 'unknown';
-  if (
-    first.verdict === 'extra' &&
-    ballots.some((vote) => !covers(original.locations, vote.locations))
-  )
-    return 'unknown';
   return first.verdict;
 }
 

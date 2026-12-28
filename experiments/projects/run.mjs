@@ -97,6 +97,7 @@ export async function preflight(calibration, scope = subjects) {
     Object.entries(parsers).map(([project, info]) => [project, info.stacks]),
   );
   return {
+    evidenceVersion,
     inputs,
     criteria: scoringCriteria(calibration),
     analyzer: tools,

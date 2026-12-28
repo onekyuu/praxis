@@ -248,6 +248,33 @@ test('独立盲核发生实质分歧时只阻断受影响根因，不以较长�
   );
 });
 
+test('独立意见缺少必要位置时先补证，换序也不转为人工裁决', () => {
+  const unrelated = { ...match, verdict: 'unrelated', cause: '原答未指同一政策' };
+  const partial = { ...match, locations: ['list.ts:1'] };
+  const extra = {
+    ...match,
+    verdict: 'extra',
+    root: 'other-limit',
+    locations: ['list.ts:2'],
+    cause: '另一个常量没有消费者',
+  };
+  const other = { ...roots[1], finding: 0, verdict: 'match', locations: ['unit.ts:1'] };
+  for (const [incomplete, second, codecStatus] of [
+    [partial, unrelated, 'CLEAR'],
+    [extra, unrelated, 'CLEAR'],
+    [other, match, 'UNKNOWN'],
+  ]) {
+    for (const result of [
+      score([finding], [incomplete], [second]),
+      score([finding], [second], [incomplete]),
+    ]) {
+      assert.deepEqual(statuses(result), ['UNKNOWN', codecStatus, 'CLEAR']);
+      assert.equal(result.disputes[0].manual, false);
+      assert.match(result.disputes[0].reason, /证据不足/);
+    }
+  }
+});
+
 test('核对完整目标、比较点、证据引用、原答与复核会话绑定', () => {
   const input = { target, comparison, roots, answer: [finding] };
   const check = {

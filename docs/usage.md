@@ -17,7 +17,9 @@ From your project directory, run `praxis status --client codex` or `praxis statu
 - **Claude Code.** Enable the plugin and allow plugin hooks in the current session.
 - **Pi.** Keep the Praxis extension enabled in `pi config` and reload the session. The user package registration and file checks do not establish the active session’s extension policy.
 
-On prompt submission, the hook supplies the paths to both skills. For example, if you ask the agent to fix `src/login.ts`, the agent making the edit checks the applicable conventions, reads the relevant rule sections, and looks at direct callers before writing. A delegated agent can use the rules and project evidence from the handoff or read them before editing. Before delivery, the agent reviews the final diff, fixes clear violations introduced by the change, and rechecks the affected code. Guidance-only requests and read-only reviews return their findings in the session.
+Codex and Claude Code receive the paths to both skills through the `UserPromptSubmit` hook. In Pi, the extension adds the same reminder to the system prompt at `before_agent_start`.
+
+For example, if you ask the agent to fix `src/login.ts`, the agent making the edit checks the applicable conventions, reads the relevant rule sections, and looks at direct callers before writing. A delegated agent can use the rules and project evidence from the handoff or read them before editing. Before delivery, the agent reviews the final diff, fixes clear violations introduced by the change, and rechecks the affected code. Guidance-only requests and read-only reviews return their findings in the session.
 
 Use the **Hook trust/policy** field to check the reminder. If it shows **Pending trust**, review the current hook in Codex. For **Disabled**, check the plugin settings and client policy. Claude Code settings can show that `disableAllHooks` is enabled, but some session and organization policies are visible only in the client. For **Unknown**, check the settings in the client itself. You can still invoke either skill directly when the plugin is enabled and its skill files are present. [Codex hooks and trust](https://developers.openai.com/codex/hooks) · [Claude Code hooks](https://code.claude.com/docs/en/hooks)
 
@@ -36,9 +38,9 @@ If hook files are missing, rerun `praxis install --client codex` or `praxis inst
 
 ### Upgrades and removal
 
-The upgrade summary shows the shared CLI update and the plugin sync separately. If both clients have the plugin, run `upgrade` once for each. A client without the plugin stays unregistered. If npm or the client reports an error, resolve it and rerun the upgrade with the same `--client`. This also resumes a pending plugin sync after the CLI has already updated. If an earlier upgrade cannot resume because it has no target client, start the command again with that client specified. Upgrades preserve your existing Git settings.
+The upgrade summary shows the shared CLI update and the plugin sync separately. Run `upgrade` once for each client where you installed Praxis. A client without the plugin stays unregistered. If npm or the client reports an error, resolve it and rerun the upgrade with the same `--client`. This also resumes a pending plugin sync after the CLI has already updated. If an earlier upgrade cannot resume because it has no target client, start the command again with that client specified. Upgrades preserve your existing Git settings.
 
-Keep custom files outside the generated plugin directory. Uninstalling targets the selected client and leaves the other client available. Claude Code may retain downloaded files in its cache. Use `claude plugin list --json` to check its registrations. If another scope uses the same Claude Code plugin directory, Praxis removes the user-scoped registration and reports that it retained the files.
+Keep custom files outside the generated plugin directory. Uninstalling targets only the selected client. Claude Code may retain downloaded files in its cache. Use `claude plugin list --json` to check its registrations. If another scope uses the same Claude Code plugin directory, Praxis removes the user-scoped registration and reports that it retained the files.
 
 ### Non-interactive commands
 
@@ -52,4 +54,4 @@ praxis uninstall --client claude-code --yes
 
 ## Compatibility
 
-Installation has been verified with local Codex and Claude Code clients. For tested environments and the scope of verification, see the [installation guide](install.md). Source quality on other models, clients, and platforms needs separate evaluation.
+Installation has been verified with local Codex and Claude Code clients. The [release notes](../CHANGELOG.md) also record a live session check with Pi 1.7.0. See the [installation guide](install.md) for client requirements. Source quality on other models, clients, and platforms needs separate evaluation.

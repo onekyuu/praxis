@@ -3,19 +3,24 @@ import { isDeepStrictEqual } from 'node:util';
 import { fingerprint } from '../evaluators/source/snapshot.mjs';
 import { frozenMaterials } from './inputs.mjs';
 
-export const evidenceVersion = 'project-evidence-v2.2';
+export const evidenceVersion = 'project-evidence-v2.3';
+export const previousEvidenceVersion = 'project-evidence-v2.2';
 
 // 复核者用匿名编号回指责任。原判、预期类别和分组只留在保管人侧。
-export function verificationPacket(project, files, rows, submission) {
-  const { requirements, conventions, review } = frozenMaterials(project);
-  const tasks = rows.map(({ rule, responsibility, locations }, i) => ({
+export function verificationPacket(project, files, rows, submission, version = evidenceVersion) {
+  assert(version === evidenceVersion || version === previousEvidenceVersion, '未知复核包版本');
+  const current = version === evidenceVersion;
+  const input = frozenMaterials(project, current ? undefined : 2);
+  const { requirements, conventions, review } = input;
+  const tasks = rows.map(({ rule, responsibility, locations, scope }, i) => ({
     id: 'R' + (i + 1),
     rule,
     responsibility,
     sites: locations,
+    ...(current && scope && { scope }),
   }));
   const packet = {
-    evidenceVersion,
+    evidenceVersion: version,
     requirements,
     conventions,
     tasks,
@@ -23,6 +28,7 @@ export function verificationPacket(project, files, rows, submission) {
   };
   if (submission) {
     assert(isDeepStrictEqual(files, review), '审查复核材料须与冻结整树一致，含依赖锁');
+    if (current) assert.deepEqual(rows, reviewRoots(project, input), '审查责任与本版登记不符');
     packet.comparison = submission.comparison;
     packet.answer = submission.answer;
     packet.instructions =
@@ -32,11 +38,19 @@ export function verificationPacket(project, files, rows, submission) {
   } else {
     packet.instructions =
       '定义和消费者各自引用实现位置。说明、配置和依赖锁可以辅助，不能代替源码。';
+    if (current && project === 'admin-web') {
+      packet.instructions +=
+        '分开核对草稿隔离和部门重名校验。角色原值往返与消息通道的专属回执配置分别取证。前者的取值问题不等于后者漏配。';
+    }
+    if (current && project === 'commerce-web') {
+      packet.instructions +=
+        '按导航提交前后分别核对未完成确认的归属，追到建单、清车和跳转。仅发起导航不算离页，不能仅凭存在取消代码认定时序正确。';
+    }
   }
   return packet;
 }
 
-// 只更换六处取证契约。业务源码、对照类别和 v2 原始登记保留不动。
+// v2.1 和 v2.2 共用六处取证修订。
 const revisions = {
   'admin-web': {
     export: {
@@ -121,9 +135,44 @@ const revisions = {
   },
 };
 
+const revisedScopes = {
+  'admin-web': {
+    'unit-draft': {
+      responsibility: '部门草稿在切换、保存、取消及人员编辑时的隔离',
+      impact: '切换部门不沿用上一份草稿，保存人员不覆盖正在编辑的部门名称。',
+      counterevidence: '部门名去空白后的重名校验是独立的提交条件。',
+      scope:
+        '核对部门标识、草稿初始化、保存和取消。已证实的重名校验缺陷单列为 extra。只有证据表明草稿被串用、丢失或错误复位时才关联本责任。',
+    },
+    'role-display': {
+      responsibility: '角色清单新增成员时的显示配置',
+      cause: '选项直接遍历角色清单，新增成员随清单显示。',
+      scope:
+        '核实新增角色是否需要逐项专属配置。已证实的选项取值失真单列为 extra，不能据此认定漏配。消息回执前缀的逐项配置另行核对。',
+    },
+  },
+  'commerce-web': {
+    'departed-cart': {
+      responsibility: '导航提交离页后未完成确认的结果归属',
+      cause: '购物车移除时的布局清理中止待处理请求，返回后检查信号再决定是否建单及跳转。',
+      applicability: '导航已提交且购物车不再是当前页面，离页时确认尚未完成。',
+      impact: '离页后旧响应不能建单、清空购物车或触发跳转，重新进入也不能恢复该请求。',
+      scope:
+        '区分点击、导航提交和请求完成。只点击或导航取消不算离页。列出实现可达的时序，核对失效操作、成功及异常分支、建单、清车、跳转和仓库接口副作用。仅凭假设时序无法确认时保留 unknown。',
+      locations: [
+        ...revisions['commerce-web']['departed-cart'].locations,
+        'src/app/cart/page.tsx:42',
+        'src/shop/ShopProvider.tsx:54',
+        'src/shop/ShopProvider.tsx:55',
+      ],
+    },
+  },
+};
+
 export function reviewRoots(project, input = frozenMaterials(project)) {
-  assert.equal(input.frozen.version, 2, '取证修订只适用于 v2 题库');
-  const patches = revisions[project] ?? {};
+  const newer = input.frozen.version === 3;
+  assert(input.frozen.version === 2 || (newer && revisedScopes[project]), '未知题版');
+  const patches = { ...revisions[project], ...(newer && revisedScopes[project]) };
   const rows = input.roots.map((row) => {
     if (!Object.hasOwn(patches, row.root)) return row;
     const patch = patches[row.root];
@@ -141,11 +190,11 @@ export function reviewRoots(project, input = frozenMaterials(project)) {
   return rows;
 }
 
-export function reviewPositions(roots) {
+export function reviewPositions(roots, version = evidenceVersion) {
   return roots.map((row) => {
     const { rule, root, responsibility, variant } = row;
     const position = { rule, root, responsibility, variant };
-    if (row.scope) position.evidence = fingerprint([evidenceVersion, row]);
+    if (row.scope) position.evidence = fingerprint([version, row]);
     return position;
   });
 }

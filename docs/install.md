@@ -28,7 +28,7 @@ Run the install command for your client. Review the target directory, version, a
 | Claude Code | `praxis install --client claude-code` | `praxis status --client claude-code` | Enter `/praxis:source-guidance`.              |
 | Pi          | `praxis install --client pi`          | `praxis status --client pi`          | Enter `/skill:source-guidance`.               |
 
-The installed version should match the plugin version reported by the client, and the plugin should be enabled. The Codex app and CLI share one installation when they use the same user configuration. Claude Code installs the plugin at user scope. If you use both clients, install the plugin once for each.
+The installed version should match the plugin version reported by the client, and the plugin should be enabled. The Codex app and CLI share one installation when they use the same user configuration. Claude Code installs the plugin at user scope. For Pi, check the [package registration and session settings](#pi-packages).
 
 > [!IMPORTANT]
 > **In Codex, manually trust the Praxis hook to enable automatic reminders.** Open **Hooks** in the app settings or enter `/hooks` in the CLI. Review the Praxis `UserPromptSubmit` hook and mark it as trusted. Run `praxis status --client codex --lang en` in your project and check that **Hook trust/policy** shows **Available**. If an upgrade changes it to **Pending trust**, review the hook again.
@@ -37,7 +37,7 @@ In Claude Code, check that the current session allows plugin hooks. Open a new s
 
 ### Installation by an AI assistant
 
-Check the environment and the current installation for the requested client. Once the user has authorized installation, run `praxis install --client codex --yes` or `praxis install --client claude-code --yes`. Run `status` for the same client and tell the user whether any hook trust step remains.
+Check the environment and the current installation for the requested client. Once the user has authorized installation, run the install command from the table above with `--yes`. Run `status` for the same client and tell the user whether they need to trust a hook or reload the session.
 
 ## Release and development builds
 

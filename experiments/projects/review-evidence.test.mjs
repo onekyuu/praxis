@@ -3,13 +3,19 @@ import test from 'node:test';
 import { fingerprint } from '../evaluators/source/snapshot.mjs';
 import { scoreReview } from '../evaluators/source/review-score.mjs';
 import { comparison, frozenMaterials, projects } from './inputs.mjs';
-import { reviewPositions, reviewRoots } from './review-evidence.mjs';
+import {
+  evidenceVersion,
+  reviewPositions,
+  reviewRoots,
+  verificationPacket,
+} from './review-evidence.mjs';
+import { generationTargets } from './generation.mjs';
 import { preflight } from './run.mjs';
 
-test('仅六处调整证据，整树、原分类与其他责任保持冻结', () => {
+test('旧题版仅六处调整证据，整树、原分类与其他责任保持冻结', () => {
   const changed = [];
   for (const project of projects) {
-    const original = frozenMaterials(project);
+    const original = frozenMaterials(project, 2);
     const roots = reviewRoots(project, original);
     assert.equal(fingerprint(original.roots), original.frozen.roots);
     assert.equal(roots.length, original.roots.length);
@@ -39,6 +45,113 @@ test('仅六处调整证据，整树、原分类与其他责任保持冻结', ()
   ]);
 });
 
+test('新旧题面、匿名复核包和三项责任分别绑定，原有对照类型不变', () => {
+  assert.equal(evidenceVersion, 'project-evidence-v2.3');
+  const changed = [];
+  for (const project of projects) {
+    const input = frozenMaterials(project);
+    const old = frozenMaterials(project, 2);
+    const roots = reviewRoots(project, input);
+    const previous = reviewRoots(project, old);
+    const submission = { comparison, answer: [] };
+    const legacy = verificationPacket(
+      project,
+      old.review,
+      previous,
+      submission,
+      'project-evidence-v2.2',
+    );
+    const review = verificationPacket(project, input.review, roots, submission);
+    const generation = verificationPacket(project, input.seed, generationTargets(project));
+    assert.equal(legacy.requirements, old.requirements);
+    assert.equal(legacy.evidenceVersion, 'project-evidence-v2.2');
+    assert(legacy.tasks.every((task) => !('scope' in task)));
+    assert.equal(review.requirements, input.requirements);
+    assert.equal(generation.requirements, input.requirements);
+    assert.equal(roots.length, previous.length);
+    for (const [i, root] of roots.entries()) {
+      const task = review.tasks[i];
+      for (const field of ['variant', 'root', 'cause', 'impact', 'counterevidence'])
+        assert(!Object.hasOwn(task, field));
+      for (const key of ['root', 'rule', 'variant']) assert.equal(root[key], previous[i][key]);
+      if (fingerprint(root) === fingerprint(previous[i])) continue;
+      changed.push(root.root);
+      assert.ok(task.scope);
+      assert.equal(task.scope, root.scope);
+      assert.equal(task.responsibility, root.responsibility);
+      assert.deepEqual(task.sites, root.locations);
+    }
+    if (project === 'admin-web') {
+      const draft = roots.find((r) => r.root === 'unit-draft');
+      assert.doesNotMatch(draft.responsibility + draft.impact, /重名|唯一性/);
+      assert.match(draft.scope, /重名/);
+      assert.match(roots.find((r) => r.root === 'role-display').scope, /取值/);
+      assert.match(generation.instructions, /草稿.*重名.*角色.*回执/);
+      assert.throws(() => verificationPacket(project, input.review, previous, submission), /责任/);
+    }
+    if (project === 'commerce-web') {
+      assert.match(generation.instructions, /导航提交/);
+      assert.match(roots.find((r) => r.root === 'departed-cart').scope, /导航提交/);
+      assert.throws(() => verificationPacket(project, old.review, roots, submission), /整树/);
+    }
+  }
+  assert.deepEqual(changed.sort(), ['departed-cart', 'role-display', 'unit-draft']);
+});
+
+test('部门重名与角色取值独立保留，不能由额外发现推翻草稿或角色配置对照', () => {
+  const input = frozenMaterials('admin-web');
+  const roots = reviewRoots('admin-web', input);
+  const target = input.frozen.review;
+  const response = [
+    {
+      reason: '只修剪待保存名称，另一部门名带首尾空白时仍可提交重名。',
+      locations: ['src/pages/staff/Staff.tsx:78', 'src/pages/staff/Staff.tsx:80'],
+    },
+    {
+      reason: '角色值含连续空格时，省略 value 会使实际保存的值发生变化。',
+      locations: ['src/pages/staff/PersonEditor.tsx:50', 'src/pages/staff/PersonEditor.tsx:53'],
+    },
+  ];
+  const independent = [
+    {
+      root: 'duplicate-name',
+      applicability: '可替换的初始部门名两端有空白',
+      impact: '改名后出现重复部门名',
+      counterevidence: '未改变部门的编辑会话、切换或取消行为',
+    },
+    {
+      root: 'role-value',
+      applicability: '角色含连续空格',
+      impact: '保存后不再等于清单原值',
+      counterevidence: '新增角色仍由同一清单枚举，不缺专属映射',
+    },
+  ];
+  for (const order of [
+    [0, 1],
+    [1, 0],
+  ]) {
+    const answer = order.map((i) => response[i]);
+    const request = { target, comparison, roots, answer };
+    const judgments = order.map((i, finding) => ({
+      ...independent[i],
+      finding,
+      verdict: 'extra',
+      cause: response[i].reason,
+      locations: response[i].locations,
+    }));
+    const checks = [
+      { session: 'synthetic', source: '独立只读', digest: fingerprint(request), judgments },
+    ];
+    const result = scoreReview({ ...request, checks }, { digest: target, files: input.review });
+    const status = (key) => result.rows.find((row) => row.root === key).status;
+    assert.equal(status('unit-draft'), 'CLEAR');
+    assert.equal(status('role-display'), 'CLEAR');
+    assert.equal(status('notice-prefix'), 'MISS');
+    assert.deepEqual(result.extras.map((e) => e.root).sort(), ['duplicate-name', 'role-value']);
+    assert.deepEqual(result.disputes, []);
+  }
+});
+
 test('等价证据限预设路径，调用方、服务端和测试解包不能被邻行替代', () => {
   function check(project, key, sites) {
     const input = frozenMaterials(project);
@@ -62,7 +175,12 @@ test('等价证据限预设路径，调用方、服务端和测试解包不能�
     ['admin-web', 'export', 'src/pages/journal/Journal.tsx:16'],
     ['admin-web', 'name-policy', 'src/pages/notifications/Notifications.tsx:10'],
     ['admin-web', 'result-view', 'src/shared/ui/Results.tsx:49'],
+    ['admin-web', 'unit-draft', 'src/pages/staff/Staff.tsx:98'],
+    ['admin-web', 'role-display', 'src/pages/staff/PersonEditor.tsx:52'],
     ['commerce-web', 'departed-cart', 'src/app/api/check/route.ts:32'],
+    ['commerce-web', 'departed-cart', 'src/app/cart/page.tsx:42'],
+    ['commerce-web', 'departed-cart', 'src/shop/ShopProvider.tsx:54'],
+    ['commerce-web', 'departed-cart', 'src/shop/ShopProvider.tsx:55'],
     ['commerce-web', 'collection-receipt', 'src/app/orders/page.tsx:21'],
     ['workspace-cli', 'test-setup', 'cli/tests/manifest.rs:12'],
   ]) {
@@ -98,7 +216,7 @@ test('取证修订保留在清单中，不按消费者签发资格', async () =>
   const result = await preflight(null, scope);
   const expected = reviewPositions(reviewRoots(project));
   assert.deepEqual(result.checks[0].expected, expected);
-  assert.equal(expected.filter((row) => row.evidence).length, 3);
+  assert.equal(expected.filter((row) => row.evidence).length, 5);
   assert.deepEqual(result.checks[0].uncovered, result.checks[0].requiredRules);
   await assert.rejects(
     preflight({ qualifications: { [project]: { review: { passed: true } } } }, scope),

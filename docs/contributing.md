@@ -10,7 +10,7 @@ pnpm build
 pnpm test
 ```
 
-The CLI and client integrations live in `src/`. The two skill entry points are in `content/skills/`, and their shared engineering guidelines are in `content/guidance/`. When changing an entry point, check that its references resolve in the generated plugins for both clients. The coverage index maps each rule to the section shipped with the plugin. [Source guidance coverage (Chinese)](source-guidance-coverage.md)
+The CLI and client integrations live in `src/`. The two skill entry points are in `content/skills/`, and their shared engineering guidelines are in `content/guidance/`. When changing an entry point, check that its references resolve in the generated packages for Codex, Claude Code, and Pi. The [project guide (Chinese)](project-guide.md) connects product decisions to their implementation and evaluation. [Source guidance coverage (Chinese)](source-guidance-coverage.md) maps each rule to the section shipped with the plugin.
 
 `pnpm build` compiles the CLI to `dist/`. `pnpm test` compiles the tests to `.test-dist/` and runs them there. To run a subset, pass JavaScript paths relative to that directory. These examples cover interactive and non-interactive commands and the package contents.
 
