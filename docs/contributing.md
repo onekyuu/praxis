@@ -30,3 +30,11 @@ Keep development, tuning, and regression runs local. Store the report as `experi
 Publish a report only for a stable release. Compare **Praxis disabled**, **the previous stable release**, and **the current stable release** on the same frozen tasks, starting code, client, model, reasoning effort, permissions, time limits, and scoring criteria. For handoff tests, use fresh sessions with Praxis disabled for all three groups. If a group is missing or the conditions differ, keep the report local.
 
 Before publishing, check both version numbers, sample counts, functional and rule checks, handoff results, elapsed time, and token usage. Include failures, regressions, and unknowns. Remove identifying details and local paths. Put only the reviewed comparison in `experiments/reports/vX.Y.Z.md` and link it from the [release comparison index](../experiments/README.md) and its translations. Check the staged diff for raw results and links to local runs. A versioned filename alone does not qualify a report for publication.
+
+### Experiment baselines
+
+Start each experiment from the last verified and adopted product version. Before running it, record the baseline revision, the change under test, the comparison conditions and the acceptance criteria. Keep the original tasks, scoring rules and observations intact. Give a revised test a separate identity.
+
+Record three decisions separately. Did the experiment finish? Did the candidate meet every required criterion? Was it adopted as the next baseline? Completed OpenSpec tasks record work performed. Only a candidate that passes all required checks and is explicitly adopted may become the next baseline. Missing evidence leaves the affected check unresolved. A cost reduction cannot offset a loss in conformance or review quality.
+
+If the candidate fails or the evidence is inconclusive, keep the plan and preserve the exact patch, package identity, raw evidence and conclusion in the local run directory. Revert only the candidate's product changes, preserve unrelated edits and verify the restored baseline. A promising individual change can be tested separately in a later experiment.

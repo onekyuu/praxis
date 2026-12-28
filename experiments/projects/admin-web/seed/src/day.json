@@ -1,0 +1,24 @@
+{
+  "date": "2026-06-11",
+  "roles": ["协调员", "联络员"],
+  "categories": ["街道", "园区", "场馆"],
+  "departments": [
+    { "id": 1, "name": "海棠站", "category": "街道" },
+    { "id": 2, "name": "春风馆", "category": "场馆" }
+  ],
+  "people": [
+    { "id": 11, "name": "柳青", "role": "联络员", "department": 1 },
+    { "id": 12, "name": "江北", "role": "协调员", "department": 2 },
+    { "id": 13, "name": "施涵", "role": "联络员", "department": 2 }
+  ],
+  "visits": [
+    { "id": 31, "time": "14:00", "place": "河滨步道", "owner": 12 },
+    { "id": 32, "time": "09:00", "place": "市集,北门", "owner": 11 },
+    { "id": 33, "time": "10:20", "place": "市集\"廊桥\"", "owner": 13 }
+  ],
+  "logs": [
+    { "id": 3, "action": "排期", "subject": "河滨步道" },
+    { "id": 2, "action": "排期", "subject": "市集\"廊桥\"" },
+    { "id": 1, "action": "排期", "subject": "市集,北门" }
+  ]
+}

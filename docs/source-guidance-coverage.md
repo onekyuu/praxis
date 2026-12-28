@@ -554,3 +554,5 @@
 | `verification.md:L9`    | 功能用例通过率由外部项目验收                                 | 7.6  | 外部流程（见本行说明）                                                   |
 | `verification.md:L11`   | 逐片汇总已审、未审与未知覆盖                                 | 7.6  | [正文](../content/guidance/verification.md#划定报告范围并复核修正)       |
 | `verification.md:L11`   | 跟踪已修、未修和有理由未采纳的发现                           | 7.6  | [正文](../content/guidance/verification.md#划定报告范围并复核修正)       |
+
+按本表的编号和行号查[工程决定明细](experiment-coverage.md#决定明细)。同一决定可以在多个项目中出现，核实范围见[完整项目源码验收](experiment-suite/README.md)。

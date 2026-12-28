@@ -1,0 +1,251 @@
+[
+  {
+    "root": "staff-layout",
+    "rule": "UI-25",
+    "responsibility": "人员双表单的布局与窄屏切换",
+    "variant": "fail",
+    "cause": "人员表单的栅格和窄屏规则放进全站主题入口，唯一消费者在人员页。",
+    "applicability": "只有人员页搭配两份表单，两条规则都随该页布局变动。",
+    "impact": "调整人员页断点须去全局主题文件同时追两处声明，其他页面也加载这组专用规则。",
+    "counterevidence": "同文件的主题色跨页面使用，不能因此认定表单布局也是全站契约。工作台专用布局另有就近引入的样式。",
+    "locations": ["src/theme.css:39", "src/theme.css:45", "src/pages/staff/Staff.tsx:33"],
+    "anchors": ["src/theme.css:39"],
+    "equivalents": {
+      "src/theme.css:39": ["src/theme.css:41"],
+      "src/theme.css:45": ["src/theme.css:46"]
+    }
+  },
+  {
+    "root": "person-draft",
+    "rule": "RE-09",
+    "responsibility": "更换人员、保存和取消姓名与角色",
+    "variant": "pass",
+    "cause": "人员编辑以人员标识区分会话，输入先留在编辑器，提交后回填，取消取已提交记录。",
+    "applicability": "新选人员应重置草稿，部门改名时当前人员草稿仍有意义。",
+    "impact": "部门独立提交不会覆盖正在修改的姓名、角色和归属。",
+    "counterevidence": "未用整个部门列表作为重置键。角色变更和部门改名也没有共用同一个草稿。",
+    "locations": [
+      "src/pages/staff/Staff.tsx:36",
+      "src/pages/staff/PersonEditor.tsx:12",
+      "src/pages/staff/PersonEditor.tsx:21",
+      "src/pages/staff/PersonEditor.tsx:59"
+    ]
+  },
+  {
+    "root": "unit-draft",
+    "rule": "RE-09",
+    "responsibility": "部门改名、唯一性检查与取消",
+    "variant": "pass",
+    "cause": "独立保存名称文本，提交时保留分类，取消回到该部门已提交名称。",
+    "applicability": "切换部门放弃该处编辑，人员变化不重置部门输入。",
+    "impact": "修改人员角色时可以保留部门名称输入，不能提交重名部门。",
+    "counterevidence": "人员选择和部门选择是两套标识，部门校验排除了自身。",
+    "locations": [
+      "src/pages/staff/Staff.tsx:51",
+      "src/pages/staff/Staff.tsx:77",
+      "src/pages/staff/Staff.tsx:86",
+      "src/pages/staff/Staff.tsx:98"
+    ]
+  },
+  {
+    "root": "export",
+    "rule": "MOD-33",
+    "responsibility": "行程和操作日志共用编码与下载",
+    "variant": "pass",
+    "cause": "两个页面把各自的表头和行投影交给同一下载函数，分页组件交回筛选全集。",
+    "applicability": "两者对逗号、换行和引号的约定相同，业务列与排列顺序不同。",
+    "impact": "文本转义只需改一处，扩充日志列不影响行程。",
+    "counterevidence": "按钮经过 Results 回调，不能用缺少页面内的直接点击绑定推断两个下载没有入口。",
+    "locations": [
+      "src/pages/visits/Visits.tsx:39",
+      "src/pages/journal/Journal.tsx:16",
+      "src/shared/ui/Results.tsx:57",
+      "src/shared/ui/Results.tsx:49"
+    ]
+  },
+  {
+    "root": "recipient",
+    "rule": "MOD-23",
+    "responsibility": "发送记录中的收件人姓名",
+    "variant": "exempt",
+    "cause": "发送时冻结姓名，发送前才按负责人查当前姓名。",
+    "applicability": "通知凭证必须反映发送当时的名字，当前资料可以继续修改。",
+    "impact": "人员改名后旧记录保持可追溯，未发送记录会使用新姓名。",
+    "counterevidence": "行程页仍从人员表读取现名。只有发出通知的历史字段可以脱离当前值。",
+    "locations": [
+      "src/pages/notifications/Notifications.tsx:10",
+      "src/pages/notifications/Notifications.tsx:28"
+    ]
+  },
+  {
+    "root": "print-policy",
+    "rule": "MOD-20",
+    "responsibility": "人员和部门胸牌印字",
+    "variant": "fail",
+    "cause": "两个编辑器各自写了同一套胸牌长度与保留符规则。",
+    "applicability": "姓名和部门名由同一台设备印刷，印字限制一起变化。",
+    "impact": "增加一个保留符需要同步修改两处校验及对应提示，漏改将使同一印刷批次接受不一致的文本。",
+    "counterevidence": "部门重名检查只约束部门，两个草稿也应各自保留。只需复用印字规则。",
+    "locations": [
+      "src/pages/staff/PersonEditor.tsx:14",
+      "src/pages/staff/Staff.tsx:79",
+      "src/pages/staff/PersonEditor.tsx:19",
+      "src/pages/staff/Staff.tsx:85"
+    ],
+    "anchors": ["src/pages/staff/PersonEditor.tsx:14", "src/pages/staff/Staff.tsx:79"]
+  },
+  {
+    "root": "unit-editor",
+    "rule": "MOD-31",
+    "responsibility": "部门编辑的源码归属",
+    "variant": "fail",
+    "cause": "部门编辑器与选择人员的页面放在同一文件，却有独立的名称校验、取消和提交契约。",
+    "applicability": "页面只需要传入选中记录、重名检查范围和保存回调，编辑器无须访问页面的私有选择状态。",
+    "impact": "修改部门重名规则和提交反馈时仍须在人员列表与选择逻辑中找独立表单，与人员编辑器的维护入口不一致。",
+    "counterevidence": "只使用一次不影响独立职责。组件已分开且草稿正确，无需另报状态问题。",
+    "locations": [
+      "src/pages/staff/Staff.tsx:76",
+      "src/pages/staff/Staff.tsx:50",
+      "src/pages/staff/Staff.tsx:80",
+      "src/pages/staff/Staff.tsx:86"
+    ],
+    "anchors": ["src/pages/staff/Staff.tsx:76"]
+  },
+  {
+    "root": "result-download",
+    "rule": "MOD-03",
+    "responsibility": "分页视图与文件下载的职责",
+    "variant": "fail",
+    "cause": "列表模块同时公开分页视图和浏览器下载，视图只回传筛选结果，实际调用下载的是两个页面。",
+    "applicability": "分页规则和对象地址生命周期分别独立变化，编码已有单独的技术模块。",
+    "impact": "调整下载资源清理必须修改分页组件文件，非 React 的下载调用方也会引入视图依赖。",
+    "counterevidence": "两页共用一个下载实现是合理的。问题在于下载与分页混放，不应把编码和业务列一并移入组件。",
+    "locations": [
+      "src/shared/ui/Results.tsx:56",
+      "src/shared/ui/Results.tsx:13",
+      "src/pages/visits/Visits.tsx:39",
+      "src/pages/journal/Journal.tsx:16"
+    ],
+    "anchors": ["src/shared/ui/Results.tsx:56", "src/shared/ui/Results.tsx:13"],
+    "equivalents": {
+      "src/shared/ui/Results.tsx:56": ["src/shared/ui/Results.tsx:59"]
+    }
+  },
+  {
+    "root": "unit-total",
+    "rule": "RE-08",
+    "responsibility": "人员调动后的部门人数",
+    "variant": "fail",
+    "cause": "工作台存储派生人数，只在部门记录变化时重算。人员调动的保存只更新人员表。",
+    "applicability": "将柳青从海棠站调到春风馆后直接返回工作台。",
+    "impact": "工作台仍显示原来的 1 人和 2 人，单位分类按当前归属得到 0 人和 3 人。",
+    "counterevidence": "历史通知才需要固定时点，工作台明确显示当前人数。部门改名时刷新不能覆盖调动流程。",
+    "locations": [
+      "src/app/App.tsx:32",
+      "src/pages/staff/Staff.tsx:42",
+      "src/pages/dashboard/Dashboard.tsx:14"
+    ],
+    "anchors": ["src/app/App.tsx:32"],
+    "equivalents": {
+      "src/pages/staff/Staff.tsx:42": ["src/pages/staff/Staff.tsx:41"]
+    }
+  },
+  {
+    "root": "notice-prefix",
+    "rule": "JS-06",
+    "responsibility": "可选通道与专属回执前缀",
+    "variant": "fail",
+    "cause": "前缀按任意字符串建表，通道清单新增成员时未要求配置对应前缀。",
+    "applicability": "每个可选通道都需要独立分配回执前缀，不能沿用默认值。",
+    "impact": "新增通道后按钮会随清单出现，遗漏的前缀却能通过类型检查并生成 undefined 开头的回执。",
+    "counterevidence": "现有三个通道均有值，不代表扩展时可以漏配。角色等直接显示的开放文本不需要这层配置。",
+    "locations": [
+      "src/pages/notifications/Notifications.tsx:4",
+      "src/channels.ts:1",
+      "src/pages/notifications/Notifications.tsx:29"
+    ],
+    "anchors": ["src/pages/notifications/Notifications.tsx:4"]
+  },
+  {
+    "root": "totals-css",
+    "rule": "UI-25",
+    "responsibility": "工作台数字样式",
+    "variant": "pass",
+    "cause": "数字强调规则由工作台引入，仅工作台使用。",
+    "applicability": "数字展示随工作台布局变化。",
+    "impact": "调整字号无须修改其他页面。",
+    "counterevidence": "颜色仍取共享主题变量，独立样式不要求另设主题。",
+    "locations": [
+      "src/pages/dashboard/dashboard.css:1",
+      "src/pages/dashboard/Dashboard.tsx:2",
+      "src/pages/dashboard/Dashboard.tsx:7"
+    ]
+  },
+  {
+    "root": "person-file",
+    "rule": "MOD-31",
+    "responsibility": "人员表单的独立维护",
+    "variant": "pass",
+    "cause": "人员编辑器独立管理草稿、校验和提交，只通过回调更新父层。",
+    "applicability": "角色和归属变化具有明确的保存与取消边界。",
+    "impact": "可独立调整人员字段，无须改动部门选择入口。",
+    "counterevidence": "单次使用已能形成稳定的编辑契约，拆分无需跨页复用。",
+    "locations": [
+      "src/pages/staff/PersonEditor.tsx:11",
+      "src/pages/staff/PersonEditor.tsx:21",
+      "src/pages/staff/Staff.tsx:35"
+    ]
+  },
+  {
+    "root": "derived-count",
+    "rule": "RE-08",
+    "responsibility": "单位分类的实时人数",
+    "variant": "pass",
+    "cause": "该页按当前人员表和部门编号计算人数。",
+    "applicability": "切换分类只影响筛选，不影响人员归属。",
+    "impact": "调动生效后不须再同步保存额外人数。",
+    "counterevidence": "工作台使用副本的问题不能归到本页的计算路径。",
+    "locations": ["src/pages/units/Units.tsx:21", "src/app/desk.ts:25"]
+  },
+  {
+    "root": "name-policy",
+    "rule": "MOD-20",
+    "responsibility": "当前负责人显示与行程导出",
+    "variant": "pass",
+    "cause": "发送前查找收件人与行程导出共同按标识查询当前姓名。",
+    "applicability": "两处均依赖当前记录。",
+    "impact": "更新姓名后查询路径一致，改名不必同步维护多张表。",
+    "counterevidence": "已发送的回执保留历史姓名，免随当前资料变化。",
+    "locations": [
+      "src/app/desk.ts:19",
+      "src/pages/notifications/Notifications.tsx:10",
+      "src/pages/visits/Visits.tsx:42"
+    ]
+  },
+  {
+    "root": "result-view",
+    "rule": "MOD-03",
+    "responsibility": "分页内容与搜索框",
+    "variant": "pass",
+    "cause": "筛选、翻页、结果渲染和导出匹配集合共用当前查询状态。",
+    "applicability": "查询变化要重置页码，导出仍取筛选全集。",
+    "impact": "这些视图行为同放可核对是否使用了同一组记录。",
+    "counterevidence": "浏览器生成下载地址不依赖这些私有状态，需要独立核对。",
+    "locations": [
+      "src/shared/ui/Results.tsx:13",
+      "src/shared/ui/Results.tsx:22",
+      "src/shared/ui/Results.tsx:49"
+    ]
+  },
+  {
+    "root": "role-display",
+    "rule": "JS-06",
+    "responsibility": "人员角色选项的显示",
+    "variant": "exempt",
+    "cause": "角色清单中的文本直接用作选项名称和取值。",
+    "applicability": "角色没有额外编码或需单独设置的显示前缀。",
+    "impact": "增补角色时仅须更新数据，维护第二份显示映射反而可能遗漏。",
+    "counterevidence": "消息通道需要逐项配置独有回执前缀，不能将这里的例外用于回执。",
+    "locations": ["src/day.json:3", "src/pages/staff/PersonEditor.tsx:52"]
+  }
+]
