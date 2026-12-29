@@ -9,8 +9,14 @@ const groups = {
   release: ['disabled', 'previous', 'current'],
 };
 
-export function schedule({ purpose, selected = [], controls = [], seed }) {
+export function versionGroups(purpose) {
   assert(typeof purpose === 'string' && Object.hasOwn(groups, purpose), '未知实验用途');
+  return [...groups[purpose]];
+}
+
+export function schedule({ purpose, selected = [], controls = [], seed, concurrency = 1 }) {
+  const versions = versionGroups(purpose);
+  assert(Number.isSafeInteger(concurrency) && concurrency > 0, '并发上限须为正整数');
   assert(typeof seed === 'string' && /^[a-f\d]{64}$/i.test(seed), '缺少有效的冻结顺序种子');
   assert(Array.isArray(selected) && Array.isArray(controls), '主选与对照须为数组');
   const registered = [...selected, ...controls].map((item) => {
@@ -43,7 +49,7 @@ export function schedule({ purpose, selected = [], controls = [], seed }) {
   const repeats = purpose === 'tuning' ? [1] : [1, 2, 3];
   return repeats.flatMap((repeat) =>
     shuffle(scope.map((subject) => ({ ...subject, repeat }))).flatMap(({ project, direction }) =>
-      shuffle(groups[purpose].map((group) => ({ project, direction, group, repeat }))),
+      shuffle(versions.map((group) => ({ project, direction, group, repeat }))),
     ),
   );
 

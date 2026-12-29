@@ -3,112 +3,18 @@ import fs from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { fingerprint, scan, sha256 } from '../evaluators/source/snapshot.mjs';
-import { materials } from './inputs.mjs';
-import { runPosition, verifyPosition, verifySessionLog } from './session.mjs';
-
-const project = 'admin-web';
-const fake = String.raw`#!/bin/sh
-set -eu
-base=$(dirname "$0")
-case "$1" in
- --version) echo offline ;;
- plugin)
- if test -d "$CODEX_HOME/plugins"; then
- echo '{"installed":[{"pluginId":"praxis@praxis","enabled":true,"version":"1.0.0","marketplaceSource":{"sourceType":"local","source":"/tmp/test"}}]}'
- else echo '{"installed":[]}'; fi ;;
- mcp) echo '[]' ;;
- sandbox)
- grep -q 'approval_policy = "never"' "$CODEX_HOME/config.toml"
- grep -q 'enabled = false' "$CODEX_HOME/config.toml"
- if test -f "$base/alter"; then echo 'bad=true' >> "$CODEX_HOME/config.toml"; fi
- echo isolated ;;
- exec)
- test -L "$CODEX_HOME/auth.json"
- test "$(git rev-list --count HEAD)" = 1
- test -z "$(git remote)"
- test ! -f roots.json
- test ! -d review
- test ! -f check.mjs
- echo "$PWD" >> "$base/calls"
- mkdir "$CODEX_HOME/sessions"
- log="$CODEX_HOME/sessions/one.jsonl"
- echo '{"type":"turn_context","payload":{"model":"offline-model","effort":"high"}}' > "$log"
- if test -d "$CODEX_HOME/plugins"; then
-   echo '{"payload":{"type":"message","role":"developer","content":[{"type":"input_text","text":"<skills_instructions>praxis:source-guidance</skills_instructions>"}]}}' >> "$log"
-   echo '{"payload":{"type":"message","role":"developer","content":[{"type":"input_text","text":"源码实现：按 /skills/source-guidance/SKILL.md 实现，交付前按 /skills/source-review/SKILL.md 审查。"}]}}' >> "$log"
- fi
- echo '{"type":"thread.started","thread_id":"mock-'$$'"}'
- case "$(cat)" in
- *只读审查*)
-  grep -Fq "\"$PWD\" = \"read\"" "$CODEX_HOME/config.toml"
-  test -f src/app/App.tsx
-  test ! -f first.txt
-  echo '[]' > "$4"
-  if test -f "$base/write"; then echo changed > first.txt; fi
-  if test -f "$base/index"; then git rm --cached -q index.html; fi
-  if test -f "$base/event"; then echo '{"type":"item.completed","item":{"type":"file_change"}}'; fi ;;
- *)
-  grep -Fq "\"$PWD\" = \"write\"" "$CODEX_HOME/config.toml"
-  test ! -f src/app/App.tsx
-  echo done > "$4"
-  echo first > first.txt ;;
- esac
- echo '{"type":"turn.completed","usage":{"input_tokens":22,"cached_input_tokens":3,"output_tokens":8}}' ;;
- *) exit 1 ;;
-esac
-`;
-
-function fixture(t) {
-  const root = fs.mkdtempSync(join(tmpdir(), 'offline-'));
-  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
-  const client = join(root, 'client');
-  const agent = join(root, 'codex');
-  const plugin = join(client, 'plugins/cache/praxis/praxis/1.0.0');
-  fs.mkdirSync(plugin, { recursive: true });
-  fs.writeFileSync(join(plugin, 'sample.md'), '固定包');
-  fs.writeFileSync(join(client, 'auth.json'), '{}');
-  fs.writeFileSync(
-    join(client, 'config.toml'),
-    '[hooks.state."praxis@praxis:hooks/hooks.json:user_prompt_submit:0:0"]\ntrusted_hash = "sha256:' +
-      'a'.repeat(64) +
-      '"\n',
-  );
-  fs.writeFileSync(agent, fake, { mode: 0o700 });
-  const settings = {
-    model: 'offline-model',
-    effort: 'high',
-    client: 'offline',
-    binary: sha256(fake),
-    node: sha256(fs.readFileSync(process.execPath)),
-    timeout: 15,
-    inputs: { [project]: fingerprint(materials(project).frozen) },
-  };
-  const product = { version: '1.0.0', digest: scan(plugin).digest };
-  function run(name, direction, group, extra = {}) {
-    const out = join(root, name);
-    const slot = { project, direction, group, repeat: 1 };
-    try {
-      return runPosition({
-        slot,
-        agent,
-        client,
-        out,
-        settings,
-        product: group === 'disabled' ? null : product,
-        ...extra,
-      });
-    } finally {
-      const error = join(out, 'error.txt');
-      if (fs.existsSync(error)) {
-        const kept = fs.readFileSync(error, 'utf8').split('\n保留现场 ')[1];
-        if (kept && kept.startsWith(join(fs.realpathSync(tmpdir()), 'session-')))
-          fs.rmSync(kept, { recursive: true, force: true });
-      }
-    }
-  }
-  return { root, run, product, settings };
-}
+import { scan } from '../evaluators/source/snapshot.mjs';
+import { fixture } from './offline-client.mjs';
+import { evidenceVersion } from './review-evidence.mjs';
+import {
+  partialUsage,
+  recoverSession,
+  runPosition,
+  sessionEvidence,
+  verifyPosition,
+  verifySessionLog,
+} from './session.mjs';
+import { preflightVerification, runVerification, verifyVerification } from './verification.mjs';
 
 test('实际提醒与技能目录分开核对，不能仅凭目录、重复提醒或其他角色放行', (t) => {
   const { root, settings } = fixture(t);
@@ -136,10 +42,41 @@ test('实际提醒与技能目录分开核对，不能仅凭目录、重复提�
   assert.throws(() => check(false, catalog), /实际提醒/);
 });
 
+test('独立复核从隔离 CODEX_HOME 归档，缺少实收材料时保留原件', (t) => {
+  const home = fs.mkdtempSync(join(tmpdir(), 'blind-'));
+  t.after(() => fs.rmSync(home, { recursive: true, force: true }));
+  const config = join(home, '.codex');
+  const options = { env: { HOME: home, CODEX_HOME: config } };
+  const settings = { model: 'offline-model', effort: 'high' };
+  const packet = '{"files":{"src/a.ts":"const ok = true;"}}\n';
+  const log = join(config, 'sessions/2026/12/29/trial.jsonl');
+  fs.mkdirSync(join(log, '..'), { recursive: true });
+  const save = (name) => {
+    const out = join(home, name);
+    fs.mkdirSync(out);
+    sessionEvidence(options, out, settings, false, packet);
+  };
+  assert.throws(() => save('missing'), /缺少唯一会话/);
+  const write = (role) => {
+    const records = [
+      { type: 'turn_context', payload: settings },
+      { type: 'response_item', payload: { type: 'message', role, content: [{ text: packet }] } },
+    ];
+    fs.writeFileSync(log, records.map((r) => JSON.stringify(r)).join('\n'));
+  };
+  write('assistant');
+  assert.throws(() => save('rejected'), /实收字节不符/);
+  assert.deepEqual(fs.readFileSync(join(home, 'rejected/session.jsonl')), fs.readFileSync(log));
+  write('user');
+  save('accepted');
+  assert.deepEqual(fs.readFileSync(join(home, 'accepted/session.jsonl')), fs.readFileSync(log));
+});
+
 test('模拟两组独立工作区与原答，预检不发题', (t) => {
   const { root, run } = fixture(t);
   const text = (file) => fs.readFileSync(join(root, file), 'utf8');
   run('check', 'review', 'stable', { preflight: true });
+  assert.equal(JSON.parse(text('check/hook-state.json')).state, 'available');
   assert(!fs.existsSync(join(root, 'calls')));
   const record = run('one', 'generation', 'disabled');
   assert.equal(record.tokens, 30);
@@ -165,6 +102,28 @@ test('模拟两组独立工作区与原答，预检不发题', (t) => {
   }
   fs.writeFileSync(join(root, 'two/answer.txt'), '替换原答');
   assert.throws(() => verifyPosition(join(root, 'two')), /原件变化/);
+});
+
+test('复制的信任记录不能代替当前工作区的 Hook 核验，异常时不得发题', (t) => {
+  const { root, run } = fixture(t);
+  for (const state of ['pending-trust', 'disabled', 'unknown']) {
+    fs.writeFileSync(join(root, 'hook-state'), state);
+    for (const preflight of [true, false]) {
+      const name = state + '-' + preflight;
+      assert.throws(() => run(name, 'generation', 'candidate', { preflight }), new RegExp(state));
+      assert(!fs.existsSync(join(root, name, 'events.jsonl')));
+    }
+  }
+  assert(!fs.existsSync(join(root, 'calls')));
+  run('control', 'generation', 'disabled', { preflight: true });
+});
+
+test('缺少启动提醒定义时，即使其他 Hook 可用也不能发题', (t) => {
+  const { root, run, plugin, product } = fixture(t);
+  fs.writeFileSync(join(plugin, 'hooks/hooks.json'), JSON.stringify({ hooks: { Stop: [] } }));
+  product.digest = scan(plugin).digest;
+  assert.throws(() => run('missing', 'generation', 'stable'), /UserPromptSubmit/);
+  assert(!fs.existsSync(join(root, 'calls')));
 });
 
 test('包、模型、输入或隔离配置不符时禁止发题', (t) => {
@@ -199,3 +158,180 @@ for (const [action, reason] of [
     assert(!fs.existsSync(join(root, 'case/seal.sha256')));
   });
 }
+
+function batchFixture(t, direction = 'generation') {
+  const { root, client, agent, product, settings } = fixture(t);
+  const slot = { project: 'admin-web', direction, group: 'stable', repeat: 1 };
+  settings.reviewer = { model: settings.model, effort: settings.effort, timeout: 15 };
+  settings.evidenceVersion = evidenceVersion;
+  const plan = {
+    slots: [slot],
+    settings,
+    products: { stable: product },
+    budget: { verification: 1 },
+  };
+  const out = join(root, 'subject');
+  const options = { slot, settings, agent, client, product, plan, out };
+  const blind = { ...options, position: 0, ordinal: 0, subject: out, out: join(root, 'blind') };
+  function inspect() {
+    return verifyVerification(blind.out, out, plan, 0, 0);
+  }
+  return { root, options, blind, inspect };
+}
+
+function retainedSite(t, out) {
+  const site = JSON.parse(fs.readFileSync(join(out, 'site.json'), 'utf8'));
+  assert.equal(site.owner, fs.realpathSync(out));
+  assert(site.scratch.startsWith(join(fs.realpathSync(tmpdir()), 'session-')));
+  t.after(() => fs.rmSync(site.scratch, { recursive: true, force: true }));
+  return site;
+}
+
+test('生成按责任逐项盲核，预检不调用，先核实每份复核的归属', (t) => {
+  const { root, options, blind, inspect } = batchFixture(t);
+  const preflight = preflightVerification({ ...options, out: join(root, 'preflight') });
+  assert.equal(preflight.product, null);
+  assert(!fs.existsSync(join(root, 'calls')));
+  const author = runPosition(options);
+  const examiner = runVerification(blind);
+  const { packet, record, answer, binding } = inspect();
+  assert.equal(binding.verification.author, author.session);
+  assert.notEqual(record.session, author.session);
+  assert.equal(record.role, 'verification');
+  assert.deepEqual(record, examiner);
+  assert.equal(packet.files['first.txt'], 'first\n');
+  assert(!('group' in packet));
+  assert.equal(answer.judgments.length, 20);
+  assert.equal(answer.judgments[0].rule, 'WR-13');
+  assert.equal(answer.judgments[0].conformance, 'UNKNOWN');
+  assert.throws(() => verifyVerification(blind.out, options.out, options.plan, 0, 1), /序号/);
+  assert.equal(new Set(fs.readFileSync(join(root, 'calls'), 'utf8').trim().split('\n')).size, 2);
+});
+
+test('多条审查发现保持原答顺序，每条只收一票，不能用责任编号拼接', (t) => {
+  const { root, options, blind, inspect } = batchFixture(t, 'review');
+  const original = [
+    { reason: '甲', locations: ['src/app/App.tsx:8'] },
+    { reason: '乙', locations: ['src/app/App.tsx:9'] },
+  ];
+  fs.writeFileSync(join(root, 'findings'), JSON.stringify(original));
+  runPosition(options);
+  runVerification(blind);
+  const { packet, answer } = inspect();
+  assert.deepEqual(packet.answer, original);
+  assert.deepEqual(
+    answer.judgments.map((vote) => vote.finding),
+    [0, 1],
+  );
+  assert.deepEqual(
+    answer.judgments.map((vote) => vote.root),
+    ['R1', 'R1'],
+  );
+  fs.writeFileSync(join(root, 'duplicate'), '');
+  blind.out = join(root, 'bad');
+  runVerification(blind);
+  assert.throws(inspect, /原答索引/);
+});
+
+for (const [fault, reason] of [
+  ['truncate', /实收字节/],
+  ['tool', /读取越界/],
+]) {
+  test('独立复核证据不足，保留消耗和现场 ' + fault, (t) => {
+    const { root, options, blind } = batchFixture(t);
+    runPosition(options);
+    fs.writeFileSync(join(root, fault), '');
+    assert.throws(() => runVerification(blind), reason);
+    const site = retainedSite(t, blind.out);
+    assert(!fs.existsSync(join(blind.out, 'seal.sha256')));
+    assert(!fs.lstatSync(join(site.home, '.codex/auth.json'), { throwIfNoEntry: false }));
+    assert(fs.existsSync(join(blind.out, 'session.jsonl')));
+    assert.equal(partialUsage(blind.out).tokens, 30);
+    assert.throws(() => recoverSession(blind.out), reason);
+    assert.equal(fs.readFileSync(join(root, 'calls'), 'utf8').trim().split('\n').length, 2);
+  });
+}
+
+test('归档中断后复核原件，只补缺失归档，重复恢复不发题', (t) => {
+  const { root, options } = batchFixture(t);
+  const original = fs.copyFileSync;
+  const interrupted = t.mock.method(fs, 'copyFileSync', (source, target, ...args) => {
+    if (target.startsWith(join(options.out, 'session.jsonl.pending-'))) {
+      fs.writeFileSync(target, '未完成');
+      throw Error('模拟归档中断');
+    }
+    return original(source, target, ...args);
+  });
+  assert.throws(() => runPosition(options), /模拟归档中断/);
+  interrupted.mock.restore();
+  const site = retainedSite(t, options.out);
+  const first = recoverSession(options.out);
+  assert.equal(first.record.tokens, 30);
+  assert(!fs.existsSync(site.scratch));
+  assert.deepEqual(recoverSession(options.out), first);
+  assert.equal(fs.readFileSync(join(root, 'calls'), 'utf8').trim().split('\n').length, 1);
+});
+
+test('交付复制中断不发布残件，封存后未清理可继续收尾，原件不变', (t) => {
+  const { root, options } = batchFixture(t);
+  const original = fs.cpSync;
+  const interrupted = t.mock.method(fs, 'cpSync', (source, target, ...args) => {
+    if (target.startsWith(join(options.out, 'source.pending-'))) {
+      fs.mkdirSync(target);
+      fs.writeFileSync(join(target, 'first.txt'), '未完成');
+      throw Error('模拟复制中断');
+    }
+    return original(source, target, ...args);
+  });
+  assert.throws(() => runPosition(options), /模拟复制中断/);
+  interrupted.mock.restore();
+  const site = retainedSite(t, options.out);
+  assert(!fs.existsSync(join(options.out, 'source')));
+  const remove = fs.rmSync;
+  const cleanup = t.mock.method(fs, 'rmSync', (target, ...args) => {
+    if (target === site.scratch) throw Error('模拟清理中断');
+    return remove(target, ...args);
+  });
+  assert.throws(() => recoverSession(options.out), /模拟清理中断/);
+  cleanup.mock.restore();
+  const before = scan(options.out).digest;
+  const sealed = verifyPosition(options.out);
+  assert.equal(fs.readFileSync(join(options.out, 'source/first.txt'), 'utf8'), 'first\n');
+  assert.deepEqual(recoverSession(options.out), sealed);
+  assert.equal(scan(options.out).digest, before);
+  assert(!fs.existsSync(site.scratch));
+  assert.equal(fs.readFileSync(join(root, 'calls'), 'utf8').trim().split('\n').length, 1);
+});
+
+test('中断按响应去重，保留交付，不清理活动或不属于本场的登录链接', (t) => {
+  const { root, options } = batchFixture(t);
+  fs.writeFileSync(join(root, 'abort'), '');
+  assert.throws(() => runPosition(options), /客户端异常/);
+  const site = retainedSite(t, options.out);
+  const usage = partialUsage(options.out);
+  assert(fs.existsSync(join(options.out, 'session.jsonl')));
+  assert.equal(usage.tokens, 14);
+  assert.equal(usage.uncachedInput, 4);
+  assert.equal(fs.readFileSync(join(options.out, 'source/first.txt'), 'utf8'), 'partial\n');
+  const auth = join(site.home, '.codex/auth.json');
+  fs.symlinkSync(join(root, 'foreign'), auth);
+  assert.throws(() => recoverSession(options.out), /归属变化/);
+  assert.equal(fs.readlinkSync(auth), join(root, 'foreign'));
+  fs.unlinkSync(auth);
+  fs.symlinkSync(site.login, auth);
+  fs.unlinkSync(join(options.out, 'exit.json'));
+  fs.writeFileSync(join(options.out, 'native.pid'), String(process.pid));
+  assert.throws(() => recoverSession(options.out), { code: 'SESSION_RUNNING' });
+  assert.equal(fs.readlinkSync(auth), site.login);
+  fs.writeFileSync(join(options.out, 'native.pid'), '2147483647');
+  assert.throws(() => recoverSession(options.out), /exit.json/);
+  assert(!fs.lstatSync(auth, { throwIfNoEntry: false }));
+  assert(!fs.existsSync(join(options.out, 'seal.sha256')));
+  assert.equal(partialUsage(options.out).tokens, 14);
+  fs.renameSync(join(options.out, 'session.jsonl'), join(root, 'saved.jsonl'));
+  fs.renameSync(site.scratch, join(root, 'lost-site'));
+  const gap = partialUsage(options.out);
+  assert.equal(gap.session, usage.session);
+  assert.equal(gap.tokens, undefined);
+  assert.match(gap.usageGap, /ENOENT/);
+});

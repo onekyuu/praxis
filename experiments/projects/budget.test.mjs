@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { fingerprint } from '../evaluators/source/snapshot.mjs';
 import { schedule } from './schedule.mjs';
-import { nextPosition } from './budget.mjs';
+import { balances, batchBudget, nextPosition, prepareBudget, recordCharge } from './budget.mjs';
 
 function fixture() {
   const slots = schedule({ purpose: 'baseline', seed: '1a'.repeat(32) });
@@ -143,4 +143,100 @@ test('缺授权、重复费用、缺测、超时、超支和剩余容量不足�
     modify(input);
     assert.throws(input.check, reason);
   }
+});
+
+test('新批次允许跨项目乱序结算，未结的每场受测和复核只预留一次', () => {
+  const { plan, approval, ledger, entries, check } = fixture();
+  const { reserved } = prepareBudget(plan);
+  const { humanSeconds, ...limits } = plan.budget.limits;
+  assert.deepEqual(reserved, limits);
+  assert.throws(() => batchBudget(plan, null, ledger), /授权/);
+  entries.push(
+    { ...entries[0], position: 6, role: plan.slots[6].direction, session: 'mock-6' },
+    { ...entries[0], position: 2, role: plan.slots[2].direction, session: 'mock-2' },
+    {
+      ...entries[0],
+      ...plan.budget.forecast.verification,
+      position: 6,
+      role: 'verification',
+      ordinal: 0,
+      session: 'check-6',
+    },
+  );
+  assert.throws(check, /位置重复、缺失/);
+  const result = batchBudget(plan, approval, ledger);
+  assert.deepEqual(result.spent, {
+    sessions: 5,
+    tokens: 440,
+    uncachedInput: 260,
+    toolEvents: 18,
+    seconds: 45,
+    humanSeconds: 12,
+  });
+  assert.deepEqual(result.reserved, {
+    sessions: 91,
+    tokens: 6280,
+    uncachedInput: 3580,
+    seconds: 675,
+    toolEvents: 270,
+  });
+  entries.at(-1).position = 5;
+  assert.throws(() => batchBudget(plan, approval, ledger), /未绑定/);
+  entries.at(-1).position = 6;
+  entries.at(-1).tokens += 2;
+  assert.throws(() => batchBudget(plan, approval, ledger), /待结复核/);
+  assert.equal(balances(plan, ledger).spent.tokens, 442);
+});
+
+test('重复通知不增加费用，冲突凭据不覆盖原件', () => {
+  const { ledger, entries } = fixture();
+  const original = structuredClone(ledger);
+  assert.equal(recordCharge(ledger, { ...entries[0] }), false);
+  assert.throws(() => recordCharge(ledger, { ...entries[0], tokens: 99 }), /冲突/);
+  assert.throws(() => recordCharge(ledger, { ...entries[0], session: 'another' }), /冲突/);
+  assert.throws(() => recordCharge(ledger, { ...entries[0], position: 8 }), /会话重复/);
+  assert.deepEqual(ledger, original);
+});
+
+test('部分费用仅抵扣同一任务预留，完整凭据补齐后替换下界', () => {
+  const { plan, approval, ledger, entries } = fixture();
+  const complete = entries.pop();
+  const partial = {
+    position: 1,
+    role: complete.role,
+    session: complete.session,
+    status: 'interrupted',
+    tokens: 45,
+  };
+  assert.equal(recordCharge(ledger, partial), true);
+  assert.throws(() => batchBudget(plan, approval, ledger), /中断/);
+  const { spent, reserved, incomplete } = balances(plan, ledger);
+  assert.equal(spent.sessions, 2);
+  assert.equal(spent.tokens, 145);
+  assert.equal(reserved.tokens, 6575);
+  assert.equal(reserved.sessions, 94);
+  assert.equal(reserved.toolEvents, 284);
+  assert.deepEqual(incomplete, ['status', 'uncachedInput', 'toolEvents', 'seconds']);
+  assert.throws(() => recordCharge(ledger, { ...complete, tokens: 40, uncachedInput: 10 }), /冲突/);
+  assert.equal(recordCharge(ledger, complete), true);
+  assert.equal(entries.length, 2);
+  assert.equal(batchBudget(plan, approval, ledger).spent.tokens, 200);
+});
+
+test('无会话号的缺测记录保留未决预留，已知超支不能挤占其他位置', () => {
+  const { plan, ledger, entries } = fixture();
+  entries.length = 0;
+  recordCharge(ledger, {
+    role: plan.slots[0].direction,
+    position: 0,
+    status: 'interrupted',
+    tokens: 122,
+  });
+  const { spent, reserved, incomplete } = balances(plan, ledger);
+  assert.equal(spent.sessions, null);
+  assert.equal(spent.seconds, null);
+  assert.equal(spent.tokens, 122);
+  assert.equal(reserved.tokens, 6620);
+  assert.equal(reserved.sessions, 96);
+  assert(incomplete.includes('sessions'));
 });
