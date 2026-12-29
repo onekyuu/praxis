@@ -3,14 +3,19 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { inspectAdmin, checkReplay, responsibilities } from './admin-web.mjs';
-import { analyzer, readBatch, readSeal, saveBatch } from './batch.mjs';
+import { analyzer, batchJSON, readBatch, readSeal, saveBatch } from './batch.mjs';
 import { calibrate } from './calibrate.mjs';
 import { indexProject, parserVersions } from './project.mjs';
 import { report } from './report.mjs';
 import { scoreReview } from './review-score.mjs';
-import { scoreGeneration } from './generation-score.mjs';
+import { generationSources, scoreGeneration } from './generation-score.mjs';
 import { generationTargets } from '../../projects/generation.mjs';
 import { frozenMaterials } from '../../projects/inputs.mjs';
+import {
+  evidenceVersion,
+  previousEvidenceVersion,
+  verificationPacket,
+} from '../../projects/review-evidence.mjs';
 import { coveredRules, dimension } from '../../projects/capabilities.mjs';
 import { loadCalibration, readCalibration, scoringCriteria } from '../../projects/calibration.mjs';
 import { script } from './scripts.mjs';
@@ -165,8 +170,26 @@ function evaluateTarget(registration, dir, frozen) {
       conventions: frozen.conventions,
     }),
   };
+  const version = frozen.conditions?.evidenceVersion;
+  const current = version === evidenceVersion;
+  const revised = current || version === previousEvidenceVersion;
+  assert(version === undefined || version === 'project-evidence-v2.1' || revised, '未知取证判据');
+  if (revised)
+    assert(
+      ['project-generation-v1', 'project-review-v2'].includes(frozen.version),
+      '取证版本不适用',
+    );
+  const packets = {};
+  function prepareVerification(rows, reviews, submission) {
+    if (!revised) return;
+    const packet = verificationPacket(frozen.project, snapshot.files, rows, submission, version);
+    packets.verification = packet;
+    results.packetDigest = sha256(batchJSON(packet));
+    for (const review of reviews)
+      assert.equal(review.packetDigest, results.packetDigest, '复核实收材料摘要不符');
+  }
   if (frozen.version === 'project-generation-v1') {
-    const input = frozenMaterials(frozen.project);
+    const input = frozenMaterials(frozen.project, current ? undefined : 2);
     assert.equal(frozen.input, fingerprint(input.frozen), '生成题版不符');
     const calibration = frozen.calibration ? readCalibration(frozen.calibration) : null;
     assert.equal(frozen.criteria, scoringCriteria(calibration), '生成判据变化');
@@ -184,11 +207,7 @@ function evaluateTarget(registration, dir, frozen) {
       '禁止自评或复用校准会话',
     );
     const eligible = coveredRules(groups);
-    const parsed = new Map(
-      index.files
-        .filter((file) => file.status === 'parsed')
-        .map(({ file }) => [file, snapshot.files.get(file)]),
-    );
+    prepareVerification(expected, opinions);
     const stack = { 'commerce-web': 'next', 'business-api': 'python', 'workspace-cli': 'rust' }[
       frozen.project
     ];
@@ -203,7 +222,7 @@ function evaluateTarget(registration, dir, frozen) {
         authorizedSessions,
         eligible: unavailable ? new Set() : eligible,
       },
-      { digest: snapshot.digest, files: parsed },
+      generationSources(snapshot, index.files, revised),
     );
     results.generation = {
       ...scored,
@@ -214,6 +233,10 @@ function evaluateTarget(registration, dir, frozen) {
     };
   }
   if (frozen.version === 'project-review-v1' || frozen.version === 'project-review-v2') {
+    if (current) {
+      const input = frozenMaterials(frozen.project);
+      assert.equal(frozen.input, fingerprint(input.frozen), '审查题版不符');
+    }
     const roots = readSeal(dir, 'roots');
     assert.equal(fingerprint(roots), frozen.roots, '预设审查根因摘要变化');
     if (frozen.version === 'project-review-v1')
@@ -229,9 +252,13 @@ function evaluateTarget(registration, dir, frozen) {
     const answer = fs.existsSync(path.join(dir, 'answer.json')) ? readSeal(dir, 'answer') : null;
     const checks = fs.existsSync(path.join(dir, 'checks.json')) ? readSeal(dir, 'checks') : [];
     const { target, comparison } = frozen;
-    results.review = scoreReview({ target, comparison, roots, answer, checks }, snapshot);
+    prepareVerification(roots, checks, { comparison, answer });
+    results.review = scoreReview(
+      { target, comparison, roots, answer, checks, requireRefutation: revised },
+      snapshot,
+    );
   }
-  return { results };
+  return { results, packets };
 }
 
 if (import.meta.main) {

@@ -5,8 +5,10 @@ import fs from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
 import { fingerprint, inside, scan, sha256 } from './snapshot.mjs';
+import { readSeal } from './batch.mjs';
 import { assemble, frozenMaterials, projects } from '../../projects/inputs.mjs';
 import { scoringCriteria } from '../../projects/calibration.mjs';
+import { evidenceVersion, reviewRoots } from '../../projects/review-evidence.mjs';
 
 test('干净检出可离线走通三个入口，报告可回查，复算不覆盖输入或已有批次', (t) => {
   const experiments = join(import.meta.dirname, '../..');
@@ -38,6 +40,27 @@ test('干净检出可离线走通三个入口，报告可回查，复算不覆�
     for (const [, link] of report.matchAll(/\]\(([^)]+)\)/g))
       assert(fs.existsSync(join(folder, link)), link);
     return { json: JSON.parse(text), report, digest: sha256(text) };
+  }
+
+  function checkReceipts(input, output, key, opinion, packetDigest) {
+    const packet = readSeal(dir(input + 1), 'verification');
+    assert.equal(sha256(fs.readFileSync(join(dir(input + 1), 'verification.json'))), packetDigest);
+    assert.ok(packet.files['uv.lock']);
+    delete packet.files['uv.lock'];
+    const omitted = sha256(JSON.stringify(packet, null, 2) + '\n');
+    for (const [change, error] of [
+      [{ packetDigest: undefined }, /实收材料摘要/],
+      [{ packetDigest: omitted }, /实收材料摘要/],
+      [{ digest: omitted }, /评审材料摘要|盲核输入摘要/],
+    ]) {
+      seal(input, key, [{ ...opinion, packetDigest, ...change }]);
+      const rejected = run('evaluate', input, output);
+      assert.equal(rejected.status, 2);
+      assert.match(rejected.stderr, error);
+      assert(!fs.existsSync(dir(output)));
+    }
+    seal(input, key, [{ ...opinion, packetDigest }]);
+    return result('evaluate', input, output).json;
   }
 
   const control = result('calibrate', 1);
@@ -136,6 +159,7 @@ test('干净检出可离线走通三个入口，报告可回查，复算不覆�
     },
   ]);
   const located = result('evaluate', 8, 9);
+  assert(!fs.existsSync(join(dir(9), 'verification.json')));
   assert.match(located.report, /LOCATED.*booking.ts:1/);
   fs.mkdirSync(dir(10));
   seal(10, 'comparison', {
@@ -161,17 +185,34 @@ test('干净检出可离线走通三个入口，报告可回查，复算不覆�
       project,
       synthetic: true,
       author: 'synthetic-author',
+      authorizedSessions: ['synthetic-reviewer'],
       target: scan(source).digest,
       input: fingerprint(frozenMaterials(project).frozen),
       criteria: scoringCriteria(null),
+      conditions: { evidenceVersion },
     };
     seal(n, 'frozen', frozen);
     const { json, report, digest } = result('evaluate', n, n + 1);
+    const packet = readSeal(dir(n + 1), 'verification');
+    assert.deepEqual(packet.files, Object.fromEntries(frozenMaterials(project).review));
+    assert(!('answer' in packet));
     assert.match(report, /源码生成/);
     assert.match(report, /缺少预期位置/);
     assert(json.generation.rows.every((r) => r.status === 'UNKNOWN' && r.missing));
     count += json.generation.rows.length;
     baseline.push({ batch: batch(n + 1), sha256: digest });
+    if (project === 'business-api') {
+      const { target, criteria } = frozen;
+      const opinion = {
+        session: 'synthetic-reviewer',
+        source: '独立只读',
+        digest: fingerprint({ target, criteria, expected: json.generation.expected }),
+        judgments: [],
+      };
+      const { generation } = checkReceipts(n, 25, 'opinions', opinion, json.packetDigest);
+      assert.equal(generation.opinions.length, 1);
+      assert.deepEqual(generation.rows, json.generation.rows);
+    }
   }
   assert.equal(count, 76);
   fs.mkdirSync(dir(20));
@@ -180,4 +221,100 @@ test('干净检出可离线走通三个入口，报告可回查，复算不覆�
     result('compare', 20, 21).json.baseline.totals.reduce((n, r) => n + r.missing, 0),
     76,
   );
+
+  const files = join(dir(22), 'source');
+  fs.mkdirSync(files, { recursive: true });
+  const api = 'business-api';
+  const { tree } = assemble({ project: api, direction: 'review' }, files);
+  const references = reviewRoots(api);
+  const claim = [{ reason: '锁中 Python 版本约束可能影响安装', locations: ['uv.lock:3'] }];
+  const request = { target: tree, comparison: '整树', roots: references, answer: claim };
+  seal(22, 'frozen', {
+    version: 'project-review-v2',
+    project: api,
+    input: fingerprint(frozenMaterials(api).frozen),
+    target: tree,
+    comparison: request.comparison,
+    roots: fingerprint(references),
+    conditions: { evidenceVersion },
+  });
+  seal(22, 'roots', references);
+  seal(22, 'answer', claim);
+  const { packetDigest } = result('evaluate', 22, 23).json;
+  const packet = readSeal(dir(23), 'verification');
+  assert.deepEqual(packet.answer, claim);
+  assert.equal(packet.files['uv.lock'], fs.readFileSync(join(files, 'uv.lock'), 'utf8'));
+  assert(packet.tasks.every((r) => !('variant' in r || 'root' in r || 'cause' in r)));
+  const check = {
+    session: 'reviewer',
+    source: '独立只读',
+    digest: fingerprint(request),
+    judgments: [
+      {
+        finding: 0,
+        verdict: 'unrelated',
+        root: '-',
+        locations: claim[0].locations,
+        cause: '解释器版本不属于预设的业务责任',
+        applicability: '锁校验',
+        impact: '影响安装',
+        counterevidence: '不同写法可能兼容',
+      },
+    ],
+  };
+  const { review } = checkReceipts(22, 24, 'checks', check, packetDigest);
+  assert.deepEqual(review.disputes, []);
+
+  // 两侧即使同时漏掉角色例外，也必须从独立封存的责任清单发现缺项。
+  const staff = 'admin-web';
+  const workspace = join(dir(26), 'source');
+  fs.mkdirSync(workspace, { recursive: true });
+  const current = assemble({ project: staff, direction: 'review' }, workspace);
+  const keys = reviewRoots(staff);
+  const frozen = {
+    version: 'project-review-v2',
+    synthetic: true,
+    project: staff,
+    input: current.identity,
+    target: current.tree,
+    comparison: '整树',
+    roots: fingerprint(keys),
+    conditions: {
+      evidenceVersion,
+      requirements: '需求',
+      start: '起点',
+      tools: '离线',
+      client: '本机',
+      model: '合成',
+      effort: '合成',
+      permissions: '只读',
+      timeout: 60,
+      criteria: '判据',
+    },
+  };
+  seal(26, 'roots', keys);
+  seal(26, 'answer', []);
+  seal(26, 'frozen', { ...frozen, input: fingerprint(frozenMaterials(staff, 2).frozen) });
+  assert.match(run('evaluate', 26, 27).stderr, /审查题版/);
+  assert(!fs.existsSync(dir(27)));
+  seal(26, 'frozen', frozen);
+  const complete = result('evaluate', 26, 27).json;
+  const trimmed = complete.review.rows.filter((row) => row.root !== 'role-display');
+  assert.equal(trimmed.length, keys.length - 1);
+  fs.mkdirSync(dir(28));
+  seal(28, 'results', { ...complete, review: { ...complete.review, rows: trimmed } });
+  const sample = {
+    batch: batch(28),
+    sha256: sha256(fs.readFileSync(join(dir(28), 'results.json'))),
+  };
+  fs.mkdirSync(dir(29));
+  seal(29, 'comparison', {
+    version: 'source-comparison-v1',
+    baseline: [sample],
+    candidate: [sample],
+  });
+  assert.equal(run('compare', 29, 30).status, 1);
+  const blocked = JSON.parse(fs.readFileSync(join(dir(30), 'results.json'), 'utf8'));
+  assert.equal(blocked.outcome.goalMet, false);
+  assert(blocked.blockers.some((row) => /JS-06.*双方均缺少/.test(row)));
 });

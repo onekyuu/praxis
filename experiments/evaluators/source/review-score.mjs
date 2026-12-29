@@ -28,7 +28,10 @@ function validateLocations({ root, locations, anchors = locations, equivalents =
   }
 }
 
-export function scoreReview({ target, comparison, roots, answer, checks = [] }, snapshot) {
+export function scoreReview(
+  { target, comparison, roots, answer, checks = [], requireRefutation = true },
+  snapshot,
+) {
   assert(text(target) && target === snapshot.digest, '审查目标树不符');
   assert(text(comparison) && Array.isArray(roots) && roots.length, '缺少比较点或预设根因');
   const digest = fingerprint({ target, comparison, roots, answer });
@@ -52,8 +55,7 @@ export function scoreReview({ target, comparison, roots, answer, checks = [] }, 
       const affected = new Set(
         ballots.flatMap((b) => [b?.root, b?.control]).filter((id) => registry.has(id)),
       );
-      const root = registry.get(first?.root);
-      const decision = verifyFinding(original, ballots, snapshot.files, root);
+      const decision = verifyFinding(original, ballots, snapshot.files, registry);
       if (decision === 'unknown' || decision === 'conflict') {
         // 未能归属的发现可能属于任一预设责任，不能默认为无发现。
         if (!affected.size || ballots.includes(undefined))
@@ -66,13 +68,21 @@ export function scoreReview({ target, comparison, roots, answer, checks = [] }, 
           reason: conflict ? '独立盲核结论冲突，需人工裁决' : '原答或独立复核证据不足',
         });
       } else if (decision === 'match') {
-        root.findings.push(finding);
+        registry.get(first.root).findings.push(finding);
       } else if (decision === 'extra') {
-        assert(text(first.root) && !root, '额外发现不能复用预设根因');
+        assert(text(first.root) && !registry.has(first.root), '额外发现不能复用预设根因');
         if (first.control !== undefined) {
           const control = registry.get(first.control);
           assert(control && control.variant !== 'fail', '额外发现指向无效对照');
-          control.invalidated = true;
+          // 额外缺陷成立，并不自动推翻同处的合规或例外前提。
+          if (requireRefutation && ballots.some((vote) => !text(vote.refutation))) {
+            disputes.push({
+              finding,
+              roots: [control.root],
+              manual: false,
+              reason: '未说明额外发现如何推翻该对照的适用前提',
+            });
+          } else control.invalidated = true;
         }
         if (!extras.has(first.root)) extras.set(first.root, { root: first.root, findings: [] });
         extras.get(first.root).findings.push(finding);
@@ -104,7 +114,7 @@ export function scoreReview({ target, comparison, roots, answer, checks = [] }, 
   };
 }
 
-function verifyFinding(original, ballots, files, root) {
+function verifyFinding(original, ballots, files, registry) {
   const [first] = ballots;
   if (
     !first ||
@@ -122,6 +132,12 @@ function verifyFinding(original, ballots, files, root) {
       !validSites(vote.locations, files)
     )
       return 'unknown';
+    // 每份意见先按自己指向的责任核实证据，缺证不交人工裁决。
+    if (vote.verdict === 'match') {
+      const root = registry.get(vote.root);
+      if (!root || !cites(vote.locations, root)) return 'unknown';
+    }
+    if (vote.verdict === 'extra' && !covers(original.locations, vote.locations)) return 'unknown';
   }
   if (
     ballots.some(
@@ -132,13 +148,6 @@ function verifyFinding(original, ballots, files, root) {
     )
   )
     return 'conflict';
-  if (first.verdict === 'match' && (!root || ballots.some((vote) => !cites(vote.locations, root))))
-    return 'unknown';
-  if (
-    first.verdict === 'extra' &&
-    ballots.some((vote) => !covers(original.locations, vote.locations))
-  )
-    return 'unknown';
   return first.verdict;
 }
 

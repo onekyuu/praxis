@@ -18,11 +18,21 @@ export const subjects = projects.flatMap((project) =>
   Object.keys(prompts).map((direction) => ({ project, direction })),
 );
 
-export function materials(project) {
+// v3 增补业务条件。原题及其封存文件继续供旧批次复查。
+const clarifications = {
+  'admin-web':
+    '部门改名时，待保存名称和其他部门的名称都去除首尾空白后比较，排除当前部门自身。人员与部门的草稿仍各自保存、取消和切换。角色选项来自可替换的角色清单，显示和保存时须保留所选角色的原值，包括连续空格。',
+  'commerce-web':
+    '导航已提交且购物车不再是当前页面时，才算离开购物车。仅点击链接、导航仍在等待或被取消时不算离开。离页时仍未完成的确认随后不得创建订单、清空购物车或触发跳转，返回购物车后该次确认也不能重新生效。',
+};
+
+export function materials(project, version = Object.hasOwn(clarifications, project) ? 3 : 2) {
   assert(projects.includes(project), '未知项目');
+  assert(version === 2 || (version === 3 && Object.hasOwn(clarifications, project)), '未知题版');
   const root = inside(import.meta.dirname, project);
   const read = (name) => fs.readFileSync(inside(root, name), 'utf8');
-  const requirements = read('requirements.md');
+  const requirements =
+    read('requirements.md') + (version === 3 ? '\n' + clarifications[project] + '\n' : '');
   const conventions = read('conventions.md');
   const seed = scan(inside(root, 'seed'));
   const overlay = scan(inside(root, 'review'));
@@ -36,8 +46,13 @@ export function materials(project) {
   );
   for (const { file } of dependencies) assert(!overlay.files.has(file), '审查不得替换依赖清单或锁');
   const review = new Map([...seed.files, ...overlay.files]);
+  if (project === 'commerce-web' && version === 3) {
+    // 新正对照在页面移除的提交阶段就让请求失效，避免依赖被动清理的调度时机。
+    const cart = 'src/app/cart/page.tsx';
+    review.set(cart, review.get(cart).replaceAll(/\buseEffect\b/g, 'useLayoutEffect'));
+  }
   const frozen = {
-    version: 2,
+    version,
     generation: fingerprint(generationTargets(project)),
     requirements: sha256(requirements),
     conventions: sha256(conventions),
@@ -50,9 +65,10 @@ export function materials(project) {
   return { requirements, conventions, seed: seed.files, review, roots, frozen };
 }
 
-export function frozenMaterials(project) {
-  const input = materials(project);
-  const seal = inside(import.meta.dirname, project + '/frozen.json');
+export function frozenMaterials(project, version) {
+  const input = materials(project, version);
+  const name = input.frozen.version === 3 ? 'frozen-v3.json' : 'frozen.json';
+  const seal = inside(import.meta.dirname, project + '/' + name);
   assert.deepEqual(
     input.frozen,
     JSON.parse(fs.readFileSync(seal, 'utf8')),

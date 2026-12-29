@@ -63,6 +63,10 @@ export function readSeal(directory, name) {
   return JSON.parse(data);
 }
 
+export function batchJSON(value) {
+  return JSON.stringify(value, null, 2) + '\n';
+}
+
 export function saveBatch(name, results, report, materials = {}) {
   const [project, target] = batchName(name).split('/');
   let parent = experiments;
@@ -74,9 +78,9 @@ export function saveBatch(name, results, report, materials = {}) {
   fs.mkdirSync(dir, { mode: 0o700 });
   for (const [key, value] of Object.entries({ results, ...materials })) {
     assert(/^[a-z0-9-]+$/.test(key), '无效材料编号');
-    const data = JSON.stringify(value, null, 2) + '\n';
+    const data = batchJSON(value);
     fs.writeFileSync(path.join(dir, key + '.json'), data, { flag: 'wx' });
-    if (key === 'authorization')
+    if (key === 'authorization' || key === 'verification')
       fs.writeFileSync(path.join(dir, key + '.sha256'), sha256(data) + '\n', { flag: 'wx' });
   }
   fs.writeFileSync(path.join(dir, 'report.md'), report, { flag: 'wx' });

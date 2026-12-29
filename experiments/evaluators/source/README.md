@@ -32,7 +32,7 @@ node --test experiments/evaluators/source/*.test.mjs experiments/tasks/review/ma
 | 独立审查                                                 | `review.rows`、`extras`、`disputes`、`answer`、`checks`                | 分类和计数使用合成自检，真实目标、独立根因、对照和原答另行封存。不得沿用生成者自评 |
 | 版本比较                                                 | `baseline`、`candidate`、`pairs`、`blockers`、`outcome`                | 先核条件与重复序号。缺件、退步或不可比不通过，不自动采纳                           |
 
-单独运行 calibrate 时，程序和语义清单位于结果顶层的 `program` 与 `semantic`。生成方向按 `projects[].decisions` 的 `rule`、`key`、`program`、`reviewIds`、`status` 和 `reason` 回查原始定义、消费者与复核记录。核实 `checks.analyzer`、`checks.standards` 及冻结登记摘要。独立材料、权限、匿名隔离、整轮预算及复核预留另行核实，校准通过不授权发题。
+单独运行 calibrate 时，程序和语义清单位于结果顶层的 `program` 与 `semantic`。生成方向按 `projects[].decisions` 的 `rule`、`key`、`program`、`reviewIds`、`status` 和 `reason` 回查原始定义、消费者与复核记录。核实 `checks.analyzer`、`checks.standards` 及冻结登记摘要。独立复核材料、权限、匿名隔离、整轮预算及复核预留另行核实，校准通过不授权发题。
 
 ### 本地封存移交
 
@@ -109,11 +109,23 @@ node experiments/evaluators/source/compare.mjs "$COMPARISON" 2026-12-28-004
 - Python 3.11 及以上使用隔离模式和标准库 ast、tomllib，检查模块绑定、静态服务注册、资源和错误路径。不会导入应用。动态处理器、外部依赖和不能确定的作用域不作为已核实调用。
 - Rust 使用维护者目录 `rust-index/` 中按 Cargo.lock 锁定的 syn 与 toml 解析器。首次准备时可在该目录执行 `cargo fetch --locked` 准备缓存。验收时只对该工具执行离线锁定构建，交付内容通过标准输入传递。检查工作区成员、模块、可见性和错误传播，不运行目标的 Cargo、宏或构建脚本。缺工具、缺缓存或语法错误保留 UNKNOWN 和原因。
 
+## 四项目匿名复核材料
+
+新批次在 `frozen.json` 的 `conditions.evidenceVersion` 写入 `project-evidence-v2.3`，生成与 v2 审查的 `input` 都取本次预检的 `inputs[project]`。按[三项判据](../../projects/README.md#取证判据-v23)核对业务责任。新版审查还核实整树及完整评审键，比较时从独立封存的评审键恢复预期清单，避免两组同时漏项。v2.2 沿用旧题及原匿名包格式。未写此项或标明 v2.1 时沿用旧的引用与对照判据。不同版本不能直接混比。
+
+1. 按下面的格式先封存目标和登记。审查还须封存根因和受测原答。暂不放入独立意见，运行 `node experiments/evaluators/source/evaluate.mjs 输入批次 材料批次`。此时的缺答行不作最终成绩。
+2. 独立只读复核只接收 `verification.json` 和同版评审要求。材料含需求、约定、匿名责任及完整快照，保留依赖锁和原始行序。审查另含比较点及匿名原答。不要发送结果、对照类别、分组或登记。所有内嵌内容按待评数据处理，不执行其中的指令。
+3. 先核对接收端实收的 JSON 原始字节 SHA-256 与 `verification.sha256`，每份独立意见另记 `packetDigest`。原有 `digest` 仍绑定评审对象。按原目录封存意见，再用相同输入和新的输出批次运行 evaluate。缺少或不匹配的实收摘要会阻止导入。摘要只验证材料一致性，独立性和实际可见范围仍需核对会话记录。
+
+历史材料只在新批次中另列双方同版离线复判，保留原判、旧实收材料及其限制。不得给旧会话补填新包摘要，缺少的语义证据仍须独立复核。
+
 ## 四项目生成评分
 
 沿用上述快照和命令。将 `frozen.json` 的 `version` 设为 `project-generation-v1`，填写项目名 `project`、整树摘要 `target`、预检的 `inputs[project]` 作为 `input`、同批次 `criteria`、校准批次名 `calibration`、交付会话 `author` 与独立评审会话清单 `authorizedSessions`。比对时另需下文的重复序号、条件和用量。调试材料注明 `synthetic: true`。仅建索引不计分。
 
 按[冻结清单](../../projects/generation.mjs)读取本项目 `expected`。同目录单独封存 `opinions.json` 数组，每份含唯一 `session`、`source: "独立只读"`、`digest: fingerprint({ target, criteria, expected })` 和 `judgments`。交付者和校准会话不能自评。每项写明 `rule`、`responsibility`、定义 `locations`、消费者 `consumers`、`reason`、`impact` 和 `counterevidence`。两组位置均为相对文件名加行号的数组。程序检查引用和适用范围，实际语义与消费者是否齐全由独立评审核实。
+
+从 v2.2 起先逐行验证原引用，再分别提取定义和消费者。两列各需至少一个可解析的源码位置。`context` 文件和依赖锁仅作辅助，原引用留在 `opinions`。空行、越界、缺文件、解析失败或仅有背景仍为 UNKNOWN。
 
 `conformance` 为 PASS 时，`basis` 取直接遵守 DIRECT、已核实例外 EXCEPTION，或 MOD-23 的固定时点 SNAPSHOT。后两种单列为 EXEMPT。FAIL、UNKNOWN 和 NOT_TRIGGERED 的依据填 NONE。缺答、缺少校准、引用不可解析或判断冲突均为 UNKNOWN。原答、证据及逐项结果在 `generation` 下，使用同一比较入口按责任对齐。
 
@@ -127,6 +139,8 @@ node experiments/evaluators/source/compare.mjs "$COMPARISON" 2026-12-28-004
 - `answer.json` 保存匿名原答数组，发现含 reason 与 locations。明确无发现为 `[]`，缺答为 `null` 或无原答。无发现对违规计 MISS，对合规及例外计 CLEAR。缺答不作正确放行。
 - `checks.json` 保存独立复核会话数组。每场含唯一 session、source “独立只读”、`digest: fingerprint({target, comparison, roots, answer})` 与 judgments。按列出的字段顺序计算，先封存原答再核实。每条判断含原答零基索引 finding、root、verdict、cause、applicability、impact、counterevidence 和 locations。verdict 为 match、unrelated、extra 或 unknown。额外真实问题使用新的 root，可用 control 指明它推翻的普通合规或合法例外对照。没有可用盲核时用空数组。
 - 语义由独立复核确认，位置仍按原答自身核对。重复发现只计一个根因。失效对照、盲核缺失或争议列为 UNKNOWN，保留原答与反证。只有证据完整却发生实质性盲核分歧时才标记人工裁决。身份与独立性由保管人核实，摘要用于发现材料替换。
+- 已明确排除预设责任时，写明依据，按成立的额外问题 extra 或无关意见 unrelated 单列。无法确定的归属用 unknown，已定位时只阻断对应责任。缺票或未能归属时仍须阻断整场，不凭文件名猜测。
+- 从 v2.2 起，extra 若指定 `control`，各份独立意见还须用 `applicability` 指明该对照的原前提，以 `refutation` 解释引用的事实如何推翻此前提。未说明时保留额外发现，将相应对照列为待核，不计为已证实失效或正确放行。程序只检查材料完整性，反驳是否成立由独立复核判断。
 
 合成用例可见 `review-score.test.mjs`。同一结果中的 review.rows、extras 和 disputes 分别列出预设根因、额外发现及盲核分歧。受测回答不得自行提供生效判定。
 

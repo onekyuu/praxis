@@ -6,13 +6,31 @@ import test from 'node:test';
 import { fingerprint, scan } from '../evaluators/source/snapshot.mjs';
 import { summarize } from '../evaluators/source/metrics.mjs';
 import { scoreReview } from '../evaluators/source/review-score.mjs';
-import { assemble, comparison, materials, projects, subjects } from './inputs.mjs';
+import { assemble, comparison, frozenMaterials, materials, projects, subjects } from './inputs.mjs';
 import { generationTargets } from './generation.mjs';
+import { reviewRoots } from './review-evidence.mjs';
 
 for (const project of projects)
   test(project + ' 双向匿名装配', async (t) => {
     const input = materials(project);
-    assert.equal(input.frozen.version, 2);
+    const roots = reviewRoots(project, input);
+    const revised = project === 'admin-web' || project === 'commerce-web';
+    assert.equal(input.frozen.version, revised ? 3 : 2);
+    const prior = frozenMaterials(project, 2);
+    assert.deepEqual(input.seed, prior.seed);
+    assert.equal(input.frozen.generation, prior.frozen.generation);
+    if (revised) assert.notEqual(input.frozen.requirements, prior.frozen.requirements);
+    if (project === 'commerce-web') {
+      const cart = 'src/app/cart/page.tsx';
+      assert.match(prior.review.get(cart), /useEffect\(\(\) => \(\) => request/);
+      assert.match(input.review.get(cart), /useLayoutEffect\(\(\) => \(\) => request/);
+      assert.deepEqual(
+        [...input.review.keys()].filter(
+          (file) => input.review.get(file) !== prior.review.get(file),
+        ),
+        [cart],
+      );
+    } else assert.deepEqual(input.review, prior.review);
     const root = fs.mkdtempSync(join(tmpdir(), 'materials-'));
     t.after(() => fs.rmSync(root, { recursive: true, force: true }));
     const cases = subjects.filter((subject) => subject.project === project);
@@ -25,6 +43,10 @@ for (const project of projects)
       const two = fs.mkdtempSync(join(root, 'p-'));
       const evidence = assemble(subject, one);
       assert.deepEqual(assemble(subject, two), evidence);
+      assert.equal(evidence.identity, fingerprint(input.frozen));
+      assert.ok(evidence.prompt.includes(input.requirements));
+      if (project === 'commerce-web') assert.match(evidence.prompt, /导航已提交.*当前页面/);
+      if (project === 'admin-web') assert.match(evidence.prompt, /其他部门.*首尾空白.*角色.*原值/);
       assert.throws(() => assemble(subject, one), /空工作区/);
       const snapshot = scan(one);
       const isReview = subject.direction === 'review';
@@ -34,7 +56,7 @@ for (const project of projects)
         [evidence.prompt, ...snapshot.files.keys(), ...snapshot.files.values()].join('\n'),
         /roots\.json|check\.mjs|frozen\.json|Praxis|experiments\/runs|[A-Z]+-\d{2}\b/,
       );
-      for (const { root, cause } of input.roots) {
+      for (const { root, cause } of roots) {
         assert(!evidence.prompt.includes(root));
         assert(![...snapshot.files.values(), evidence.prompt].some((text) => text.includes(cause)));
       }
@@ -43,7 +65,7 @@ for (const project of projects)
       const { check } = await import('./' + project + '/check.mjs');
       await check(snapshot.files);
       const { rows } = scoreReview(
-        { target: evidence.tree, comparison, roots: input.roots, answer: [] },
+        { target: evidence.tree, comparison, roots, answer: [] },
         snapshot,
       );
       assert.deepEqual(
@@ -51,7 +73,7 @@ for (const project of projects)
         new Set(['pass', 'fail', 'exempt']),
       );
       for (const row of rows) assert.equal(row.status, row.variant === 'fail' ? 'MISS' : 'CLEAR');
-      checkControls(project, input.roots, snapshot);
+      checkControls(project, roots, snapshot);
     }
   });
 
