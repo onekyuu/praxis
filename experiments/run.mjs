@@ -3,9 +3,16 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { homedir } from 'node:os';
-import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
-import { command, configure, initializeGit, invoke, probe, saveSource } from './native.mjs';
+import {
+  command,
+  configure,
+  initializeGit,
+  invoke,
+  probe,
+  saveSource,
+  verifyPraxisHook,
+} from './native.mjs';
 
 const root = resolve(import.meta.dirname, '..');
 const entries = {
@@ -167,21 +174,7 @@ function verify(cell, peer) {
       'plugins/cache/praxis/praxis',
       plugins.find((p) => p.enabled).version,
     );
-    // 源码构建查找 praxis-local，当前实验使用已安装的 praxis 市场。
-    const installed = fs.realpathSync(command('/usr/bin/which', ['praxis']));
-    const helper = pathToFileURL(join(dirname(installed), 'hosts/codex-hook-status.js')).href;
-    const state = command(
-      process.execPath,
-      [
-        '--input-type=module',
-        '-e',
-        `import {readCodexHookState} from ${JSON.stringify(helper)};
-       console.log(await readCodexHookState(process.argv[1]));`,
-        plugin,
-      ],
-      { cwd: options.cwd, env: { ...options.env, PATH: dirname(agent) + ':' + options.env.PATH } },
-    );
-    assert.equal(state, 'available', 'The Praxis hook is unavailable.');
+    verifyPraxisHook(agent, options, plugin, out);
     sandbox('/bin/cat', join(plugin, 'skills/source-guidance/SKILL.md'));
   }
   fs.writeFileSync(join(out, 'preflight.txt'), tree + '\nisolated\n');

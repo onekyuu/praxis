@@ -75,6 +75,8 @@ node --test experiments/projects/*.test.mjs experiments/run.test.mjs
 
 预检按项目及方向给出必测条款 `requiredRules`、逐处责任 `expected`、条件项 `conditional`、补充观察 `observations` 和过程凭证 `processOnly`。生成的 76 项责任与审查的 61 个对照分别固定分母。新增消费者要逐处核查源码，同一判断不按位置重复校准。
 
+题库预检不启动 Codex。另对每个开启组在隔离客户端中审阅该包的 `UserPromptSubmit` Hook，包内容改变后需重新确认信任。用 `runPosition({ …, preflight: true })` 核对各组时，和实际发题前一样，执行器在本次工作目录和临时 `CODEX_HOME` 下使用已安装的发行版 `praxis` 查询 `hooks/list`，将状态写入 `hook-state.json`。仅 `available` 可继续。待信任、禁用、缺失或查询失败均在调用模型前停止。执行器不自动信任 Hook，发题后仍须核实会话恰好收到一次提醒。
+
 [共享校准](capabilities.mjs)分源码表达、函数与接口、文件与模块、数据与状态、前端、服务与语言六个维度。维度内至少一条规则有同口径正反对照，才复用该维度中实际见过、两轮独立原答与对照相符的规则。`paired` 列有双侧证据的条款，`supported` 列当前可用范围，也可能只有单侧示例。`unresolved` 单列缺证或分歧。未见条款不能靠同领域的其他条款通过。逐项判断仍须有本次交付证据。缺证保留 UNKNOWN。
 
 [交接登记](calibration.mjs)使用 `version: "shared-source-v1"`、`guidanceDigest()` 所得的 `guidance` 和按时间排列的 `sources`。每个来源给出本地 `batch` 与封存的 `results.json` 原始字节摘要 `digest`。在 `source-criteria.json` 保留原始的 `coverage()` 结果中的 `rules` 和 `outside`、`standards()` 所得的 `standards` 及各项目冻结摘要 `inputs`。用原登记验证这些值，当前清单单独冻结。保留原批次的授权、盲评键、材料、会话和原答。程序核对来源、题版判据和双轮结果，复核过的同一根因只计一次，独立片段单列。旧版位置凭证和发题标志不能替代原答。
@@ -83,7 +85,9 @@ node --test experiments/projects/*.test.mjs experiments/run.test.mjs
 
 调优只选一个方向，稳定版和候选各一次，共 2 个位置。完整基线为 8 × 2 × 3 = 48 个位置，首对已包含其中。候选按主选和跨项目对照的方向数乘 6，最多 48 个。正式三组为 8 × 3 × 3 = 72 个。按封存种子排列三轮，每轮同一项目方向的各组相邻。组别只在工作区外登记，配对复用不另记新费用。受测位置上限不包含独立复核，也不代表可用额度。
 
-只有整轮条件齐备后，`node experiments/projects/run.mjs --run projects/YYYY-MM-DD-NNN` 才可执行登记的下一位置。使用与旧流程共用的 macOS 原生客户端隔离、Git 和超时封存，按方向配置读写。每次新建工作区和会话，禁止联网、委派和外部工具服务。检查客户端、工具、插件包和提醒身份，封存实发题面、输入、配置、事件、原答、首次源码和用量。只读方向另核目标、Git 元数据及写入事件。失败保留原件，不覆盖同名位置。模拟客户端只验证编排和拒绝路径，不证明真实宿主或登录环境可用。
+新批次从下方的整批命令启动。原单场 `--run` 只供原有单场流程，拒绝接管新格式与已结案的登记。两条路径共用 macOS 原生客户端隔离、Git 和超时封存，按方向配置读写。每次新建工作区和会话，禁止联网、委派和外部工具服务。检查客户端、工具、插件包和提醒身份，封存实发题面、输入、配置、事件、原答、首次源码和用量。只读方向另核目标、Git 元数据及写入事件。失败保留原件，不覆盖同名位置。模拟客户端只验证编排和拒绝路径，不证明真实宿主或登录环境可用。
+
+受测和独立复核都用 [sessionEvidence](session.mjs) 从启动时的 `options.env.CODEX_HOME` 归档原生日志。复核时传入原始 `verification.json` 文本，逐字核对接收会话的用户消息。只有归档及实收核对成功后才能清理临时现场。失败时先移除临时登录链接，保留现场与账本，不能用发送端摘要补证。
 
 ## 发题前的本地登记
 
@@ -94,3 +98,51 @@ node --test experiments/projects/*.test.mjs experiments/run.test.mjs
 3. `ledger.json` 绑定同一份登记，逐会话核对原始用量。按角色汇总会话数、总 token、非缓存输入、工具事件和累计秒，另计人工抽查秒数。用已耗加剩余受测位置及待结复核预留核对总限额。超时或缺测保留已知下界，停止追加。首对结束后须先复核原件、费用与隔离。实验位置和原件目录从零编号，重复序号从一开始。
 
 [离线账本案例](budget.test.mjs)中的数字只验证停止条件。当前入口拒绝未经对账的历史复用，跨轮复用须另核，不得重发已登记的位置。补充验证另行核实输入、预算与授权，不改变原批次的题版、分母或结论。
+
+## 整批准备与执行
+
+从仓库根目录操作。先按[环境说明](../evaluators/source/README.md#干净检出)配置解析工具。原生运行需在同一台 Mac 上备好 `codex`、发行版 `praxis`、已登录的 `CODEX_HOME` 及各版独立插件模板。在本地 `experiments/runs/projects/YYYY-MM-DD-NNN/` 新建 `plan.json`。无需复制历史脚本、会话或登录文件。可参照[离线示例](runner.test.mjs)的输入结构。模拟参数不能用作发题依据。
+
+| 字段 | 必须核实的内容 |
+| --- | --- |
+| `purpose`、`selected`、`controls`、`seed` | [排程](schedule.mjs)接受的用途、项目方向和 64 位十六进制种子。每个项目方向形如 `{"project":"admin-web","direction":"review"}` |
+| `products` | 每个开启组登记 `version`、插件目录的 `digest`、`evidence` 和模板 `client` 绝对路径。模板含已信任的 `config.toml` 与对应插件缓存。稳定版要求 `adopted: true`，正式版要求 `released: true` |
+| `handoff`、`settings` | 本地校准交接批次名。受测填 `model`、`effort`、`timeout`（秒），另在 `reviewer` 下填写复核的相同三项。独立盲核关闭插件，仅核实匿名材料 |
+| `budget` | `limits` 含 `sessions`、`tokens`、`uncachedInput`、`toolEvents`、`seconds`、`humanSeconds`。`forecast` 按涉及的 `generation`、`review` 和 `verification` 分列每场 token、非缓存输入、工具事件、秒数四项。`verification` 是每位置复核次数，本入口要求 `setup` 和 `calibration` 均为 0 |
+| `concurrency` | 可选正整数，默认 1。独立项目可重叠，受测和盲核共用名额。同项目串行，按种子确定组内版本顺序，收齐当轮后再进下一轮 |
+| `measurement` | 仅正文降耗对照需要 `{"kind":"guidance-digest","vocabulary":"本地 o200k_base.tiktoken 绝对路径"}`。两版各填 `products.<组>.source` 指向所用插件根目录，要求 `python3 -I` 可加载 tiktoken 0.12.0。只计两侧可逐字对齐的内容，整场用量另列 |
+
+```sh
+runner=experiments/projects/run.mjs
+batch=projects/YYYY-MM-DD-NNN
+node "$runner" --prepare "$batch"
+```
+
+`--prepare` 核验各版本、方向和独立盲核的实际隔离环境，生成封存登记并显示 `registration` 指纹，不调用模型。保管人取得该批明确授权后，在同一目录提供 `authorization.json` 和对应的 `authorization.sha256`。JSON 包含 `approved: true`、完整 `registration` 指纹和指向原始批准记录的非空 `evidence`。授权不随预检生成。
+
+```sh
+node "$runner" --batch "$batch"
+node "$runner" --status "$batch"
+node "$runner" --report "$batch"
+```
+
+启动命令返回调度进程身份，运行日志在本批 `controller-*.log`。关闭观察终端后可以在新终端用同一批次名重新查询。状态分列受测、复核和对照组的完成数与计划数、活动位置、最近事件、累计已结、待结预留和原因。账本与进度在同一个编号的 `checkpoint-*/` 内发布，按最大完整编号读取，禁止手改、删除快照或用旧脚本补账。
+
+首组完成后停在 `checking`。检查 `slot-N/`、`verification-N-序号/`、`score-N/` 中的原件、接收会话、隔离和快照账本。两版查首对，三版查完整首组。核实后用状态中的 `firstGroup` 指纹、实际人工秒数及核验记录执行一次放行。
+
+```sh
+node "$runner" --resume "$batch" --checked "$FIRST_GROUP" "$HUMAN_SECONDS" "$EVIDENCE"
+```
+
+## 暂停、恢复与离线核验
+
+```sh
+node "$runner" --pause "$batch"
+node "$runner" --status "$batch"
+node "$runner" --resume "$batch"
+```
+
+- `pausing` 已停止新派发，待在途调用收尾进入 `paused`。仅观察端断线时直接查询，调度仍在运行时不要另起批次。进程身份无法确认时保留名额，不能依据静默时间重发。
+- 调度退出或本地处理被打断时，使用原登记显式恢复。已存活的工作进程继续收尾，已完成会话按原件补齐归档、记账、盲核或评分。已发出却没有完整会话、不能排除已调用、用量缺测或预算不足时停止追加。预留无法限制在途调用的实时消耗，核对下界与实际超出部分。
+- `complete` 和 `stopped` 保留本地 `report.md`。用 `--report` 只读输出 JSON，需要另存时选新路径。旧格式仅核验可读原件和账目，不改变旧判。分开查看执行完整性、分项质量、实耗、是否达标及采纳决定。未确定的收益保留为空，执行器不自动采纳或发布。
+- 回退执行器前先暂停并收齐在途原件，完整保留批次目录和仍需核验的现场。按[发布规则](../../docs/contributing.md#experiment-results)将真实材料留在本机。离线回归运行 `node --test experiments/projects/*.test.mjs experiments/run.test.mjs`，不需要真实登录或模型额度。

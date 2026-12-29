@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { subjects } from './inputs.mjs';
-import { schedule } from './schedule.mjs';
+import { schedule, versionGroups } from './schedule.mjs';
 
 const seed = '2c'.repeat(32);
 const target = { project: 'commerce-web', direction: 'generation' };
@@ -46,6 +46,8 @@ test('全量基线 48 个位置，正式三组 72 个，首对计入且每轮每
     ['release', 72, ['disabled', 'previous', 'current']],
   ]) {
     const rows = schedule({ purpose, seed });
+    assert.deepEqual(versionGroups(purpose), versions);
+    assert.deepEqual(rows, schedule({ purpose, seed, concurrency: 2 }));
     assert.equal(rows.length, count);
     assert.deepEqual(rows, schedule({ purpose, seed, selected: subjects.toReversed() }));
     assert.notDeepEqual(rows, schedule({ purpose, seed: 'a1'.repeat(32) }));
@@ -74,6 +76,10 @@ test('拒绝错版方向、非法用途、缺少种子、单域候选、重复�
     { purpose: 'toString' },
     { purpose: 'baseline', seed: null },
     { purpose: 'baseline', seed: 'x'.repeat(64) },
+    { purpose: 'baseline', concurrency: 0 },
+    { purpose: 'baseline', concurrency: 1.5 },
+    { purpose: 'baseline', concurrency: '2' },
+    { purpose: 'baseline', concurrency: null },
     { purpose: 'release', selected },
     { purpose: 'baseline', controls },
     { purpose: 'tuning', selected: [...selected, control] },

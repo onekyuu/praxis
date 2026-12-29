@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
-import { basename, join, resolve } from 'node:path';
+import { basename, dirname, join, resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
 
 export function command(file, args, options = {}) {
   return execFileSync(file, args, {
@@ -10,6 +11,26 @@ export function command(file, args, options = {}) {
     timeout: 30000,
     ...options,
   }).trim();
+}
+
+// 源码构建查找 praxis-local，实验使用发行版的 praxis 市场。
+export function verifyPraxisHook(agent, options, plugin, out) {
+  const installed = fs.realpathSync(command('/usr/bin/which', ['praxis']));
+  const helper = pathToFileURL(join(dirname(installed), 'hosts/codex-hook-status.js')).href;
+  const state = command(
+    process.execPath,
+    [
+      '--input-type=module',
+      '-e',
+      `const { readCodexHookState } = await import(process.argv[1]);
+       console.log(await readCodexHookState(process.argv[2]));`,
+      helper,
+      plugin,
+    ],
+    { cwd: options.cwd, env: { ...options.env, PATH: dirname(agent) + ':' + options.env.PATH } },
+  );
+  fs.writeFileSync(join(out, 'hook-state.json'), JSON.stringify({ state }));
+  assert.equal(state, 'available', 'Praxis Hook 不可用，发题已阻止。当前状态 ' + state);
 }
 
 export function configure({
@@ -170,26 +191,60 @@ export function invoke({ agent, login, options, out, prompt, seconds }) {
   assert(Number.isSafeInteger(seconds) && seconds > 0, 'Invalid session timeout.');
   const auth = join(options.env.CODEX_HOME, 'auth.json');
   const answer = join(out, 'answer.txt');
+  const stdout = join(out, 'events.jsonl');
+  const stderr = join(out, 'stderr');
+  const descriptors = [];
   let result;
   const started = Date.now();
-  fs.symlinkSync(login, auth);
   try {
-    result = spawnSync(
-      '/usr/bin/timeout',
-      ['-k', '5', String(seconds), agent, 'exec', '--json', '--output-last-message', answer, '-'],
-      {
-        cwd: options.cwd,
-        env: options.env,
-        input: prompt,
-        encoding: 'utf8',
-        maxBuffer: 16 * 1024 * 1024,
-      },
-    );
+    // 原生进程直写现场。工作进程被终止后仍有串流记录及原生进程号可对账。
+    for (const file of [stdout, stderr]) descriptors.push(fs.openSync(file, 'wx', 0o600));
+    assert(!fs.lstatSync(auth, { throwIfNoEntry: false }), '临时登录位置已占用');
+    try {
+      result = spawnSync(
+        '/usr/bin/timeout',
+        [
+          '-k',
+          '5',
+          String(seconds),
+          '/bin/sh',
+          '-c',
+          'set -Ce; echo "$$" > "$1"; /bin/ln -s "$2" "$3"; shift 3; exec "$@"',
+          'session',
+          join(out, 'native.pid'),
+          login,
+          auth,
+          agent,
+          'exec',
+          '--json',
+          '--output-last-message',
+          answer,
+          '-',
+        ],
+        {
+          cwd: options.cwd,
+          env: options.env,
+          input: prompt,
+          encoding: 'utf8',
+          stdio: ['pipe', ...descriptors],
+        },
+      );
+      result.elapsedSeconds = (Date.now() - started) / 1000;
+      fs.writeFileSync(
+        join(out, 'exit.json'),
+        JSON.stringify({ status: result.status, seconds: result.elapsedSeconds }),
+        { flag: 'wx' },
+      );
+    } finally {
+      if (fs.lstatSync(auth, { throwIfNoEntry: false })) {
+        assert.equal(fs.readlinkSync(auth), login, '临时登录链接归属变化');
+        fs.unlinkSync(auth);
+      }
+    }
   } finally {
-    fs.unlinkSync(auth);
+    for (const fd of descriptors) fs.closeSync(fd);
   }
-  result.elapsedSeconds = (Date.now() - started) / 1000;
-  fs.writeFileSync(join(out, 'events.jsonl'), result.stdout ?? '');
-  fs.writeFileSync(join(out, 'stderr'), result.stderr ?? '');
+  result.stdout = fs.readFileSync(stdout, 'utf8');
+  result.stderr = fs.readFileSync(stderr, 'utf8');
   return result;
 }
