@@ -126,13 +126,11 @@ export function scoreReview(input, snapshot) {
   };
 }
 
+const canGroup = (vote) => ['match', 'extra', 'unrelated'].includes(vote?.verdict);
+
 function groupOpinions(opinions) {
   const ballots = opinions.flat();
-  if (
-    !opinions.some((items) => items?.length > 1) ||
-    !ballots.every((v) => v?.verdict === 'match' || v?.verdict === 'extra')
-  )
-    return [ballots];
+  if (!opinions.some((items) => items?.length > 1) || !ballots.every(canGroup)) return [ballots];
 
   // 同一根因的多条理由一起核实，不能用一场的重复意见补另一场的缺票。
   return [...new Set(ballots.map((v) => v.root))].map((root) =>
@@ -206,11 +204,7 @@ function collectVotes(checks, digest, answer, current) {
       );
       for (const { verdict } of items)
         assert(['match', 'extra', 'unrelated', 'unknown'].includes(verdict), '未知盲核结论');
-      if (items.length > 1)
-        assert(
-          current && items.every((v) => v.verdict === 'match' || v.verdict === 'extra'),
-          '重复原答索引仅允许列出预设根因和额外问题',
-        );
+      if (items.length > 1) assert(current && items.every(canGroup), '重复原答索引须逐条明确归属');
     }
     return votes;
   });

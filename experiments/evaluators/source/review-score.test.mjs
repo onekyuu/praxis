@@ -181,6 +181,25 @@ test('同一发现的多条理由逐条验证，同一根因只计一次，额�
     );
   const other = { ...match, cause: '两个入口还分别重复了上限的提示' };
   const extra = { ...match, verdict: 'extra', root: 'unit', cause: '两个入口的单位不一致' };
+  const unrelated = {
+    ...match,
+    verdict: 'unrelated',
+    root: undefined,
+    cause: '入口命名与上限无关',
+  };
+  for (const votes of [
+    [unrelated, extra],
+    [extra, unrelated],
+  ]) {
+    const result = scoreVotes(votes);
+    assert.deepEqual(statuses(result), ['MISS', 'CLEAR', 'CLEAR']);
+    assert.deepEqual(result.extras, [{ root: 'unit', findings: [0] }]);
+  }
+  assert.deepEqual(statuses(scoreVotes([extra, { ...unrelated, locations: [] }])), [
+    'UNKNOWN',
+    'UNKNOWN',
+    'UNKNOWN',
+  ]);
   for (const votes of [
     [match, other, extra],
     [extra, other, match],
