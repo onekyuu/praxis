@@ -16,8 +16,7 @@ import {
   usesCurrentTasks,
   verificationPacket,
 } from '../../projects/review-evidence.mjs';
-import { coveredRules, dimension } from '../../projects/capabilities.mjs';
-import { loadCalibration, readCalibration, scoringCriteria } from '../../projects/calibration.mjs';
+import { dimension, eligibleRules, scoringCriteria } from '../../projects/coverage.mjs';
 import { script } from './scripts.mjs';
 import { projectPackets, importOpinions, reconcile } from './reviews.mjs';
 import { fingerprint, inside, openProject, rubric, scan, sha256, standards } from './snapshot.mjs';
@@ -33,7 +32,10 @@ export function evaluate(registration, calibration, opinions) {
       'project-review-v2',
     ].includes(frozen.version)
   ) {
-    assert(!calibration && !opinions, '单份目标只读取本批次中独立封存的材料');
+    assert(
+      !calibration && !opinions && !Object.hasOwn(frozen, 'calibration'),
+      '单份目标只读取本批次中独立封存的材料',
+    );
     return evaluateTarget(registration, dir, frozen);
   }
   assert.equal(frozen.version, rubric.version, '版本不符，拒绝旧 R1 登记');
@@ -191,9 +193,7 @@ function evaluateTarget(registration, dir, frozen) {
   if (frozen.version === 'project-generation-v1') {
     const input = frozenMaterials(frozen.project, current ? undefined : 2);
     assert.equal(frozen.input, fingerprint(input.frozen), '生成题版不符');
-    const calibration = frozen.calibration ? readCalibration(frozen.calibration) : null;
-    assert.equal(frozen.criteria, scoringCriteria(calibration), '生成判据变化');
-    const { groups, sessions } = loadCalibration(calibration);
+    assert.equal(frozen.criteria, scoringCriteria(), '生成判据变化');
     const expected = generationTargets(frozen.project);
     const rules = Object.fromEntries(expected.map(({ rule }) => [rule, dimension(rule)]));
     const opinions = fs.existsSync(path.join(dir, 'opinions.json'))
@@ -202,16 +202,10 @@ function evaluateTarget(registration, dir, frozen) {
     const { authorizedSessions = [], author } = frozen;
     assert(typeof author === 'string' && author.trim(), '缺少交付会话身份');
     assert(
-      Array.isArray(authorizedSessions) &&
-        authorizedSessions.every((id) => id !== author && !sessions.includes(id)),
-      '禁止自评或复用校准会话',
+      Array.isArray(authorizedSessions) && authorizedSessions.every((id) => id !== author),
+      '禁止自评',
     );
-    const eligible = coveredRules(groups);
     prepareVerification(expected, opinions);
-    const stack = { 'commerce-web': 'next', 'business-api': 'python', 'workspace-cli': 'rust' }[
-      frozen.project
-    ];
-    const unavailable = stack && !index.stacks?.[stack]?.available;
     const scored = scoreGeneration(
       {
         target: snapshot.digest,
@@ -221,14 +215,13 @@ function evaluateTarget(registration, dir, frozen) {
         opinions,
         authorizedSessions,
         evidenceVersion: version,
-        eligible: unavailable ? new Set() : eligible,
+        eligible: eligibleRules(frozen.project, index),
       },
       generationSources(snapshot, index.files, revised),
     );
     results.generation = {
       ...scored,
       opinions,
-      capabilities: groups,
       requirements: input.frozen.requirements,
       start: input.frozen.seed,
     };

@@ -3,6 +3,7 @@ import test from 'node:test';
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import { join } from 'node:path';
+import { tmpdir } from 'node:os';
 import { checkProducts, preflight } from './run.mjs';
 
 test('商城生成即使不排首位也要核对 MOD-36 同版资料，其他方向不依赖该资料', async (t) => {
@@ -12,32 +13,39 @@ test('商城生成即使不排首位也要核对 MOD-36 同版资料，其他方
   t.mock.method(fs, 'readFileSync', (path, ...args) =>
     String(path).endsWith('/commerce-web/next-reference.md') ? '' : read(path, ...args),
   );
-  await assert.rejects(preflight(null, [first, { project, direction: 'generation' }]), /MOD-36/);
-  const result = await preflight(null, [first, { project, direction: 'review' }]);
+  await assert.rejects(preflight([first, { project, direction: 'generation' }]), /MOD-36/);
+  const result = await preflight([first, { project, direction: 'review' }]);
   assert.equal(result.checks.length, 2);
 });
 
-test('首场前核对所有组别，禁止未采纳的对照与同包复用', () => {
+test('仅核本次产品身份，拒绝同包、历史证明和档案路径', (t) => {
   const slots = [{ group: 'stable' }, { group: 'candidate' }];
-  const stable = {
-    version: '1.0.0',
-    digest: 'a'.repeat(64),
-    adopted: true,
-    evidence: '合成采纳记录',
-  };
-  const candidate = { version: '1.0.1', digest: 'b'.repeat(64), evidence: '合成候选记录' };
+  const stable = { version: '1.0.0', digest: 'a'.repeat(64), client: import.meta.dirname };
+  const candidate = { ...stable, digest: 'b'.repeat(64) };
+  const check = (overrides = {}) =>
+    checkProducts(slots, { stable: { ...stable, ...overrides }, candidate });
+  check();
   assert.throws(() => checkProducts(slots, { stable }), /包身份/);
-  assert.throws(() => checkProducts(slots, { stable: candidate, candidate: stable }), /尚未采纳/);
-  assert.throws(() => checkProducts(slots, { stable, candidate: stable }), /同一包/);
-  checkProducts(slots, { stable, candidate });
+  assert.throws(() => check({ digest: candidate.digest }), /同一包/);
+  for (const field of ['adopted', 'released', 'evidence'])
+    assert.throws(() => check({ [field]: true }), /产品只登记/);
+  const runs = join(import.meta.dirname, '../runs');
+  const link = fs.mkdtempSync(join(tmpdir(), 'template-'));
+  t.after(() => fs.rmSync(link, { recursive: true, force: true }));
+  fs.mkdirSync(runs, { recursive: true });
+  fs.symlinkSync(runs, join(link, 'alias'));
+  for (const file of [join(runs, 'projects/2000-01-01-001'), join(link, 'alias')]) {
+    assert.throws(() => check({ client: file }), /实验档案/);
+    assert.throws(() => check({ source: file }), /实验档案/);
+  }
 });
 
-test('缺校准时即使给出发题标志也只有静态证据', async () => {
-  await assert.rejects(preflight({ authorizedToLaunch: true }), /校准版本/);
+test('预检只用固定材料，不依赖校准批次且不授予发题权限', async () => {
+  await assert.rejects(preflight({ authorizedToLaunch: true }), /项目范围/);
   const result = await preflight();
   assert.equal(result.authorizedToLaunch, false);
-  assert.equal(result.calibrationSessions, 0);
-  assert.equal(result.capabilities.length, 6);
+  assert(!Object.hasOwn(result, 'calibrationSessions'));
+  assert.deepEqual(result.blockers, []);
   for (const [direction, count] of [
     ['generation', 76],
     ['review', 61],
@@ -50,7 +58,7 @@ test('缺校准时即使给出发题标志也只有静态证据', async () => {
   assert.equal(result.checks.length, 8);
   for (const check of result.checks) {
     assert(check.expected.length > 0);
-    assert.deepEqual(check.uncovered, check.requiredRules);
+    assert(!Object.hasOwn(check, 'calibration'));
     assert.deepEqual(new Set(check.requiredRules), new Set(check.expected.map((row) => row.rule)));
     const assigned = [
       ...check.requiredRules,
@@ -84,7 +92,6 @@ test('缺校准时即使给出发题标志也只有静态证据', async () => {
     [20, 24, 126, 27],
   );
   assert(storefront.conditional.includes('MOD-21'));
-  assert.equal(storefront.calibration['RE-09'], null);
   for (const [project, stack] of [
     ['commerce-web', 'next'],
     ['business-api', 'python'],
@@ -93,12 +100,11 @@ test('缺校准时即使给出发题标志也只有静态证据', async () => {
     assert.equal(result.parsers[project].stacks[stack].available, true);
     assert(!result.blockers.some((text) => text.includes(stack + ' 解析不可用')));
   }
-  assert(result.blockers.includes('缺少独立校准证据'));
 });
 
 test('工具不可用时预检仍保留责任清单和解析断点', () => {
   const script = `import {preflight} from './run.mjs';
-    console.log(JSON.stringify(await preflight(null,[{project:'business-api',direction:'generation'}])))`;
+    console.log(JSON.stringify(await preflight([{project:'business-api',direction:'generation'}])))`;
   const child = spawnSync(process.execPath, ['--input-type=module', '-e', script], {
     cwd: import.meta.dirname,
     env: { PATH: '' },
@@ -119,6 +125,7 @@ test('项目入口拒绝旧题和无登记的直接运行', () => {
     ['role-coverage'],
     ['--run', 'projects/../../etc'],
     ['--preflight', '--run'],
+    ['--preflight', 'projects/2000-01-01-001'],
   ]) {
     const child = spawnSync(process.execPath, [join(import.meta.dirname, 'run.mjs'), ...args], {
       encoding: 'utf8',

@@ -2,85 +2,27 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { randomInt } from 'node:crypto';
 import fs from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join, relative } from 'node:path';
 import test from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { pathToFileURL } from 'node:url';
-import { analyzer, readSeal } from '../evaluators/source/batch.mjs';
+import { readSeal } from '../evaluators/source/batch.mjs';
 import { fingerprint, scan } from '../evaluators/source/snapshot.mjs';
-import { calibrationVersion, guidanceDigest, scoringCriteria } from './calibration.mjs';
 import { seal } from './checkpoint.mjs';
-import { frozenMaterials, subjects } from './inputs.mjs';
 import { fixture, readingFixture } from './offline-client.mjs';
 import { schedule } from './schedule.mjs';
 import { requiredPositions } from './coverage.mjs';
-import { evidenceVersion } from './review-evidence.mjs';
-import { reuseConflicts, validateReuse } from './reuse.mjs';
-import { executionVersion } from './decision.mjs';
 
-// 仅模拟校准内容和跨栈预检。交接材料与实际登记均经过正式封存和读取。
-const calibration = { version: calibrationVersion, guidance: guidanceDigest(), sources: [] };
-function offlineCalibration(root, inputs, scope = subjects) {
-  const preflight = new URL('./preflight.mjs', import.meta.url).href;
-  const capabilities = new URL('./capabilities.mjs', import.meta.url).href;
-  const result = {
-    inputs,
-    checks: scope.map(({ project, direction }) => {
-      const expected = requiredPositions({ project, direction });
-      return {
-        project,
-        direction,
-        expected,
-        conditional: ['MOD-21'],
-        observations: [],
-        processOnly: [],
-        gaps: [],
-        calibration: Object.fromEntries(
-          expected.map((x) => [x.rule, { paired: true, observed: ['PASS', 'FAIL'] }]),
-        ),
-      };
-    }),
-    criteria: scoringCriteria({ ...calibration, original: {} }),
-    analyzer: analyzer({ scripts: false }),
-    evidenceVersion,
-    blockers: [],
-  };
-  const modules = {
-    [preflight]: `export { checkProducts } from '${preflight}?original';
-      export function preflight() { return ${JSON.stringify(result)}; }`,
-    [capabilities]: `export * from '${capabilities}?original';
-      export function coveredRules() {
-        return new Set(${JSON.stringify(result.checks.flatMap((c) => Object.keys(c.calibration)))});
-      }`,
-  };
-  const loader = join(root, 'offline.mjs');
-  fs.writeFileSync(
-    loader,
-    `
-    import { registerHooks } from 'node:module';
-    const modules = ${JSON.stringify(modules)};
-    registerHooks({ load(url, context, next) {
-      if (!Object.hasOwn(modules, url)) return next(url, context);
-      return { format: 'module', source: modules[url], shortCircuit: true };
-    }});
-  `,
-  );
-  return pathToFileURL(loader).href;
-}
-
-function batchDirectory(t) {
+function batchDirectory(t, projects) {
   const batch = 'projects/' + randomInt(8000, 10000) + '-01-01-' + randomInt(100, 1000);
-  const dir = join(import.meta.dirname, '../runs', batch);
+  const dir = join(projects, '../runs', batch);
   fs.mkdirSync(join(dir, '..'), { recursive: true });
   fs.mkdirSync(dir, { mode: 0o700 });
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   return { batch, dir };
 }
 
-function offlineBatch(t, purpose, direction = 'review') {
-  const handoff = batchDirectory(t);
-  seal(handoff.dir, 'calibration', calibration);
-  seal(handoff.dir, 'source-criteria', {});
+function offlineBatch(t, purpose, direction = 'review', projects = import.meta.dirname) {
   const { root, client, product, plugin, settings } = fixture(t);
   const candidate = join(root, 'candidate');
   fs.cpSync(client, candidate, { recursive: true });
@@ -89,12 +31,11 @@ function offlineBatch(t, purpose, direction = 'review') {
   const { model, effort, timeout } = settings;
   const reviewer = { model, effort, timeout };
   const forecast = { tokens: 30, uncachedInput: 19, seconds: 15, toolEvents: 0 };
-  const stable = { ...product, client, evidence: '合成稳定版' };
+  const stable = { ...product, client };
   const changed = {
     ...product,
     client: candidate,
     digest: scan(copy).digest,
-    evidence: '合成候选',
   };
   const release = purpose === 'release';
   const sessions = release ? 144 : purpose === 'candidate' ? 24 : 4;
@@ -102,7 +43,6 @@ function offlineBatch(t, purpose, direction = 'review') {
     purpose,
     selected: release ? [] : [{ project: 'admin-web', direction }],
     seed: '3a'.repeat(32),
-    handoff: handoff.batch,
     decision: {
       claim: '核对执行路径',
       scopeBasis: '按用途选定',
@@ -111,9 +51,7 @@ function offlineBatch(t, purpose, direction = 'review') {
       formula: { kind: 'observation' },
     },
     settings: { ...reviewer, reviewer },
-    products: release
-      ? { previous: { ...stable, released: true }, current: { ...changed, released: true } }
-      : { stable: { ...stable, adopted: true }, candidate: changed },
+    products: release ? { previous: stable, current: changed } : { stable, candidate: changed },
     budget: {
       limits: {
         sessions,
@@ -125,8 +63,6 @@ function offlineBatch(t, purpose, direction = 'review') {
       },
       forecast: { generation: forecast, review: forecast, verification: forecast },
       verification: 1,
-      setup: 0,
-      calibration: 0,
     },
   };
   if (purpose === 'candidate') {
@@ -146,32 +82,24 @@ function offlineBatch(t, purpose, direction = 'review') {
     };
     plan.decision.mode = 'decide';
   }
-  const { batch, dir } = batchDirectory(t);
+  const { batch, dir } = batchDirectory(t, projects);
   fs.writeFileSync(join(dir, 'plan.json'), JSON.stringify(plan));
-  const scope = release ? subjects : [...plan.selected, ...(plan.controls ?? [])];
-  const inputs = Object.fromEntries(
-    new Set(scope.map((s) => s.project))
-      .values()
-      .map((name) => [name, fingerprint(frozenMaterials(name).frozen)]),
-  );
-  const loader = offlineCalibration(root, inputs, scope);
   function cli(mode, ...args) {
-    const result = spawnSync(
-      process.execPath,
-      ['--import', loader, 'run.mjs', mode, batch, ...args],
-      {
-        cwd: import.meta.dirname,
-        env: {
-          PATH: root + ':/usr/bin:/bin',
-          HOME: root,
-          TMPDIR: root,
-          CODEX_HOME: client,
-          ADMIN_WEB_TYPESCRIPT: process.env.ADMIN_WEB_TYPESCRIPT,
-        },
-        timeout: 45000,
-        encoding: 'utf8',
+    const result = spawnSync(process.execPath, ['run.mjs', mode, batch, ...args], {
+      cwd: projects,
+      env: {
+        PATH: root + ':' + process.env.PATH,
+        CARGO_HOME: process.env.CARGO_HOME ?? join(process.env.HOME, '.cargo'),
+        RUSTUP_HOME: process.env.RUSTUP_HOME ?? join(process.env.HOME, '.rustup'),
+        CARGO_NET_OFFLINE: 'true',
+        HOME: root,
+        TMPDIR: root,
+        CODEX_HOME: client,
+        ADMIN_WEB_TYPESCRIPT: process.env.ADMIN_WEB_TYPESCRIPT,
       },
-    );
+      timeout: 45000,
+      encoding: 'utf8',
+    });
     if (result.error) throw result.error;
     if (result.status !== 0) throw new Error(result.stderr || 'CLI 异常退出');
     return JSON.parse(result.stdout);
@@ -180,9 +108,10 @@ function offlineBatch(t, purpose, direction = 'review') {
     const deadline = Date.now() + 45000;
     while (Date.now() < deadline) {
       const state = cli('--status');
-      if (state.phase === phase) return state;
+      if (state.phase === phase && (phase !== 'interrupted' || !state.owner)) return state;
       assert(
         state.phase === 'running' ||
+          (phase === 'interrupted' && state.phase === 'interrupted') ||
           (phase === 'stopped' && state.phase === 'draining') ||
           (phase === 'paused' && state.phase === 'pausing'),
         state.reason,
@@ -191,63 +120,22 @@ function offlineBatch(t, purpose, direction = 'review') {
     }
     assert.fail('等待批次进入 ' + phase + ' 超时');
   }
-  return { root, dir, cli, waitFor, handoff };
+  return { root, dir, cli, waitFor };
 }
 
-test('主选和对照各按集合核对，角色、实际顺序与执行条件仍须一致', () => {
-  const a = { project: 'admin-web', direction: 'review' },
-    b = { ...a, direction: 'generation' };
-  const c = { project: 'business-api', direction: 'review' },
-    d = { ...c, direction: 'generation' };
-  const original = {
-    batch: 'projects/2000-01-01-001',
-    execution: executionVersion,
-    purpose: 'candidate',
-    selected: [a, b],
-    controls: [c, d],
-    seed: '0a'.repeat(32),
-    decision: { scopeBasis: { extent: 'local', reason: '保护未改入口' } },
-    reuse: { allowReference: true, newSamplesOnly: true },
-    settings: { permissions: 'read-only', tools: { runner: 'original' } },
-    budget: { verification: 1 },
-    coverage: [a, b, c, d],
-  };
-  original.slots = schedule(original);
-  const target = {
-    ...original,
-    batch: 'projects/2000-01-01-002',
-    selected: [b, a],
-    controls: [d, c],
-    decision: { scopeBasis: { extent: 'local', reason: '保护未改入口。' } },
-    reuse: {
-      allowReference: false,
-      newSamplesOnly: false,
-      source: { batch: original.batch, registration: fingerprint(original) },
-    },
-  };
-  assert.deepEqual(schedule(target), original.slots);
-  assert.deepEqual(reuseConflicts(target, original), []);
-  assert.deepEqual(reuseConflicts({ ...target, selected: [c, d], controls: [a, b] }, original), [
-    'selected',
-    'controls',
-  ]);
-  assert.deepEqual(reuseConflicts({ ...target, slots: target.slots.toReversed() }, original), [
-    'slots',
-  ]);
-  assert.deepEqual(
-    reuseConflicts(
-      { ...target, settings: { ...target.settings, permissions: 'changed' } },
-      original,
-    ),
-    ['settings.permissions'],
-  );
-  assert.deepEqual(
-    reuseConflicts(
-      { ...target, decision: { scopeBasis: { extent: 'global', reason: '全局' } } },
-      original,
-    ),
-    ['decision.scopeBasis'],
-  );
+test('拒绝成绩复用入口与跨批字段，不读取来源或发题', (t) => {
+  const { dir, cli, root } = offlineBatch(t, 'tuning');
+  const path = join(dir, 'plan.json');
+  const input = JSON.parse(fs.readFileSync(path));
+  input.reuse = { source: { batch: 'projects/2000-01-01-001' } };
+  fs.writeFileSync(path, JSON.stringify(input));
+  assert.throws(() => cli('--reuse'), /未知操作/);
+  assert.throws(() => cli('--prepare'), /未知.*reuse/);
+  delete input.reuse;
+  fs.writeFileSync(path, JSON.stringify({ ...input, handoff: 'projects/2000-01-01-002' }));
+  assert.throws(() => cli('--prepare'), /未知.*handoff/);
+  assert.deepEqual(fs.readdirSync(dir), ['plan.json']);
+  assert(!fs.existsSync(join(root, 'calls')));
 });
 
 test('旧登记只读查询与另存复算不会修改原报告或复活额度', (t) => {
@@ -321,14 +209,124 @@ test('正式三版预检覆盖四个项目及两个方向，材料漂移时不�
     assert.deepEqual(binding.slot, registration.slots[Number(name)]);
     assert.equal(binding.slot.repeat, 1);
   }
+  // 即使错误输入有对应的模拟授权，恢复核验也须按当前冻结材料拒绝。
+  registration.settings.inputs['admin-web'] = 'drift';
+  for (const ext of ['json', 'sha256'])
+    fs.renameSync(join(dir, 'registration.' + ext), join(dir, 'original.' + ext));
+  seal(dir, 'registration', registration);
   seal(dir, 'authorization', {
     approved: true,
-    registration: prepared.registration,
+    registration: fingerprint(registration),
     evidence: '合成授权',
   });
-  offlineCalibration(root, { ...registration.settings.inputs, 'admin-web': 'drift' });
   assert.throws(() => cli('--batch'), /登记条件变化 inputs/);
   assert(!fs.existsSync(join(root, 'calls')));
+});
+
+test('正式 CLI 修复归档与评分后续行，冻结条件和已封存分数不能随实现改变', async (t) => {
+  const copy = fs.mkdtempSync(join(tmpdir(), 'repair-'));
+  t.after(() => fs.rmSync(copy, { recursive: true, force: true }));
+  const repo = join(import.meta.dirname, '../..');
+  for (const path of [
+    'package.json',
+    'docs',
+    'content',
+    'experiments/projects',
+    'experiments/native.mjs',
+    'experiments/evaluators',
+    'experiments/tasks/review/match.mjs',
+  ])
+    fs.cpSync(join(repo, path), join(copy, path), {
+      recursive: true,
+      filter: (path) => !path.endsWith('/target') && !path.endsWith('/node_modules'),
+    });
+  fs.symlinkSync(join(repo, 'node_modules'), join(copy, 'node_modules'));
+  const projects = join(copy, 'experiments/projects');
+  const { root, dir, cli, waitFor } = offlineBatch(t, 'tuning', 'review', projects);
+  const calls = () => fs.readFileSync(join(root, 'calls'), 'utf8').trim().split('\n').length;
+  function change(path, from, to) {
+    const file = join(projects, path);
+    const original = fs.readFileSync(file, 'utf8');
+    assert(original.includes(from));
+    fs.writeFileSync(file, original.replace(from, to));
+    return () => fs.writeFileSync(file, original);
+  }
+
+  const fixLaunch = change(
+    'controller.mjs',
+    'const child = fork(',
+    "throw new Error('工作进程未启动'); $&",
+  );
+  // 复现归档排除了 .git、核对现场却包含 .git 的错误。
+  const fixArchive = change('session.mjs', '.filter(({ file }) => isSourcePath(file))', '');
+  const fixScore = change(
+    '../evaluators/source/review-score.mjs',
+    'function scoreReview(input, snapshot) {',
+    "$& throw new Error('评分故障');",
+  );
+  const { registration } = cli('--prepare');
+  seal(dir, 'authorization', { approved: true, registration, evidence: '离线核对' });
+  const restore = change('controller.mjs', 'const pollMs = 150', 'const pollMs = 151');
+  assert.throws(() => cli('--batch'), /执行工具变化/);
+  restore();
+  cli('--batch');
+  const unissued = await waitFor('interrupted');
+  assert.match(unissued.reason, /工作进程未启动/);
+  assert.equal(unissued.spent.sessions, 0);
+  assert.equal(unissued.reserved.sessions, 4);
+  assert(!fs.existsSync(join(root, 'calls')));
+  fixLaunch();
+  cli('--resume');
+  const archive = await waitFor('interrupted');
+  assert.match(archive.reason, /交付与现场不符/);
+  assert.equal(archive.closed, false);
+  assert.equal(archive.active.length, 1);
+  assert.equal(archive.spent.tokens, 30);
+  const pending = cli('--report');
+  assert.equal(pending.lowerBound, true);
+  assert.equal(pending.usage.fresh.tokens, 30);
+  assert.equal(pending.progress.subjects.completed, 0);
+  assert.equal(calls(), 1);
+  fixArchive();
+  const restorePrompt = change('verification.mjs', '独立只读复核。', '另一题。');
+  assert.throws(() => cli('--resume'), /执行工具变化/);
+  restorePrompt();
+  cli('--resume');
+  const score = await waitFor('interrupted');
+  assert.match(score.reason, /评分故障/);
+  assert.notEqual(score.implementation, archive.implementation);
+  assert.equal(score.spent.tokens, 60);
+  assert.equal(score.reserved.sessions, 2);
+  assert.equal(calls(), 2);
+  const restoreCriteria = change('coverage.md', '#', '# ');
+  assert.throws(() => cli('--resume'), /登记条件变化 criteria/);
+  restoreCriteria();
+  const original = scan(join(dir, 'slot-0')).digest;
+  fixScore();
+  cli('--resume');
+  const first = await waitFor('checking');
+  assert.notEqual(first.implementation, score.implementation);
+  const check = () => cli('--resume', '--checked', first.firstGroup, '1', '已核对');
+  const restoreResult = change(
+    'report.mjs',
+    'conditions: { ...conditions,',
+    'conditions: { changed: true, ...conditions,',
+  );
+  assert.throws(check, /评分结果或依据已变化/);
+  restoreResult();
+  assert.throws(
+    () => cli('--resume', '--checked', first.firstGroup, '6', '已核对'),
+    /人工抽查超支/,
+  );
+  check();
+  await waitFor('complete');
+  const report = cli('--report');
+  assert.equal(report.registration, registration);
+  assert.equal(report.implementation, first.implementation);
+  assert.equal(report.usage.fresh.sessions, 4);
+  assert.equal(report.usage.fresh.tokens, 120);
+  assert.equal(scan(join(dir, 'slot-0')).digest, original);
+  assert.equal(calls(), 4);
 });
 
 test('项目 CLI 生成丢锁时保留制包失败原因，只结算已发出的生成会话', async (t) => {
@@ -531,11 +529,10 @@ test('候选一次改善、两次达标保持，首组不会提前通过，完�
   assert.equal(report.outcome.adopted, false);
 });
 
-test('项目 CLI 从 HIT 到 MISS 仍否决，迁移计量副本不改变原比较与费用', async (t) => {
+test('项目 CLI 从 HIT 到 MISS 仍否决，本批复算保留原计量与费用', async (t) => {
   const { root, dir, cli, waitFor } = offlineBatch(t, 'tuning');
   const path = join(dir, 'plan.json');
   const input = JSON.parse(fs.readFileSync(path));
-  input.reuse = { allowReference: true, newSamplesOnly: true };
   const { measurement, path: file, marked, plain, receipt } = readingFixture(root);
   input.measurement = measurement;
   for (const [group, product] of Object.entries(input.products)) {
@@ -565,47 +562,13 @@ test('项目 CLI 从 HIT 到 MISS 仍否决，迁移计量副本不改变原比�
   assert.equal(report.outcome.goalMet, null);
   assert.equal(report.decision.eligibleForAdoption, false);
   assert.equal(report.contrasts[0].guidance.shared.length, 1);
-  const source = readSeal(dir, 'registration');
-  const recipient = offlineBatch(t, 'tuning');
-  fs.copyFileSync(join(root, 'python3'), join(recipient.root, 'python3'));
-  input.reuse = {
-    allowReference: false,
-    newSamplesOnly: false,
-    source: { batch: source.batch, registration },
-  };
-  const stable = input.products.stable;
-  const moved = join(root, 'moved');
-  fs.renameSync(stable.source, moved);
-  stable.source = moved;
-  fs.writeFileSync(join(recipient.dir, 'plan.json'), JSON.stringify(input));
-  recipient.cli('--prepare');
   const before = scan(dir).digest;
-  const historic = recipient.cli('--reuse');
-  assert.equal(historic.eligible, true, JSON.stringify(historic.conflicts ?? historic.blockers));
-  assert.equal(historic.additionalSessions, 0);
-  assert.deepEqual(historic.originalOutcome, report.outcome);
-  assert.deepEqual(historic.originalUsage, report.usage);
-  assert.deepEqual(historic.contrasts, report.contrasts);
-  assert.deepEqual(historic.comparisons, report.comparisons);
-  assert.deepEqual(historic.blockers, report.blockers);
-  for (const key of ['client', 'digest', 'version']) {
-    const target = readSeal(recipient.dir, 'registration');
-    target.products.stable[key] += 'changed';
-    assert.deepEqual(reuseConflicts(target, source), ['products']);
-  }
-  fs.appendFileSync(join(stable.source, file), 'changed');
-  assert.throws(() => recipient.cli('--reuse'), /计量包/);
-  fs.renameSync(stable.source, stable.source + '-missing');
-  assert.throws(() => recipient.cli('--reuse'), /ENOENT/);
+  assert.deepEqual(cli('--report'), report);
   assert.equal(scan(dir).digest, before);
 });
 
 test('项目 CLI 有效空答可记漏报，完成两版审查、各自盲核、人工核验和原件复算', async (t) => {
   const { root, dir, cli, waitFor } = offlineBatch(t, 'tuning');
-  const path = join(dir, 'plan.json');
-  const input = JSON.parse(fs.readFileSync(path));
-  input.reuse = { allowReference: true, newSamplesOnly: true };
-  fs.writeFileSync(path, JSON.stringify(input));
   const prepared = cli('--prepare');
   seal(dir, 'authorization', {
     registration: prepared.registration,
@@ -629,7 +592,8 @@ test('项目 CLI 有效空答可记漏报，完成两版审查、各自盲核、
   assert.equal(report.outcome.qualityMet, true);
   assert.equal(report.outcome.goalMet, null);
   assert.equal(report.coverage.length, 1);
-  assert.deepEqual(report.coverage[0].conditional, ['MOD-21']);
+  assert(!Object.hasOwn(report.coverage[0], 'calibration'));
+  assert(!Object.hasOwn(readSeal(dir, 'registration'), 'handoff'));
   assert(!report.comparisons[0].pairs[0].changes.some((row) => row.rule === 'MOD-21'));
   assert.equal(report.outcome.adopted, false);
   assert.equal(report.humanSeconds, 3);
@@ -648,93 +612,13 @@ test('项目 CLI 有效空答可记漏报，完成两版审查、各自盲核、
   assert(fs.existsSync(join(dir, 'report.md')));
   const before = scan(dir).digest;
   assert.throws(() => cli('--resume'), /恢复/);
-  const source = readSeal(dir, 'registration');
-  const recipient = offlineBatch(t, 'tuning');
-  const reuse = {
-    allowReference: false,
-    newSamplesOnly: false,
-    source: { batch: source.batch, registration: prepared.registration },
-  };
-  const decision = { ...input.decision, estimateBasis: '相同估算，补充了来源说明' };
-  fs.writeFileSync(
-    join(recipient.dir, 'plan.json'),
-    JSON.stringify({ ...input, handoff: recipient.handoff.batch, decision, reuse }),
-  );
-  // 只有原比较的只读回查不需要目标客户端或新授权。
-  const agent = join(recipient.root, 'codex');
-  fs.renameSync(agent, agent + '.disabled');
-  const untouched = scan(recipient.dir).digest;
-  const prior = recipient.cli('--reuse');
-  assert.equal(prior.eligible, null);
-  assert.deepEqual(prior.contrasts, report.contrasts);
-  assert.equal(prior.additionalSessions, 0);
-  assert.equal(scan(recipient.dir).digest, untouched);
-  fs.renameSync(agent + '.disabled', agent);
-  recipient.cli('--prepare');
-  const target = readSeal(recipient.dir, 'registration');
-  assert(!fs.existsSync(join(recipient.dir, 'authorization.json')));
-  const targetBefore = scan(recipient.dir).digest;
-  assert.notEqual(target.handoff, source.handoff);
-  const historic = recipient.cli('--reuse');
-  assert.deepEqual(recipient.cli('--reuse'), historic);
-  assert.equal(scan(recipient.dir).digest, targetBefore);
-  assert.throws(() => recipient.cli('--batch'), /授权|authorization/);
-  assert(!fs.existsSync(join(recipient.root, 'calls')));
-  assert.equal(historic.eligible, true);
-  assert.deepEqual(historic.contrasts, report.contrasts);
-  assert.equal(historic.originalOutcome.qualityMet, true);
-  assert.equal(historic.originalOutcome.adopted, false);
-  assert.deepEqual(historic.blockers, report.blockers);
-  assert.deepEqual(historic.blockers, []);
-  assert.equal(historic.additionalSessions, 0);
-  assert.equal(historic.originalUsage.fresh.sessions, 4);
-  for (const key of ['claim', 'formula', 'mode']) {
-    assert(
-      reuseConflicts({ ...target, decision: { ...decision, [key]: 'changed' } }, source).includes(
-        'decision.' + key,
-      ),
-    );
-  }
-  assert.throws(
-    () => validateReuse({ ...target, reuse: { ...target.reuse, newSamplesOnly: true } }),
-    /新样本/,
-  );
-  assert.throws(
-    () =>
-      validateReuse({
-        ...target,
-        reuse: { ...target.reuse, source: { ...target.reuse.source, position: 0 } },
-      }),
-    /完整登记/,
-  );
-  assert(reuseConflicts({ ...target, slots: target.slots.slice(0, 1) }, source).includes('slots'));
-  assert(
-    reuseConflicts(
-      { ...target, settings: { ...source.settings, model: 'other' } },
-      source,
-    ).includes('settings.model'),
-  );
-  assert(reuseConflicts(target, { ...source, reuse: undefined }).includes('原批未允许引用'));
-  assert(
-    reuseConflicts(target, { ...source, coverage: undefined }).includes('原批缺少冻结责任清单'),
-  );
+  assert.deepEqual(cli('--report'), report);
   assert.equal(scan(dir).digest, before);
   const calls = fs.readFileSync(join(root, 'calls'), 'utf8').trim().split('\n');
   assert.equal(calls.length, 4);
   assert.equal(new Set(calls).size, 4);
-  const cutoff = join(dir, 'stop.json');
-  fs.writeFileSync(cutoff, '{}');
-  assert.throws(() => recipient.cli('--reuse'), /已停派/);
-  fs.renameSync(cutoff, join(dir, 'test-stop.json'));
-  const material = join(recipient.handoff.dir, 'source-criteria.json');
-  const original = fs.readFileSync(material);
-  fs.appendFileSync(material, ' ');
-  assert.throws(() => recipient.cli('--reuse'), /封存摘要/);
-  fs.writeFileSync(material, original);
   fs.appendFileSync(join(dir, 'slot-0/answer.txt'), 'tampered');
-  assert.throws(() => recipient.cli('--reuse'), /凭证不全/);
-  fs.renameSync(join(dir, 'authorization.json'), join(dir, 'removed-authorization.json'));
-  assert.throws(() => recipient.cli('--reuse'), /authorization/);
-  fs.appendFileSync(join(recipient.dir, 'registration.json'), ' ');
-  assert.throws(() => recipient.cli('--reuse'), /封存摘要/);
+  const damaged = cli('--report');
+  assert.equal(damaged.outcome.completed, false);
+  assert.match(damaged.blockers.join(' '), /核验失败/);
 });

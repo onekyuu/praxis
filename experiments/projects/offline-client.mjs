@@ -13,7 +13,7 @@ case "$1" in
  --version) echo offline ;;
  plugin)
  if test -d "$CODEX_HOME/plugins"; then
- echo '{"installed":[{"pluginId":"praxis@praxis","enabled":true,"version":"1.0.0","marketplaceSource":{"sourceType":"local","source":"/tmp/test"}}]}'
+ echo '{"installed":[{"pluginId":"praxis@praxis","enabled":true,"version":"1.0.0","marketplaceSource":{"sourceType":"local","source":"'"$base"'"}}]}'
  else echo '{"installed":[]}'; fi ;;
  mcp) echo '[]' ;;
  app-server)

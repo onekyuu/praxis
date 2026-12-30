@@ -127,7 +127,7 @@ async function acquire(dir, plan, { batch, mode, check }) {
   else stopForEvidence(state);
   if (state.phase !== 'draining') {
     state.authorization = checkDispatch(dir, plan, state);
-    await recheck(dir, batch, plan);
+    state.implementation = await recheck(dir, batch, plan, mode);
     for (const row of state.ledger.entries)
       assert.deepEqual(receipt(dir, plan, row), row, '账本与原始用量不同');
     for (const key of Object.keys(state.scores))
@@ -153,7 +153,7 @@ async function acquire(dir, plan, { batch, mode, check }) {
 }
 
 function launch(dir, plan, state, batch, next) {
-  verifyRegistration(dir, batch, plan);
+  verifyRegistration(dir, batch, plan, { implementation: state.implementation });
   checkDispatch(dir, plan, state);
   assert(!fs.existsSync(taskDirectory(dir, next)), '已存在该位置的原件，不能重新发题');
   const task = { ...next, startedAt: now() };
@@ -193,6 +193,12 @@ function block(state, error, detail = {}) {
   };
 }
 
+function interrupt(state, error) {
+  if (state.stop) return;
+  state.phase = 'interrupted';
+  state.reason = error.message;
+}
+
 function stopForEvidence(state) {
   const gap = missingEvidence(state.scores);
   if (!gap) return;
@@ -200,7 +206,7 @@ function stopForEvidence(state) {
   block(state, new Error('位置 ' + gap.position + ' 必测缺证 ' + rules), gap);
 }
 
-function collect(dir, plan, state, task) {
+function collect(dir, plan, state, task, deferred) {
   if (!task.worker) {
     assert(!fs.existsSync(taskDirectory(dir, task)), '未发出的领取已有现场');
   } else {
@@ -215,35 +221,45 @@ function collect(dir, plan, state, task) {
         assert.deepEqual(proof.task, task, '未发出凭据不符');
         const out = taskDirectory(dir, task);
         assert(
-          !fs.existsSync(join(out, 'site.json')) && !fs.existsSync(join(out, 'events.jsonl')),
+          ['site.json', 'native.pid', 'events.jsonl', 'exit.json', 'seal.sha256'].every(
+            (name) => !fs.existsSync(join(out, name)),
+          ),
           '未发出凭据与现场冲突',
         );
         if (fs.existsSync(out)) fs.renameSync(out, join(dir, marker));
-        if (proof.reason) block(state, new Error(proof.reason));
+        if (proof.reason) {
+          if (proof.recoverable === true) interrupt(state, new Error(proof.reason));
+          else block(state, new Error(proof.reason));
+        }
       } else recordCharge(state.ledger, receipt(dir, plan, task, true));
     } catch (error) {
       if (error.code === 'SESSION_RUNNING') return;
-      if (localFailure(error)) throw error;
-      block(state, error);
-      const { position, role, ordinal } = task;
-      const partial = { position, role, ordinal, status: 'interrupted', reused: false };
-      try {
-        Object.assign(partial, partialUsage(taskDirectory(dir, task)));
-        recordCharge(state.ledger, partial);
-      } catch (conflict) {
-        state.reason += '。用量待核实 ' + conflict.message;
-        // 会话标识冲突或现场缺失时，仍要保留该位置和未结预留，不能重复归账。
-        recordCharge(state.ledger, {
-          position,
-          role,
-          ordinal,
-          status: 'interrupted',
-          reused: false,
-        });
+      if (!state.stop && localFailure(error)) {
+        // 保留原领取和预留。只在下一次显式接管时补归档，其余在途工作仍收尾。
+        interrupt(state, error);
+        deferred.add(task);
+      } else {
+        block(state, error);
+        const { position, role, ordinal } = task;
+        const partial = { position, role, ordinal, status: 'interrupted', reused: false };
+        try {
+          Object.assign(partial, partialUsage(taskDirectory(dir, task)));
+          recordCharge(state.ledger, partial);
+        } catch (conflict) {
+          state.reason += '。用量待核实 ' + conflict.message;
+          // 会话标识冲突或现场缺失时，仍要保留该位置和未结预留，不能重复归账。
+          recordCharge(state.ledger, {
+            position,
+            role,
+            ordinal,
+            status: 'interrupted',
+            reused: false,
+          });
+        }
       }
     }
   }
-  state.active.splice(state.active.indexOf(task), 1);
+  if (state.stop || !deferred.has(task)) state.active.splice(state.active.indexOf(task), 1);
   if (state.phase !== 'draining') {
     try {
       checkDispatch(dir, plan, state);
@@ -275,13 +291,19 @@ async function scoreReady(dir, plan, state) {
 }
 
 function localFailure(error) {
-  return ['EIO', 'ENOSPC', 'EROFS', 'EMFILE', 'ENFILE', 'EINTR'].includes(error.code);
+  return (
+    error.recoverable === true ||
+    ['EIO', 'ENOSPC', 'EROFS', 'EMFILE', 'ENFILE', 'EINTR'].includes(error.code)
+  );
 }
 
 async function supervise(dir, plan, state, batch) {
   const pauseFile = join(dir, 'pause-' + state.owner.id);
+  const deferred = new Set();
   while (true) {
-    for (const task of [...state.active]) collect(dir, plan, state, task);
+    for (const task of [...state.active]) {
+      if (state.stop || !deferred.has(task)) collect(dir, plan, state, task, deferred);
+    }
     if (state.phase === 'running' && fs.existsSync(pauseFile)) {
       state.phase = 'pausing';
       publish(dir, state);
@@ -289,7 +311,14 @@ async function supervise(dir, plan, state, batch) {
     if (state.phase === 'running' || state.phase === 'pausing') {
       try {
         await scoreReady(dir, plan, state);
-        if (state.stop) continue;
+      } catch (error) {
+        // 未产生判定时保留已结账本，修复后从本批原件重新计算。
+        interrupt(state, error);
+        publish(dir, state);
+        continue;
+      }
+      if (state.stop) continue;
+      try {
         if (state.phase === 'pausing') {
           if (!state.active.length) break;
           await sleep(pollMs);
@@ -313,14 +342,14 @@ async function supervise(dir, plan, state, batch) {
           }
         }
       } catch (error) {
-        if (localFailure(error)) {
-          state.phase = 'interrupted';
-          state.reason = error.message;
-        } else block(state, error);
+        // 派发消息一定晚于工作进程身份落盘。
+        if (localFailure(error) || state.active.some((task) => !task.worker))
+          interrupt(state, error);
+        else block(state, error);
         publish(dir, state);
       }
     }
-    if (!state.active.length) break;
+    if (!state.active.length || (!state.stop && state.active.length === deferred.size)) break;
     await sleep(pollMs);
   }
   if (state.phase === 'pausing') state.phase = 'paused';

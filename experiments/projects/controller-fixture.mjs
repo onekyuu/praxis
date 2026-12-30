@@ -48,6 +48,7 @@ export async function runPosition({ plan, slot, out, beforeInvoke }) {
     assert(i < 1500, '等待模拟预检超时');
     await sleep(20);
   }
+  if (fs.existsSync(join(dir, 'broken-' + key))) throw new Error('本地准备失败');
   if (beforeInvoke && !beforeInvoke()) return;
   fs.appendFileSync(join(dir, 'calls'), key + '\n');
   for (let i = 0; fs.existsSync(join(dir, 'wait-' + key)); i++) {
@@ -86,6 +87,8 @@ export { verifyPosition as verifyVerification };
 export function recoverSession(out) {
   if (fs.existsSync(join(out, 'seal.sha256'))) return verifyPosition(out);
   readSeal(out, 'result');
+  if (fs.existsSync(join(dirname(out), 'archive-' + basename(out))))
+    throw Object.assign(new Error('本地归档失败'), { recoverable: true });
   fs.writeFileSync(join(out, 'seal.sha256'), 'done', { flag: 'wx' });
 }
 
@@ -95,6 +98,7 @@ export function partialUsage(out) {
 }
 
 export async function scorePosition(dir, plan, position) {
+  if (fs.existsSync(join(dir, 'broken-score'))) throw new Error('评分器异常');
   if (fs.existsSync(join(dir, 'offline-error')))
     throw Object.assign(new Error('评分暂时无法落盘'), { code: 'EIO' });
   const score = join(dir, 'score-' + position);

@@ -40,7 +40,7 @@ export function scoreGeneration(
 ) {
   assert(text(target) && target === snapshot.digest, '生成目标树不符');
   assert(text(criteria) && Array.isArray(expected) && expected.length, '缺少冻结判据或预期责任');
-  assert(eligible instanceof Set, '缺少独立的校准范围');
+  assert(eligible instanceof Set, '缺少本版可判范围');
   assert(
     Array.isArray(authorizedSessions) && authorizedSessions.every(text) && Array.isArray(opinions),
     '评审登记无效',
@@ -76,7 +76,7 @@ export function scoreGeneration(
       const sites = sourceSites(locations, snapshot);
       const uses = sourceSites(consumers, snapshot);
       let gap;
-      if (!eligible.has(rule)) gap = '共享能力尚未校准';
+      if (!eligible.has(rule)) gap = '责任未覆盖或分析器不可用';
       else if (conformance === 'PASS' && status === 'UNKNOWN') gap = '缺少适用的放行依据';
       else if (
         !sites.length ||

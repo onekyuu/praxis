@@ -22,13 +22,13 @@ node --test experiments/evaluators/source/*.test.mjs experiments/tasks/review/ma
 
 ## 项目实验预检
 
-冻结题面和责任清单，先取证，再按独立意见判定，最后对齐比较并出报告。校准证明适用的判断能力，不能替代新交付的实际证据或授权。按[题库预检](../../projects/README.md#运行和预检)核对交接，历史管理端回放保留原口径。
+四项目按[题库预检](../../projects/README.md#运行和预检)检查固定材料、判据和解析能力，评分只核本批交付和独立意见。以下校准和历史管理端回放用于验收器开发，不是新实验的前置输入。
 
 | 能力                                                     | 预检读取位置                                                           | 适用范围及停止条件                                                                 |
 | -------------------------------------------------------- | ---------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
 | MOD-08 普通模块导出                                      | `checks.program.rows`、`passed`                                        | 限已验证的脚本绑定和加载约定。程序对照失败则该能力停判                             |
 | MOD-03 文件职责、MOD-33 共用编码与业务列、UI-25 样式归属 | `checks.semantic.version`、`rules[条款].passed`、`differences`、`seal` | 逐条核实双轮盲核，只能用于同一判据及适用契约。缺答、校准差异和未决位置保留 UNKNOWN |
-| Next.js、Python、Rust                                    | `index.stacks` 中的版本、限制和 `available`，以及 `index.gaps`        | 只提供静态证据。解析成功不授予计分资格，缺少必测能力校准时停止真实实验             |
+| Next.js、Python、Rust                                    | `index.stacks` 中的版本、限制和 `available`，以及 `index.gaps`        | 只提供静态证据。缺少必要分析器时停止真实实验             |
 | 独立审查                                                 | `review.rows`、`extras`、`disputes`、`answer`、`checks`                | 分类和计数使用合成自检，真实目标、独立根因、对照和原答另行封存。不得沿用生成者自评 |
 | 版本比较                                                 | `baseline`、`candidate`、`pairs`、`blockers`、`outcome`                | 先核条件与重复序号。缺件、退步或不可比不通过，不自动采纳                           |
 
@@ -121,7 +121,7 @@ node experiments/evaluators/source/compare.mjs "$COMPARISON" 2026-12-28-004
 
 ## 四项目生成评分
 
-沿用上述快照和命令。将 `frozen.json` 的 `version` 设为 `project-generation-v1`，填写项目名 `project`、整树摘要 `target`、预检的 `inputs[project]` 作为 `input`、同批次 `criteria`、校准批次名 `calibration`、交付会话 `author` 与独立评审会话清单 `authorizedSessions`。比对时另需下文的重复序号、条件和用量。调试材料注明 `synthetic: true`。仅建索引不计分。
+沿用上述快照和命令。将 `frozen.json` 的 `version` 设为 `project-generation-v1`，填写项目名 `project`、整树摘要 `target`、预检的 `inputs[project]` 作为 `input`、本次预检的 `criteria`、交付会话 `author` 与独立评审会话清单 `authorizedSessions`。比对时另需下文的重复序号、条件和用量。调试材料注明 `synthetic: true`。仅建索引不计分。
 
 按[冻结清单](../../projects/generation.mjs)读取本项目 `expected`。同目录单独封存 `opinions.json` 数组，每份含唯一 `session`、`source: "独立只读"`、`digest: fingerprint({ target, criteria, expected })` 和 `judgments`。交付者和校准会话不能自评。每项写明 `rule`、`responsibility`、定义 `locations`、消费者 `consumers`、`reason`、`impact` 和 `counterevidence`。两组位置均为相对文件名加行号的数组。程序检查引用和适用范围，实际语义与消费者是否齐全由独立评审核实。
 
@@ -144,11 +144,13 @@ node experiments/evaluators/source/compare.mjs "$COMPARISON" 2026-12-28-004
 
 合成用例可见 `review-score.test.mjs`。同一结果中的 review.rows、extras 和 disputes 分别列出预设根因、额外发现及盲核分歧。受测回答不得自行提供生效判定。
 
-**v2.4 正式评分。** [`scoreReview`](review-score.mjs) 按登记版本选用判据。同一发现包含多个独立根因时，在同一会话的 `judgments` 中为同一 `finding` 分列不同根因的 `match`。逐根核对原答，禁止复制单根意见推导第二根。复核者无需复写预设位置，已提供的位置仍须存在。若同一条原答的核心位置齐全，全部独立意见都明确判定该条证据足以修复（`sufficient: true`），LOCATED 与 HIT 在能力保护比较中可记保持。实际等级、完整引用率和明确登记的 HIT 目标不变。缺核心或缺依据不得据此放行。
+**v2.4 正式评分。** [`scoreReview`](review-score.mjs) 按登记版本选用判据。同一 `finding` 可同时包含多条 `match` 和 `extra`。保留各条理由，按根因分别核验。同一预设根因只计一次，重复理由不能填补另一场复核的缺票。额外发现单列，不增加预设命中数。逐根核对原答，禁止复制单根意见推导第二根。复核者无需复写预设位置，已提供的位置仍须存在。若同一条原答的核心位置齐全，全部独立意见都明确判定该条证据足以修复（`sufficient: true`），LOCATED 与 HIT 在能力保护比较中可记保持。实际等级、完整引用率和明确登记的 HIT 目标不变。缺核心或缺依据不得据此放行。
 
 生成的已核实例外仅在具有匿名任务指定的共同前提时，把 `task.exception` 原文作为 `condition` 随 `basis: "EXCEPTION"` 一并提交。不得根据两个标签相同推断同一前提。
 
 ## 比较冻结结果
+
+以下单独的离线比较工具用于维护者显式回查。正式项目使用本批封存位置生成报告，不调用该工具或导入外部成绩。
 
 在独立的本地批次中保存 `comparison.json` 及 `comparison.sha256`。使用 `node experiments/evaluators/source/compare.mjs 比较登记批次 新批次`。只有基线时省略 candidate，程序仅展示基线。退出码 0 表示正常生成且无阻断，1 表示已出报告但存在阻断，2 表示输入或运行失败。程序不直接采纳版本。以下为字段示意，登记时使用实际批次、匿名编号和 results.json 原始字节摘要。
 

@@ -7,7 +7,10 @@ import { compiler, compilerDigest, fingerprint, inside, sha256 } from './snapsho
 const experiments = path.resolve(import.meta.dirname, '../..');
 const require = createRequire(import.meta.url);
 
-export function analyzer({ scripts: useScripts = true } = {}) {
+// 完整项目单独绑定这两个评分实现，其余入口仍按全部脚本核对。
+export const projectScorers = ['generation-score.mjs', 'review-score.mjs'];
+
+export function analyzer({ scripts: useScripts = true, project = false } = {}) {
   assert.equal(require('prettier/package.json').version, '3.9.10', '解析器与锁定版不符');
   const files = fs
     .readdirSync(import.meta.dirname)
@@ -19,8 +22,8 @@ export function analyzer({ scripts: useScripts = true } = {}) {
     'rust-index/Cargo.lock',
     'rust-index/main.rs',
     '../../tasks/review/match.mjs',
-    '../../projects/calibration.mjs',
-    '../../projects/capabilities.mjs',
+    '../../projects/coverage.mjs',
+    '../../projects/generation.mjs',
     '../../projects/review-evidence.mjs',
   );
   const scripts = files.map((file) => [
@@ -35,7 +38,9 @@ export function analyzer({ scripts: useScripts = true } = {}) {
     prettier: require('prettier/package.json').version,
     css: parser('postcss'),
     html: parser('html'),
-    code: fingerprint(scripts),
+    code: fingerprint(
+      project ? scripts.filter(([file]) => !projectScorers.includes(file)) : scripts,
+    ),
   };
 }
 

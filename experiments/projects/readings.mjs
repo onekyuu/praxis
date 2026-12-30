@@ -13,6 +13,7 @@ import {
 } from '../evaluators/process/event-evidence.mjs';
 import { writeEvidence } from '../evaluators/process/write-evidence.mjs';
 import { inside, scan, sha256 } from '../evaluators/source/snapshot.mjs';
+import { independentInput } from '../native.mjs';
 import { taskDirectory } from './checkpoint.mjs';
 import { projects } from './inputs.mjs';
 
@@ -60,7 +61,7 @@ export function processEvidence(subject, actor) {
 function sections({ stable, candidate }) {
   function documents({ source, digest }) {
     assert(isAbsolute(source) && fs.lstatSync(source).isDirectory(), '缺少计量所需的包目录');
-    const files = scan(source);
+    const files = scan(independentInput(source, { recursive: true }));
     assert.equal(files.digest, digest, '计量包与实际加载包不一致');
     return new Map(
       [...files.files].filter(([path]) =>
@@ -117,6 +118,7 @@ function sections({ stable, candidate }) {
 
 // 词表只允许来自本机已知字节，避免 tiktoken 未命中缓存时自行下载。
 function tokenize(vocabulary, texts) {
+  independentInput(vocabulary);
   const code = `
 import sys, json, hashlib, pathlib, tiktoken, tiktoken.load
 raw = pathlib.Path(sys.argv[1]).read_bytes()

@@ -80,7 +80,7 @@ export function inFlight(dir, state) {
     const out = taskDirectory(dir, { position, role, ordinal });
     if (!fs.existsSync(join(out, 'events.jsonl'))) continue;
     const row = partialUsage(out);
-    charges.push({ position, role, ordinal, status: 'running', ...row });
+    charges.push({ position, role, ordinal, status: 'running', reused: false, ...row });
   }
   return charges;
 }
@@ -123,6 +123,7 @@ export function status(dir, plan, state) {
   const interrupted = controller === 'exited';
   return {
     phase: interrupted ? 'interrupted' : state.phase,
+    implementation: state.implementation,
     stop: state.stop,
     closed: closed(dir) || Boolean(state.stop),
     reason: state.reason ?? (interrupted ? '调度进程已退出，请核对现场后显式恢复' : undefined),
