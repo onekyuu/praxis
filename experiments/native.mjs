@@ -191,12 +191,16 @@ export function probe(readonly, entry, ...denied) {
     .listen(0, '127.0.0.1', () => process.exit(1));
 }
 
+export function isSourcePath(path) {
+  return basename(path) !== '.git';
+}
+
 // 只复制交付文件，拒绝指向项目外的链接和 Git 历史。
 export function saveSource(work, target) {
   fs.cpSync(work, target, {
     recursive: true,
     filter(path) {
-      if (basename(path) === '.git') return false;
+      if (!isSourcePath(path)) return false;
       const stat = fs.lstatSync(path);
       assert(
         stat.isFile() || stat.isDirectory(),

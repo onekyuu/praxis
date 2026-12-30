@@ -380,6 +380,32 @@ test('归档中断后复核原件，只补缺失归档，重复恢复不发题',
   assert.equal(fs.readFileSync(join(root, 'calls'), 'utf8').trim().split('\n').length, 1);
 });
 
+test('交付与现场均忽略各层 .git 文件和目录，仍核对同级普通文件', (t) => {
+  const { root, run } = fixture(t);
+  const out = join(root, 'case');
+  const cache = '.uv-cache/sdists-v9';
+  const copy = fs.cpSync;
+  t.mock.method(fs, 'cpSync', (source, target, ...args) => {
+    if (target.startsWith(join(out, 'source.pending-'))) {
+      fs.mkdirSync(join(source, cache), { recursive: true });
+      fs.writeFileSync(join(source, cache, '.git'), '');
+      fs.writeFileSync(join(source, cache, '.gitignore'), '*');
+      fs.mkdirSync(join(source, 'nested/.git'), { recursive: true });
+    }
+    return copy(source, target, ...args);
+  });
+  run('case', 'generation', 'disabled');
+  const archive = join(out, 'source');
+  for (const file of ['.git', 'nested/.git', join(cache, '.git')])
+    assert(!fs.existsSync(join(archive, file)));
+  const sibling = join(archive, cache, '.gitignore');
+  assert.equal(fs.readFileSync(sibling, 'utf8'), '*');
+  verifyPosition(out);
+  fs.writeFileSync(sibling, 'changed');
+  assert.throws(() => verifyPosition(out), /原件变化/);
+  assert.equal(fs.readFileSync(join(root, 'calls'), 'utf8').trim().split('\n').length, 1);
+});
+
 test('交付复制中断不发布残件，封存后未清理可继续收尾，原件不变', (t) => {
   const { root, options } = batchFixture(t);
   const original = fs.cpSync;

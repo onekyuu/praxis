@@ -9,6 +9,7 @@ import {
   configure,
   initializeGit,
   invoke,
+  isSourcePath,
   probe,
   saveSource,
   verifyPraxisHook,
@@ -345,7 +346,7 @@ function archiveSession(out, { home, work }, binding) {
     source: scan(inside(out, 'source')).digest,
     events: digest(inside(out, 'events.jsonl')),
   };
-  const tracked = scan(work).inventory.filter((entry) => entry.file !== '.git');
+  const tracked = scan(work).inventory.filter(({ file }) => isSourcePath(file));
   assert.equal(summary.source, fingerprint(tracked), '交付与现场不符');
   if (fs.existsSync(join(out, 'answer.txt'))) summary.answer = digest(inside(out, 'answer.txt'));
   saveJSON(out, 'summary.json', summary);
