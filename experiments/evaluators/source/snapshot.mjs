@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
+import { independentInput } from '../../native.mjs';
 
 export const rubric = {
   version: 'admin-web-source-v1',
@@ -38,7 +39,7 @@ export function compiler() {
   );
   // 先核实分析器本体，不加载待评包的入口、插件或配置脚本。
   assert.equal(
-    sha256(fs.readFileSync(compilerEntry)),
+    sha256(fs.readFileSync(independentInput(compilerEntry))),
     compilerDigest,
     'TypeScript 5.9.3 分析器摘要变化',
   );

@@ -19,7 +19,7 @@
 
 按[责任分配](coverage.md)查入口。运行 `node experiments/projects/coverage.mjs RE-09` 可对照方向和项目，省略标识列出全部。新增决定先补映射或登记缺口，不扩充受测位置。v1 原件单独保管，不能与 v2 拼接为同条件实验。复算旧版使用原登记和对应版本的工具。
 
-生成方向的[必测清单](generation.mjs)按条款和业务责任冻结。评审逐项记录定义、消费者、影响及反证，特别区分题面已明示的契约和实现者自行选择的组织方式。筛选全集正确不能代替判断下载归属，拒绝异参重发也不能代替判断两端是否共用搬运政策。必测缺件保留 UNKNOWN。按条件核对的条款先查触发前提，实际触发后须补核资格和证据，未校准不能计为遵守。补充观察、运行事实和流程凭证另列，发现实质退步仍须复判。
+生成方向的[必测清单](generation.mjs)按条款和业务责任冻结。评审逐项记录定义、消费者、影响及反证，特别区分题面已明示的契约和实现者自行选择的组织方式。筛选全集正确不能代替判断下载归属，拒绝异参重发也不能代替判断两端是否共用搬运政策。必测缺件保留 UNKNOWN。按条件核对的条款先查触发前提，实际触发后核对契约和本次证据，未核实不能计为遵守。补充观察、运行事实和流程凭证另列，发现实质退步仍须复判。
 
 审查按 `project-review-v2` 登记。每个违规都有同项目同条款的正常实现或合理例外。对照组只收问题清单提示，不提示问题数量或条款。分别核对检出、定位、证据完整度、两类误报，以及同一次能否定位违规并放行对照。空数组不能证明理解了例外。测试会构造仅列核心位置、引用等价行、全部误报等输入，验证[评分规则](../evaluators/source/README.md#单独评定只读审查)，不作为模型成绩。
 
@@ -75,11 +75,10 @@
 
 ## 运行和预检
 
-在仓库根使用 Node 24。预检只读核对题库、解析能力和校准证据。第二条命令的 `HANDOFF` 是含 `calibration.json`、`source-criteria.json` 和各自 SHA-256 的本地批次名。退出成功只表示检查完成。查看 `blockers` 和各方向的 `uncovered`。预检不登录、不发题，也不授予调用权限。
+在仓库根使用 Node 24。预检只读取随仓库提供的题库、规则和本机工具。无需已有的 `experiments/runs/` 目录。核对 `blockers` 与每个方向的责任和解析断点。预检不登录、不发题，也不授予调用权限。
 
 ```sh
 node experiments/projects/run.mjs --preflight
-node experiments/projects/run.mjs --preflight "$HANDOFF"
 node --test experiments/projects/*.test.mjs experiments/run.test.mjs
 ```
 
@@ -87,7 +86,7 @@ node --test experiments/projects/*.test.mjs experiments/run.test.mjs
 
 报告的 `coverage` 与冻结清单一致，每个项目方向保留一份。按 `registration.json` 的 `slots` 取得完整计划，`positions` 只列已核实评分。按位置查看 `score-N/results.json` 中的 `rows`、`conformance`、`basis` 和 `status`，`positions[].missing` 回指同一评分的必测缺证决定。未执行的位置不生成分数。旧格式只按原登记回查。
 
-`conditional` 是可能适用的条款编号。列在其中不表示已触发、已保持或已确认未触发。补充、过程和无关未知不计入必测分母，不阻止有据的结论。单侧校准标明已见范围，不能仅凭标签或同行警告推翻原答。冻结责任不符或缺少适用校准时不接受该评分。
+`conditional` 是可能适用的条款编号。列在其中不表示已触发、已保持或已确认未触发。补充、过程和无关未知不计入必测分母，不阻止有据的结论。冻结责任与登记不符时拒绝评分，无法核实必要证据时保留未知。
 
 - 维护者事前说明目标和保护责任依赖的前提。若主张是修复库存缓存失效，仅在目录中出现 MOD-21 无法验证改善，没有对应必测责任时程序拒绝该目标。依赖其他无法取得的证据时不批准发题。
 - 运行中核对已有独立发现、`positions[].extras`、原答和必要消费者。业务关联不明需核查本地原件，或发现范围外的必要风险时，维护者用已有 `--pause` 暂停。程序不读自由文本猜测关联，不为未核目录逐项补问。改变范围须新登记和授权。
@@ -95,11 +94,7 @@ node --test experiments/projects/*.test.mjs experiments/run.test.mjs
 
 题库预检不启动 Codex。另对每个开启组在隔离客户端中审阅该包的 `UserPromptSubmit` Hook，包内容改变后需重新确认信任。用 `runPosition({ …, preflight: true })` 核对各组时，和实际发题前一样，执行器在本次工作目录和临时 `CODEX_HOME` 下使用已安装的发行版 `praxis` 查询 `hooks/list`，将状态写入 `hook-state.json`。仅 `available` 可继续。待信任、禁用、缺失或查询失败均在调用模型前停止。执行器不自动信任 Hook，发题后仍须核实会话恰好收到一次提醒。
 
-[共享校准](capabilities.mjs)分源码表达、函数与接口、文件与模块、数据与状态、前端、服务与语言六个维度。维度内至少一条规则有同口径正反对照，才复用该维度中实际见过、两轮独立原答与对照相符的规则。`paired` 列有双侧证据的条款，`supported` 列当前可用范围，也可能只有单侧示例。`unresolved` 单列缺证或分歧。未见条款不能靠同领域的其他条款通过。逐项判断仍须有本次交付证据。缺证保留 UNKNOWN。
-
-[交接登记](calibration.mjs)使用 `version: "shared-source-v1"`、`guidanceDigest()` 所得的 `guidance` 和按时间排列的 `sources`。每个来源给出本地 `batch` 与封存的 `results.json` 原始字节摘要 `digest`。在 `source-criteria.json` 保留原始的 `coverage()` 结果中的 `rules` 和 `outside`、`standards()` 所得的 `standards` 及各项目冻结摘要 `inputs`。用原登记验证这些值，当前清单单独冻结。保留原批次的授权、盲评键、材料、会话和原答。程序核对来源、题版判据和双轮结果，复核过的同一根因只计一次，独立片段单列。旧版位置凭证和发题标志不能替代原答。
-
-若两轮均已确认契约事实，仅普通遵守与固定时点的依据有分歧，可在新登记的 `resolutions` 中另记 `batch`、`project`、`root`、原答 `rounds` 的 fingerprint、`conformance`、`basis`、`asOf`、`current`、两轮共同引用的 `locations` 和 `reason`。原标签保持不变。违反、未知或缺少证据时不能这样复判。
+[固定判据](coverage.mjs)绑定取证版、规范正文、评分标准与责任分配。预检核实固定材料的适用范围，独立意见和用量只取本批新会话。校准用于开发验收器，不把旧答卷、校准结果或会话编号带入正式实验。
 
 调优只选一个方向，稳定版和候选各一次，共 2 个位置。完整基线为 8 × 2 × 3 = 48 个位置，首对已包含其中。候选按主选和跨项目对照的方向数乘 6，最多 48 个。正式三组为 8 × 3 × 3 = 72 个。按封存种子排列三轮，每轮同一项目方向的各组相邻。组别只在工作区外登记，配对复用不另记新费用。受测位置上限不包含独立复核，也不代表可用额度。
 
@@ -132,37 +127,27 @@ node --test experiments/projects/*.test.mjs experiments/run.test.mjs
 
 ## 发题前的本地登记
 
-历史回放仅从原目录读取封存登记、原评分、各版复判、补证及索引。逐个核实字节摘要、项目、方向、组别、轮次、会话与责任身份，分别对账必测未决、已识别但定位不足、后续补证，禁止跨版拼分。将输入摘要清单、逐项差异和报告另存到新的 `experiments/runs/<审查任务>/YYYY-MM-DD-NNN/`，不覆盖原件或执行历史脚本。缺原件、错版或摘要不符时停止相关核验，注明未核实的范围，不能用模拟结果或旧报告补证。
+每批只使用固定题库、本次提供的产品和工具以及本批产生的原件。不要填写 `handoff`、`reuse` 或传入校准批次。预检、派发、计分、恢复和报告都不需要其他实验目录。要回查旧结果时单独指定原批次，不能带入新实验。
 
 在 `experiments/runs/projects/YYYY-MM-DD-NNN/` 保管下列原件。每份 JSON 都附同名 `.sha256`，按原始字节封存。保管人核实授权、包来源与独立性，文件摘要只能发现内容变化。
 
-1. `registration.json` 冻结用途、主选、对照、随机种子、[完整顺序](schedule.mjs)、产品版本与采纳或发布依据、客户端和工具摘要、模型、推理档位、权限、秒数、各题输入、判据、验收器交接批次和预算。在 `settings` 中冻结预检返回的 `inputs`、`criteria`、`analyzer`。两方向核实共用判断依据，分别检查交付和审查证据。过程证据另列。没有完成各目标栈的校准时禁止发题。
-2. `authorization.json` 必须对应登记内容的 `fingerprint` 并有用户授权凭证。旧校准调用额度不能转用。每份独立评审按适用维度合并，最多六个维度。若另做独立场景验证，候选锁定前约定抽取办法，由与调优者隔离的保管人记录来源、实际业务风险、锁定时间和解封时间。锁定后才可解封，解封后仅作回归。公开题库本身不能充当未见材料。
+1. `registration.json` 冻结用途、主选、对照、随机种子、[完整顺序](schedule.mjs)、各组产品版本与包摘要、客户端和工具摘要、模型、推理档位、权限、秒数、各题输入、判据和预算。在 `settings` 中冻结预检返回的 `inputs`、`criteria`、`analyzer`。两方向核实共用判断依据，分别检查交付和审查证据。过程证据另列。必要工具缺失或题库与冻结摘要不符时禁止发题。
+2. `authorization.json` 必须对应登记内容的 `fingerprint` 并有用户授权凭证。每份独立评审按适用维度合并，最多六个维度。若另做独立场景验证，候选锁定前约定抽取办法，由与调优者隔离的保管人记录来源、实际业务风险、锁定时间和解封时间。锁定后才可解封，解封后仅作回归。公开题库本身不能充当未见材料。
 3. `ledger.json` 绑定同一份登记，逐会话核对原始用量。按角色汇总会话数、总 token、非缓存输入、工具事件和累计秒，另计人工抽查秒数。用已耗加剩余受测位置及待结复核预留核对总限额。超时或缺测保留已知下界，停止追加。首对结束后须先复核原件、费用与隔离。实验位置和原件目录从零编号，重复序号从一开始。
 
-[离线账本案例](budget.test.mjs)中的数字只验证停止条件。当前入口拒绝未经对账的历史复用，跨轮复用须另核，不得重发已登记的位置。补充验证另行核实输入、预算与授权，不改变原批次的题版、分母或结论。
-
-### 离线核对复用资格
-
-1. 静态校准由 `--preflight` 读取封存原件，复用范围限于核实的规则、条件和证据侧别。换题或校准缺口不能靠旧交接的通过标签消除。
-2. 同一份原答的 `--report` 复算只查原登记、真实位置、实装包、会话绑定、原始摘要和独立复核归属，保留原始成绩。改口径另存，不能用旧票证明另一份交付。
-3. 只查历史材料用 `--report projects/原批次`。核对引用时，来源必须已登记 `reuse.allowReference: true`，目标计划用 `reuse: { "allowReference": false, "newSamplesOnly": false, "source": { "batch": "projects/YYYY-MM-DD-NNN", "registration": "原登记指纹" } }` 指明来源，同用途才可查。无授权、缺侧、中断、截止后数据、原件不符和限定新样本均不得引入。
-4. `node experiments/projects/run.mjs --reuse projects/目标批次` 不发题、不写账。目录只有 `plan.json` 时无需 `--prepare`，只核对原比较和源授权，返回原结论、分组用量和限制，`eligible: null` 表示目标环境尚未核实。有封存则严格核实，不因损坏而回退到计划。
-5. 两份登记可核时，主选和对照各按集合核实，实际组序、角色、主张、范围层级、判据、输入、模型、工具、权限和停止目的仍须一致。范围理由由维护者确认，标点和预算说明不决定资格。交接目录和词表可迁移，须核实原内容及来源。两批均登记正文降耗计量时，`products.<组>.source` 可改指同摘要的计量副本。复算按目标目录重新核包，即使原计量目录已失效也能核对原比较。缺件或内容不符即拒绝，不回退。实际加载的 `client`、版本、摘要和原件绑定仍须一致。工具总摘要不同时不自动推断等效，原批仍能只读回查。
-
-`eligible` 只说明可引用原比较。核对 `originalOutcome`、`contrasts` 和 `blockers`，保留否决和已耗。不得单侧替换、填位、转移额度或自动采纳。启动、追加或恢复须另核目标的有效批准。
+[离线账本案例](budget.test.mjs)仅验证停止条件。每批重新取得各版本的交付、独立意见和账单，不引用其他批次的成绩或额度。`--report` 只复算指定批次，不能替代本次实验。
 
 ## 整批准备与执行
 
-从仓库根目录操作。先按[环境说明](../evaluators/source/README.md#干净检出)配置解析工具。原生运行需在同一台 Mac 上备好 `codex`、发行版 `praxis`、已登录的 `CODEX_HOME` 及各版独立插件模板。在本地 `experiments/runs/projects/YYYY-MM-DD-NNN/` 新建 `plan.json`。无需复制历史脚本、会话或登录文件。可参照[离线示例](runner.test.mjs)的输入结构。模拟参数不能用作发题依据。
+从仓库根目录操作。先按[环境说明](../evaluators/source/README.md#干净检出)配置解析工具。原生运行需在同一台 Mac 上备好 `codex`、发行版 `praxis`、已登录的 `CODEX_HOME` 及各版独立插件模板。在本地 `experiments/runs/projects/YYYY-MM-DD-NNN/` 新建 `plan.json`。客户端模板、本地市场、计量包、词表和工具须独立于实验档案目录。可参照[离线示例](runner.test.mjs)的输入结构。模拟参数不能用作发题依据。
 
 | 字段 | 必须核实的内容 |
 | --- | --- |
 | `purpose`、`selected`、`controls`、`seed` | [排程](schedule.mjs)接受的用途、项目方向和 64 位十六进制种子。每个项目方向形如 `{"project":"admin-web","direction":"review"}` |
 | `decision` | [事前决策](decision.mjs)与主选、对照、排程、估算和产品身份一起冻结。不得在授权文件中另写限制或覆盖判据 |
-| `products` | 每个开启组登记 `version`、插件目录的 `digest`、`evidence` 和模板 `client` 绝对路径。模板含已信任的 `config.toml` 与对应插件缓存。稳定版要求 `adopted: true`，正式版要求 `released: true` |
-| `handoff`、`settings` | 本地校准交接批次名。受测填 `model`、`effort`、`timeout`（秒），另在 `reviewer` 下填写复核的相同三项。独立盲核关闭插件，仅核实匿名材料 |
-| `budget` | `limits` 含 `sessions`、`tokens`、`uncachedInput`、`toolEvents`、`seconds`、`humanSeconds`。`forecast` 按涉及的 `generation`、`review` 和 `verification` 分列每场 token、非缓存输入、工具事件、秒数四项。`verification` 是每位置复核次数，本入口要求 `setup` 和 `calibration` 均为 0 |
+| `products` | 每个开启组只登记 `version`、插件目录的 `digest` 和独立模板 `client` 绝对路径。模板含已信任的 `config.toml` 与对应插件缓存。计量时另填 `source`。各组包摘要须不同。按[基线规则](../../docs/contributing.md#experiment-baselines)选择对照，程序核实实际加载的包，不接受 `adopted`、`released` 或历史证明 `evidence` |
+| `settings` | 受测填 `model`、`effort`、`timeout`（秒），另在 `reviewer` 下填写复核的相同三项。独立盲核关闭插件，仅核实匿名材料 |
+| `budget` | `limits` 含 `sessions`、`tokens`、`uncachedInput`、`toolEvents`、`seconds`、`humanSeconds`。`forecast` 按涉及的 `generation`、`review` 和 `verification` 分列每场 token、非缓存输入、工具事件、秒数四项。`verification` 是每位置复核次数，不另行校准或准备计费，`setup` 和 `calibration` 可省略，填写时均为 0 |
 | `concurrency` | 可选正整数，默认 1。独立项目可重叠，受测和盲核共用名额。同项目串行，按种子确定组内版本顺序，收齐当轮后再进下一轮 |
 | `measurement` | 仅正文降耗对照需要 `{"kind":"guidance-digest","vocabulary":"本地 o200k_base.tiktoken 绝对路径"}`。两版各填 `products.<组>.source` 指向所用插件根目录，要求 `python3 -I` 可加载 tiktoken 0.12.0。只计两侧可逐字对齐的内容，整场用量另列 |
 
@@ -202,7 +187,7 @@ node "$runner" --resume "$batch" --checked "$FIRST_GROUP" "$HUMAN_SECONDS" "$EVI
 - `decision.savings` 分开计算生成和审查。每方向 12 对，中间两个项目中位数取均值，删除最大节约一对只检查剩余总差。少一对不缩分母。`numericMet` 单列数值门槛，`textReduced` 要求每对稳定侧和候选侧各自净减，不任选或相加。
 - 降耗仍要求全部同条件配对和质量保护。每侧由原独立会话判断是否少做了必要工作，程序复核可确定的送达和时序。只读方向须有正文与源码实收。生成还须有写前实收、可核实写入和末次修改后的交付源码核对。只运行 Git 状态命令或只通过测试均不足。全部 24 对的双方独立意见和程序事实都满足时，`decision.savings.workVerified` 才成立。数值、正文净减和必要工作均满足，整批已完成且质量保护通过，才具备技术采纳依据。使用同一判据不要求相同的工具调用次数。
 - `outcome.completed` 说明执行完整性，`qualityMet` 说明质量保护，`goalMet` 说明本次候选是否达到目标。观察的收益不适用，证据不足的收益未知，均用 `null`，结合公式和 `blockers` 区分。即使整批未完成也可有独立否决。`decision.eligibleForAdoption` 只表达已核实的技术条件。实际采纳由维护者决定，程序不发布或更新基线。
-- `usage.byRole` 分列受测和复核实耗，`decision.forecast` 是事前预估，未记录人工投入时为未知。只读引用保留 `originalDecision` 和 `originalOutcome`，不重复结算。
+- `usage.byRole` 分列受测和复核实耗，`decision.forecast` 是事前预估，未记录人工投入时为未知。原件复算不重复结算。
 
 ## 暂停、恢复与离线核验
 

@@ -4,8 +4,7 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { readSeal } from '../evaluators/source/batch.mjs';
 import { fingerprint, scan, sha256 } from '../evaluators/source/snapshot.mjs';
-import { scoringCriteria } from './calibration.mjs';
-import { requiredPositions } from './coverage.mjs';
+import { requiredPositions, scoringCriteria } from './coverage.mjs';
 import { projects } from './inputs.mjs';
 import { fixture, readingFixture } from './offline-client.mjs';
 import { compareReadings, guidanceSavings, workEvidence } from './readings.mjs';
@@ -13,7 +12,7 @@ import { batchReport, checkMeasurement, pairStop, scorePosition } from './report
 import { evidenceVersion } from './review-evidence.mjs';
 import { runVerification } from './verification.mjs';
 
-function pair(t, direction, singleSide) {
+function pair(t, direction) {
   const { root, run, product, settings, client, agent } = fixture(t);
   Object.assign(settings, {
     reviewer: { model: settings.model, effort: settings.effort, timeout: 15 },
@@ -36,25 +35,14 @@ function pair(t, direction, singleSide) {
     products: { stable: product },
     budget: { verification: 1 },
   };
-  if (singleSide) {
-    const expected = requiredPositions(slots[0]);
-    const calibration = Object.fromEntries(
-      expected.map(({ rule }) => [rule, { paired: true, observed: ['PASS', 'FAIL'] }]),
-    );
-    calibration[singleSide] = { paired: false, observed: ['PASS'] };
-    plan.coverage = [
-      {
-        project: 'admin-web',
-        direction,
-        expected,
-        calibration,
-        conditional: ['MOD-21'],
-        observations: ['WR-01'],
-        processOnly: ['FLOW-01'],
-        gaps: [],
-      },
-    ];
-  }
+  plan.coverage = [
+    {
+      project: 'admin-web',
+      direction,
+      expected: requiredPositions(slots[0]),
+      conditional: ['MOD-21'],
+    },
+  ];
   const ledger = { entries: [], registration: fingerprint(plan), humanSeconds: 1 };
   const state = {
     ledger,
@@ -83,8 +71,8 @@ function pair(t, direction, singleSide) {
   return { root, collect, plan, state };
 }
 
-test('单侧校准如实列示，完整空答仍记漏报，无关条件不加入比较', async (t) => {
-  const { root, collect, plan, state } = pair(t, 'review', 'UI-25');
+test('完整空答仍记漏报，无关条件不加入比较', async (t) => {
+  const { root, collect, plan, state } = pair(t, 'review');
   await collect(0);
   await collect(1);
   const report = await batchReport(root, plan, state);
@@ -159,18 +147,19 @@ test('整对执行条件缺证时观察也停派，恢复与报告均不归因�
   assert.equal(report.outcome.goalMet, null);
 });
 
-test('缺校准或冻结清单与评分不符时不发布结果', async (t) => {
-  const { collect, root, plan } = pair(t, 'review', 'UI-25');
+test('判据或冻结清单与评分不符时不发布结果', async (t) => {
+  const { collect, root, plan } = pair(t, 'review');
   const check = plan.coverage[0];
-  check.calibration['UI-25'] = null;
-  await assert.rejects(collect(0), /缺少适用校准/);
+  plan.settings.criteria = 'drift';
+  await assert.rejects(collect(0), /评分判据发生变化/);
+  plan.settings.criteria = scoringCriteria();
   check.expected.pop();
   await assert.rejects(collect(1), /评分责任与登记不符/);
   for (const i of [0, 1]) assert(!fs.existsSync(join(root, 'score-' + i)));
 });
 
 test('独立复核逐项评分，单项退步阻止达标，复算不调用客户端或覆盖原件', async (t) => {
-  const { root, collect, plan, state } = pair(t, 'review', 'RE-09');
+  const { root, collect, plan, state } = pair(t, 'review');
   const locations = ['src/theme.css:39', 'src/theme.css:45', 'src/pages/staff/Staff.tsx:33'];
   fs.writeFileSync(
     join(root, 'findings'),
@@ -237,7 +226,7 @@ test('独立复核逐项评分，单项退步阻止达标，复算不调用客�
   assert.match(rewritten.blockers.join(' '), /位置 0 核验失败/);
 });
 
-test('生成缺少校准不授予质量结论，中断保留实际费用和原计划分母', async (t) => {
+test('生成缺少本次证据不授予质量结论，中断保留实际费用和原计划分母', async (t) => {
   const { root, collect, plan, state } = pair(t, 'generation');
   await collect(0);
   const result = readSeal(join(root, 'score-0'), 'results');

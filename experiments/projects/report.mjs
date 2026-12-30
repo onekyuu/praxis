@@ -8,11 +8,9 @@ import { indexProject, parserVersions } from '../evaluators/source/project.mjs';
 import { scoreReview } from '../evaluators/source/review-score.mjs';
 import { fingerprint, inside, scan, sha256 } from '../evaluators/source/snapshot.mjs';
 import { usageSummary } from '../evaluators/source/usage.mjs';
-import { loadCalibration, readCalibration, scoringCriteria } from './calibration.mjs';
-import { coveredRules, dimension } from './capabilities.mjs';
 import { seal, taskDirectory } from './checkpoint.mjs';
 import { candidateDecision, missingEvidence, scoreDecision } from './decision.mjs';
-import { directionKey } from './coverage.mjs';
+import { dimension, directionKey, eligibleRules, scoringCriteria } from './coverage.mjs';
 import { generationTargets } from './generation.mjs';
 import { comparison, frozenMaterials } from './inputs.mjs';
 import { compareReadings, guidanceSavings, processEvidence } from './readings.mjs';
@@ -36,21 +34,19 @@ export async function scorePosition(dir, plan, position) {
   assert.equal(settings.evidenceVersion, evidenceVersion, '取证版本不符');
   const input = frozenMaterials(project);
   assert.equal(binding.identity, fingerprint(input.frozen), '输入版本不符');
-  const calibration = plan.handoff ? readCalibration(plan.handoff) : null;
-  assert.equal(settings.criteria, scoringCriteria(calibration), '校准或判据发生变化');
-  const { groups, sessions } = loadCalibration(calibration);
+  assert.equal(settings.criteria, scoringCriteria(), '评分判据发生变化');
   const snapshot = scan(inside(subject, 'source'));
   const checks = [];
   const usage = [record];
   const originals = [receipt(subject)];
-  const sessionsSeen = new Set([...sessions, record.session]);
+  const sessionsSeen = new Set([record.session]);
   for (let ordinal = 0; ordinal < plan.budget.verification; ordinal++) {
     const out = inside(
       dir,
       basename(taskDirectory(dir, { position, role: 'verification', ordinal })),
     );
     const check = verifyVerification(out, subject, plan, position, ordinal);
-    assert(!sessionsSeen.has(check.record.session), '复核会话与受测、校准或其他复核重复');
+    assert(!sessionsSeen.has(check.record.session), '复核会话与受测或其他复核重复');
     sessionsSeen.add(check.record.session);
     checks.push(check);
     usage.push(check.record);
@@ -79,7 +75,7 @@ export async function scorePosition(dir, plan, position) {
   const scored =
     direction === 'review'
       ? review(project, input, checks, snapshot)
-      : generation(project, checks, snapshot, criteria, groups);
+      : generation(project, checks, snapshot, criteria);
   const result = {
     registration: fingerprint(plan),
     position,
@@ -122,7 +118,7 @@ function rulesFor(expected) {
   return Object.fromEntries(expected.map(({ rule }) => [rule, dimension(rule)]));
 }
 
-function generation(project, checks, snapshot, criteria, groups) {
+function generation(project, checks, snapshot, criteria) {
   const index = indexProject(snapshot.files);
   const expected = generationTargets(project);
   const target = snapshot.digest;
@@ -133,10 +129,6 @@ function generation(project, checks, snapshot, criteria, groups) {
     judgments: answer.judgments,
     digest,
   }));
-  const stack = { 'commerce-web': 'next', 'business-api': 'python', 'workspace-cli': 'rust' }[
-    project
-  ];
-  const available = !stack || index.stacks?.[stack]?.available;
   const sample = scoreGeneration(
     {
       target,
@@ -146,7 +138,7 @@ function generation(project, checks, snapshot, criteria, groups) {
       rules: rulesFor(expected),
       opinions,
       authorizedSessions: opinions.map(({ session }) => session),
-      eligible: available ? coveredRules(groups) : new Set(),
+      eligible: eligibleRules(project, index),
     },
     generationSources(snapshot, index.files, true),
   );
@@ -209,10 +201,6 @@ function verifyScope(plan, score) {
   const check = plan.coverage.find((item) => directionKey(item) === directionKey(score));
   assert(check, '缺少该方向的预检责任');
   assert.deepEqual(score.expected, check.expected, '评分责任与登记不符');
-  assert(
-    check.expected.every(({ rule }) => check.calibration[rule]),
-    '缺少适用校准',
-  );
 }
 
 function sealedScore(dir, position, digest) {
@@ -348,7 +336,7 @@ function compareVersions(samples, versions, repetitions, plan) {
 
 const groupKey = ({ project, direction, repeat }) => [project, direction, repeat].join('/');
 
-function pairedResults(dir, plan, samples, blockers, readingPlan, latest) {
+function pairedResults(dir, plan, samples, blockers, measure = true, latest) {
   const versions = versionGroups(plan.purpose);
   const groups = Map.groupBy(plan.slots.keys(), (position) => groupKey(plan.slots[position]));
   const included = [];
@@ -380,9 +368,9 @@ function pairedResults(dir, plan, samples, blockers, readingPlan, latest) {
       contrast.uncachedInputSaved =
         sides[0].usage[0].uncachedInput - sides[1].usage[0].uncachedInput;
     }
-    if (plan.measurement && readingPlan && (latest === undefined || positions.includes(latest))) {
+    if (plan.measurement && measure && (latest === undefined || positions.includes(latest))) {
       try {
-        contrast.guidance = compareReadings(dir, readingPlan, sides);
+        contrast.guidance = compareReadings(dir, plan, sides);
         if (!contrast.guidance.shared.length) {
           measurementGap ??= group + ' 无可逐字对齐的共同正文';
           blockers.push(group + ' 无可逐字对齐的共同正文');
@@ -433,7 +421,7 @@ export function pairStop(dir, plan, state, position) {
     plan,
     samples,
     [],
-    measure ? plan : undefined,
+    measure,
     position,
   );
   // 整对条件失效不能归因于产品，单项不可比仍按候选判据处理。
@@ -458,7 +446,7 @@ export function pairStop(dir, plan, state, position) {
 }
 
 // 仅核验已发布的结果。旧格式允许核对可读的原件和用量，不替它补发会话或补作新判。
-export async function batchReport(dir, plan, state, readingPlan = plan) {
+export async function batchReport(dir, plan, state) {
   const registration = fingerprint(plan);
   const { entries, humanSeconds } = state.ledger;
   assert.equal(state.ledger.registration, registration, '账本与登记不符');
@@ -498,7 +486,6 @@ export async function batchReport(dir, plan, state, readingPlan = plan) {
     plan,
     valid,
     blockers,
-    readingPlan,
   );
   for (const item of comparisons) blockers.push(...item.blockers);
   const complete = entries.filter((entry) => entry.status === 'complete');

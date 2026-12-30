@@ -1,9 +1,50 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { join } from 'node:path';
-import { materials, subjects } from './inputs.mjs';
+import { subjects } from './inputs.mjs';
 import { generationTargets } from './generation.mjs';
-import { reviewPositions, reviewRoots } from './review-evidence.mjs';
+import { evidenceVersion, reviewPositions, reviewRoots } from './review-evidence.mjs';
+import { fingerprint, scan, sha256, standards } from '../evaluators/source/snapshot.mjs';
+
+const dimensions = {
+  源码表达: ['WR'],
+  函数与接口: ['FN', 'TEST'],
+  文件与模块: ['MOD'],
+  数据与状态: ['DATA'],
+  前端: ['UI', 'RE', 'JS'],
+  服务与语言: ['SVC', 'PY', 'RS'],
+};
+
+export function dimension(rule) {
+  if (rule === 'MOD-23') return '数据与状态';
+  const family = rule.split('-')[0];
+  const name = Object.keys(dimensions).find((name) => dimensions[name].includes(family));
+  assert(name, '未映射的源码判断维度 ' + rule);
+  return name;
+}
+
+export function scoringCriteria() {
+  return fingerprint({
+    evidenceVersion,
+    guidance: scan(join(import.meta.dirname, '../../content/guidance')).digest,
+    standards: standards(),
+    allocation: sha256(read('coverage.md')),
+  });
+}
+
+export function eligibleRules(project, index) {
+  const stack = { 'commerce-web': 'next', 'business-api': 'python', 'workspace-cli': 'rust' }[
+    project
+  ];
+  if (stack && !index.stacks?.[stack]?.available) return new Set();
+  return new Set(
+    coverage()
+      .rules.filter((rule) =>
+        rule.checks?.some((item) => item.project === project && item.priority === '必测'),
+      )
+      .map((rule) => rule.id),
+  );
+}
 
 export function requiredPositions({ project, direction }, input) {
   return direction === 'generation'
@@ -53,12 +94,10 @@ function allocations(table) {
 export function coverage(
   index = read('../../docs/experiment-coverage.md'),
   table = read('coverage.md'),
-  // 历史判据摘要仍从原始分配表复算，当前命令显式选用修订版。
-  rootsFor = (project) => materials(project).roots,
 ) {
   const [body, external] = index.split('### 外部流程');
   const map = allocations(table);
-  const roots = new Map(Object.values(names).map((project) => [project, rootsFor(project)]));
+  const roots = new Map(Object.values(names).map((project) => [project, reviewRoots(project)]));
   const targets = new Map(
     Object.values(names).map((project) => [project, generationTargets(project)]),
   );
@@ -126,7 +165,7 @@ export function coverage(
 }
 
 if (import.meta.main) {
-  const result = coverage(undefined, undefined, reviewRoots);
+  const result = coverage();
   const id = process.argv[2];
   const output = id ? result.rules.find((rule) => rule.id === id) : result;
   assert(output, '未知决定 ' + id);

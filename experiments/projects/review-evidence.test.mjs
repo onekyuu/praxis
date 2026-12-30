@@ -250,15 +250,12 @@ test('等价证据限预设路径，调用方、服务端和测试解包不能�
 test('取证修订保留在清单中，不按消费者签发资格', async () => {
   const project = 'admin-web';
   const scope = [{ project, direction: 'review' }];
-  const result = await preflight(null, scope);
+  const result = await preflight(scope);
   const expected = reviewPositions(reviewRoots(project));
   assert.deepEqual(result.checks[0].expected, expected);
   assert.equal(expected.filter((row) => row.evidence).length, 5);
-  assert.deepEqual(result.checks[0].uncovered, result.checks[0].requiredRules);
-  await assert.rejects(
-    preflight({ qualifications: { [project]: { review: { passed: true } } } }, scope),
-    /校准版本/,
-  );
-  await assert.rejects(preflight(null, [...scope, ...scope]), /重复/);
-  await assert.rejects(preflight(null, [{ project, direction: 'other' }]), /未知/);
+  assert.deepEqual(result.blockers, []);
+  await assert.rejects(preflight({ qualifications: {} }), /项目范围/);
+  await assert.rejects(preflight([...scope, ...scope]), /重复/);
+  await assert.rejects(preflight([{ project, direction: 'other' }]), /未知/);
 });

@@ -32,13 +32,13 @@ Codex 和 Claude Code 在 [UserPromptSubmit](../src/hooks/prompt.ts) 时收到�
 
 源码验收器按[预检清单](../experiments/evaluators/source/README.md#项目实验预检)区分可判范围和证据缺口。写前是否读全、委派是否送达和修正后是否复查需要会话原件，不能从最终源码反推，也不计入源码质量分。
 
-1. **判据能否复用。** [合成校准与历史回放](../experiments/evaluators/source/README.md#逐条款校准)检查反例、合理例外、等价实现、缺证和换序稳定性。四项目的[校准交接](../experiments/projects/calibration.mjs)还要核实原件、判据和两轮独立意见。[资格计算](../experiments/projects/capabilities.mjs)区分有正反对照的条款、可用条款和未决条款。同领域的一条规则通过，不能覆盖尚未观察过的规则。
+1. **适用范围如何确定。** 四项目按[固定责任和覆盖规则](../experiments/projects/coverage.mjs)核对适用方向、解析能力及本次证据。维护验收器时用[合成校准与历史回放](../experiments/evaluators/source/README.md#逐条款校准)检查正反例和适用边界。正式运行不加载历史校准或旧成绩。
 2. **本次交付是否有据。** [生成评分](../experiments/evaluators/source/README.md#四项目生成评分)沿定义和消费者判断遵守、违反、合理例外、未触发或未知。[只读审查评分](../experiments/evaluators/source/README.md#单独评定只读审查)先由独立复核确认根因，再从同一条原答核对位置。额外发现、普通误报和例外误报分开记录。
 3. **比较能说明什么。** [分项指标](experiment-suite/README.md#分项指标)各有分母。根因已识别但缺核心位置记 `MISLOCATED`，核心位置齐全但仍缺其他必要位置记 `LOCATED`，证据齐全才记 `HIT`。核对争议时查[位置匹配](../experiments/evaluators/source/review-score.mjs)和预登记的等价行。完整命中率不能直接回答开发者能否据此完成修复。[版本比较](../experiments/evaluators/source/README.md#比较冻结结果)按项目、方向、轮次和同一责任配对，单列退步与不可比项。
 
 核对版本时分别看[冻结题库](../experiments/projects/inputs.mjs)、[评分登记](../experiments/evaluators/source/evaluate.mjs)和[取证判据](../experiments/projects/README.md#取证判据-v24)。当前管理后台和商城用题版 v3，业务 API 与 Rust 用 v2。生成登记 `project-generation-v1`、审查登记 `project-review-v2`，新批次取证版本为 `project-evidence-v2.4`。复算历史交付先读原登记。新判另存，禁止把不同版本的判定拼成同一批成绩。
 
-改动索引或清单前先核对摘要范围。[校准交接](../experiments/projects/calibration.mjs)包含整个 `content/guidance/` 目录，[评分标准](../experiments/evaluators/source/snapshot.mjs)还绑定包版本、实验覆盖索引和部分正文。即使只改导航，也要核实旧校准还能否复用。
+[判据摘要](../experiments/projects/coverage.mjs)绑定取证版本、规范正文、责任分配和[评分标准](../experiments/evaluators/source/snapshot.mjs)。材料变化须重新登记，不修改旧批。
 
 ### 验收器维护原则
 
@@ -52,7 +52,7 @@ Codex 和 Claude Code 在 [UserPromptSubmit](../src/hooks/prompt.ts) 时收到�
 
 - [原专项](../experiments/tasks/README.md)保留开发、理解、接手的历史流程。[五项生成](../experiments/tasks/conformance/README.md)与[六组审查](../experiments/tasks/review/README.md)各题只测指定目标。它们可以保护已知行为，无法证明四个完整项目均无退步。
 - [项目排程](../experiments/projects/schedule.mjs)区分小范围调优、首次基线、候选验收和正式发布。登记候选时，`selected` 列主选方向，`controls` 至少包含一个主选项目之外的项目方向。[回归范围](experiment-suite/README.md#优化前如何选回归)按影响和跨领域对照确定。未见场景按需补充。语义判断仍须独立盲核，不能用作者自评替代。
-- [预检](../experiments/projects/README.md#运行和预检)检查题版、分析能力和可用校准。核对 `blockers` 与各方向的 `uncovered`。实际发题还须核实[登记、授权和预算](../experiments/projects/README.md#发题前的本地登记)。预检成功或旧批次有余额都不授予新调用权限。
+- [预检](../experiments/projects/README.md#运行和预检)检查题版、固定责任和分析能力。核对 `blockers` 与各方向的 `expected` 和 `gaps`。实际发题还须核实[登记、授权和预算](../experiments/projects/README.md#发题前的本地登记)。预检成功或旧批次有余额都不授予新调用权限。
 
 ## 历史决策与交接
 

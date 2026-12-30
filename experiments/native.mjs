@@ -1,8 +1,25 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
-import { basename, dirname, join, resolve } from 'node:path';
+import { basename, dirname, isAbsolute, join, resolve, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
+
+// 先拒绝档案内的显式路径，再检查目录别名。整树计量也不能从档案的父目录开始。
+export function independentInput(file, { recursive = false } = {}) {
+  assert(typeof file === 'string' && isAbsolute(file), '实验输入须为绝对路径');
+  const runs = resolve(import.meta.dirname, 'runs') + sep;
+  function check(name) {
+    const prefix = name.endsWith(sep) ? name : name + sep;
+    assert(
+      !prefix.startsWith(runs) && !(recursive && runs.startsWith(prefix)),
+      '外部输入不得使用实验档案目录',
+    );
+  }
+  check(resolve(file));
+  const real = fs.realpathSync.native(file);
+  check(real);
+  return real;
+}
 
 export function command(file, args, options = {}) {
   return execFileSync(file, args, {
@@ -68,11 +85,14 @@ export function configure({
       'Install and enable the local Praxis plugin first.',
     );
     assert.match(entry.version, /^\d+\.\d+\.\d+[\w.+-]*$/);
+    const market = independentInput(entry.marketplaceSource.source);
     const relative = join('plugins/cache/praxis/praxis', entry.version);
     plugin = join(config, relative);
-    fs.cpSync(join(client, relative), plugin, { recursive: true });
+    fs.cpSync(independentInput(join(client, relative), { recursive: true }), plugin, {
+      recursive: true,
+    });
     const trust = fs
-      .readFileSync(join(client, 'config.toml'), 'utf8')
+      .readFileSync(independentInput(join(client, 'config.toml')), 'utf8')
       .match(
         /^\[hooks\.state\."praxis@praxis:hooks\/hooks\.json:user_prompt_submit:0:0"\]\r?\n(?:trusted_(?:content_)?hash = "sha256:[a-f0-9]{64}"\r?\n?){1,2}/m,
       );
@@ -81,7 +101,7 @@ export function configure({
 enabled = true
 [marketplaces.praxis]
 source_type = "local"
-source = ${quote(entry.marketplaceSource.source)}
+source = ${quote(market)}
 ${trust[0]}`;
   }
   fs.writeFileSync(

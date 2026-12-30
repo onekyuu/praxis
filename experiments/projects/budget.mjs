@@ -94,7 +94,7 @@ export function balances(plan, ledger, active = []) {
   const entries = [...ledger.entries, ...active].sort(
     (a, b) => (a.position ?? -1) - (b.position ?? -1),
   );
-  const { forecast, verification, calibration, setup } = budget;
+  const { forecast, verification, calibration = 0, setup = 0 } = budget;
   const pending = {
     generation: 0,
     review: 0,
@@ -161,7 +161,7 @@ export function balances(plan, ledger, active = []) {
 function checkBudget(plan, ledger, active = []) {
   const { slots, budget } = plan;
   const { entries } = ledger;
-  const { limits, verification, calibration, setup } = budget;
+  const { limits, verification, calibration = 0, setup = 0 } = budget;
   assert(Array.isArray(entries), '缺少会话账单');
   checkAmounts(limits);
   assert(
@@ -185,7 +185,7 @@ function checkBudget(plan, ledger, active = []) {
       '会话缺失或重复费用',
     );
     sessions.add(row.session);
-    assert(row.reused === false, '复用须先核对原件和登记');
+    assert(row.reused === false, '正式实验只接受本批新会话');
     if (['generation', 'review'].includes(row.role)) {
       assert(
         natural(row.position) &&

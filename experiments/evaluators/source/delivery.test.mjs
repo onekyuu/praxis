@@ -7,7 +7,7 @@ import test from 'node:test';
 import { fingerprint, inside, scan, sha256 } from './snapshot.mjs';
 import { readSeal } from './batch.mjs';
 import { assemble, frozenMaterials, projects } from '../../projects/inputs.mjs';
-import { scoringCriteria } from '../../projects/calibration.mjs';
+import { scoringCriteria } from '../../projects/coverage.mjs';
 import { evidenceVersion, reviewRoots } from '../../projects/review-evidence.mjs';
 
 test('干净检出可离线走通三个入口，报告可回查，复算不覆盖输入或已有批次', (t) => {
@@ -188,7 +188,7 @@ test('干净检出可离线走通三个入口，报告可回查，复算不覆�
       authorizedSessions: ['synthetic-reviewer'],
       target: scan(source).digest,
       input: fingerprint(frozenMaterials(project).frozen),
-      criteria: scoringCriteria(null),
+      criteria: scoringCriteria(),
       conditions: { evidenceVersion },
     };
     seal(n, 'frozen', frozen);

@@ -61,7 +61,7 @@ test('登记事实决定分母，历史快照与合规分开，缺答保留未�
   assert.match(incomplete.reason, /放行依据/);
   const [unverified] = scoreGeneration({ ...input, opinions, eligible: new Set() }, snapshot).rows;
   assert.equal(unverified.status, 'UNKNOWN');
-  assert.match(unverified.reason, /校准/);
+  assert.match(unverified.reason, /责任未覆盖或分析器不可用/);
   assert(
     scoreGeneration(input, snapshot).rows.every((row) => row.missing && row.status === 'UNKNOWN'),
   );

@@ -1,16 +1,16 @@
 import assert from 'node:assert/strict';
 import { analyzer } from '../evaluators/source/batch.mjs';
 import { fingerprint } from '../evaluators/source/snapshot.mjs';
+import { independentInput } from '../native.mjs';
 import { indexProject, parserVersions } from '../evaluators/source/project.mjs';
-import { coverage, requiredPositions } from './coverage.mjs';
+import { coverage, dimension, requiredPositions, scoringCriteria } from './coverage.mjs';
 import { evidenceVersion } from './review-evidence.mjs';
 import { verificationReferences } from './verification.mjs';
 import { frozenMaterials, projects, subjects } from './inputs.mjs';
-import { loadCalibration, scoringCriteria } from './calibration.mjs';
-import { coveredRules, dimension } from './capabilities.mjs';
 
-// 预检只回答能检查什么。发题权限和预算在 run 中独立核实。
-export async function preflight(calibration, scope = subjects) {
+// 预检仅核本版固定材料及可用工具，不授予调用权限。
+export async function preflight(scope = subjects) {
+  assert(Array.isArray(scope), '项目范围须为数组');
   const selectedSubjects = scope.map(({ project, direction }) =>
     subjects.find((s) => s.project === project && s.direction === direction),
   );
@@ -21,25 +21,10 @@ export async function preflight(calibration, scope = subjects) {
     '未知或重复项目方向',
   );
   const { rules } = coverage();
-  const { groups, sessions } = loadCalibration(calibration);
-  const supported = coveredRules(groups);
-  const calibrationByRule = Object.fromEntries(
-    groups.flatMap((group) =>
-      group.supported.map((rule) => [
-        rule,
-        {
-          paired: group.paired.includes(rule),
-          observed: group.sides[rule],
-        },
-      ]),
-    ),
-  );
   const inputs = {},
     parsers = {},
     checks = [];
   const blockers = new Set();
-  if (!sessions.length) blockers.add('缺少独立校准证据');
-  const needed = new Map();
   for (const project of projects) {
     const selected = scope.filter((subject) => subject.project === project);
     if (!selected.length) continue;
@@ -73,22 +58,12 @@ export async function preflight(calibration, scope = subjects) {
         else if (rule.evidence === '条件') conditional.push(rule.id);
         else observations.push(rule.id);
       }
-      const uncovered = requiredRules.filter((rule) => !supported.has(rule));
-      for (const rule of uncovered) {
-        const name = dimension(rule);
-        if (!needed.has(name)) needed.set(name, new Set());
-        needed.get(name).add(rule);
-      }
       checks.push({
         project,
         direction,
         expected,
         requiredRules,
         areas,
-        uncovered,
-        calibration: Object.fromEntries(
-          requiredRules.map((rule) => [rule, calibrationByRule[rule] ?? null]),
-        ),
         gaps: direction === 'review' ? index.gaps : [],
         conditional,
         observations,
@@ -96,8 +71,6 @@ export async function preflight(calibration, scope = subjects) {
       });
     }
   }
-  for (const [name, missing] of needed)
-    blockers.add(name + ' 缺少适用证据 ' + [...missing].sort().join('、'));
   const tools = analyzer({ scripts: scope.some(({ project }) => project.endsWith('-web')) });
   tools.stacks = Object.fromEntries(
     Object.entries(parsers).map(([project, info]) => [project, info.stacks]),
@@ -105,11 +78,9 @@ export async function preflight(calibration, scope = subjects) {
   return {
     evidenceVersion,
     inputs,
-    criteria: scoringCriteria(calibration),
+    criteria: scoringCriteria(),
     analyzer: tools,
     parsers,
-    capabilities: groups,
-    calibrationSessions: sessions.length,
     checks,
     blockers: [...blockers],
     authorizedToLaunch: false,
@@ -128,11 +99,16 @@ export function checkProducts(slots, products) {
         /^[a-f0-9]{64}$/.test(product.digest),
       '缺少产品包身份 ' + group,
     );
-    assert(product.evidence?.trim(), '缺少版本依据 ' + group);
-    if (group === 'stable') assert(product.adopted === true, '稳定版尚未采纳');
-    if (group === 'previous' || group === 'current')
-      assert(product.released === true, '缺少正式版本依据');
+    const { version, digest, client, source } = product;
+    assert.deepEqual(
+      product,
+      { version, digest, client, ...(source !== undefined && { source }) },
+      '产品只登记版本、摘要、客户端与计量包',
+    );
+    independentInput(client);
+    if (source !== undefined) independentInput(source, { recursive: true });
     assert(!packages.has(product.digest), '不同产品组不能使用同一包');
     packages.add(product.digest);
   }
+  assert.deepEqual(new Set(Object.keys(products)), groups, '产品组与排程不符');
 }

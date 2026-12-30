@@ -1,16 +1,14 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { homedir } from 'node:os';
-import { dirname, isAbsolute, join } from 'node:path';
-import { command } from '../native.mjs';
+import { dirname, join } from 'node:path';
+import { command, independentInput } from '../native.mjs';
 import { readSeal } from '../evaluators/source/batch.mjs';
 import { fingerprint, inside, sha256 } from '../evaluators/source/snapshot.mjs';
-import { readCalibration } from './calibration.mjs';
 import { checkProducts, preflight } from './preflight.mjs';
 import { subjects } from './inputs.mjs';
 import { executionVersion, validateDecision } from './decision.mjs';
 import { schedule } from './schedule.mjs';
-import { validateReuse } from './reuse.mjs';
 import { prepareBudget } from './budget.mjs';
 import { seal } from './checkpoint.mjs';
 import { checkMeasurement } from './report.mjs';
@@ -18,14 +16,14 @@ import { preflightPosition } from './session.mjs';
 import { preflightVerification } from './verification.mjs';
 
 const digest = (path) => sha256(fs.readFileSync(path));
-const binary = (name) => fs.realpathSync(command('/usr/bin/which', [name]));
+const binary = (name) => independentInput(command('/usr/bin/which', [name]));
 
 export async function inspectScope(plan, slots) {
   checkProducts(slots, plan.products);
   const scope = subjects.filter((subject) =>
     slots.some((slot) => slot.project === subject.project && slot.direction === subject.direction),
   );
-  const result = await preflight(readCalibration(plan.handoff), scope);
+  const result = await preflight(scope);
   assert(!result.blockers.length, result.blockers.join('，'));
   return result;
 }
@@ -55,6 +53,7 @@ function tools() {
 export function sessionOptions(plan, slot, out) {
   const home = process.env.CODEX_HOME || join(homedir(), '.codex');
   const product = slot.group === 'disabled' ? null : plan.products[slot.group];
+  const client = independentInput(product ? product.client : home);
   return {
     plan,
     slot,
@@ -62,8 +61,8 @@ export function sessionOptions(plan, slot, out) {
     product,
     settings: plan.settings,
     agent: binary('codex'),
-    client: product?.client ?? home,
-    login: fs.realpathSync(join(home, 'auth.json')),
+    client,
+    login: independentInput(join(home, 'auth.json')),
   };
 }
 
@@ -72,13 +71,7 @@ async function inspectEnvironment(dir, plan) {
   const root = fs.mkdtempSync(join(dir, '.preflight-'));
   for (const [position, slot] of plan.slots.entries()) {
     if (slot.repeat !== 1) continue;
-    const options = sessionOptions(plan, slot, join(root, String(position)));
-    if (options.product)
-      assert(
-        isAbsolute(options.client) && options.product.client,
-        '请登记各版独立客户端模板的绝对路径',
-      );
-    await preflightPosition(options);
+    await preflightPosition(sessionOptions(plan, slot, join(root, String(position))));
   }
   await preflightVerification(sessionOptions(plan, plan.slots[0], join(root, 'reviewer')));
 }
@@ -91,7 +84,6 @@ export async function prepare(dir, batch) {
   );
   const input = JSON.parse(fs.readFileSync(inside(dir, 'plan.json'), 'utf8'));
   const keys = [
-    'reuse',
     'decision',
     'purpose',
     'selected',
@@ -99,7 +91,6 @@ export async function prepare(dir, batch) {
     'seed',
     'products',
     'settings',
-    'handoff',
     'budget',
     'concurrency',
     'measurement',
@@ -116,7 +107,6 @@ export async function prepare(dir, batch) {
     slots,
   };
   validateDecision(plan);
-  validateReuse(plan);
   const budget = prepareBudget(plan);
   const { inputs, criteria, analyzer, evidenceVersion, checks } = await inspectScope(plan, slots);
   plan.coverage = checks;
@@ -157,7 +147,10 @@ export async function prepare(dir, batch) {
 
 export function verifyRegistration(dir, batch, plan) {
   assert.equal(plan.execution, executionVersion, '旧格式批次只能核验与另存报告');
-  validateReuse(plan);
+  assert(
+    !Object.hasOwn(plan, 'reuse') && !Object.hasOwn(plan, 'handoff'),
+    '正式实验不接受历史批次',
+  );
   validateDecision(plan);
   assert.equal(plan.batch, batch, '登记与批次不符');
   assert.deepEqual(readSeal(dir, 'registration'), plan, '登记已更改');
@@ -169,7 +162,7 @@ export function verifyRegistration(dir, batch, plan) {
 export async function recheck(dir, batch, plan) {
   verifyRegistration(dir, batch, plan);
   const result = await inspectScope(plan, plan.slots);
-  assert.deepEqual(plan.coverage, result.checks, '登记责任或校准范围变化');
+  assert.deepEqual(plan.coverage, result.checks, '登记责任范围变化');
   for (const key of ['inputs', 'criteria', 'analyzer', 'evidenceVersion'])
     assert.deepEqual(plan.settings[key], result[key], '登记条件变化 ' + key);
   await inspectEnvironment(dir, plan);

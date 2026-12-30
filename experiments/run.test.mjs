@@ -68,7 +68,7 @@ case "$1" in
   mcp) echo '[]' ;;
   plugin)
     if [ -d "$CODEX_HOME/plugins/cache/praxis" ]; then
-      echo '{"installed":[{"pluginId":"praxis@praxis","enabled":true,"version":"1.0.0","marketplaceSource":{"sourceType":"local","source":"/tmp/test"}}]}'
+      echo '{"installed":[{"pluginId":"praxis@praxis","enabled":true,"version":"1.0.0","marketplaceSource":{"sourceType":"local","source":"'"$base"'"}}]}'
     else echo '{"installed":[]}'; fi ;;
   sandbox)
     if [ -f "$base/block" ]; then exit 1; fi

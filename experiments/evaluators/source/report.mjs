@@ -268,7 +268,7 @@ function targetReport({ project, index, review, generation, target }) {
   ];
   if (generation) {
     lines.push(
-      '只统计独立核实且有校准依据的位置。历史快照可满足契约，按例外单列。',
+      '只统计固定范围内已独立核实的位置。历史快照可满足契约，按例外单列。',
       '',
       '| 条款 | 责任 | 契约 | 放行依据 | 判定 | 定义及消费者 | 依据及反证 |',
       '| --- | --- | --- | --- | --- | --- | --- |',
@@ -341,7 +341,7 @@ function targetReport({ project, index, review, generation, target }) {
     '',
     '## 解析范围',
     '',
-    '解析状态仅说明静态证据是否可用。生成评分另查共享校准及交付证据。',
+    '解析状态仅说明静态证据是否可用。生成评分另查固定责任和本次独立意见。',
   );
   for (const [stack, info] of Object.entries(index.stacks ?? {}))
     lines.push(

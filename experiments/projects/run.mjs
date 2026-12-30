@@ -2,13 +2,11 @@ import assert from 'node:assert/strict';
 import { readBatch, readSeal } from '../evaluators/source/batch.mjs';
 import { fingerprint } from '../evaluators/source/snapshot.mjs';
 import { executionVersion } from './decision.mjs';
-import { readCalibration } from './calibration.mjs';
 import { checkpoint, closed, status } from './checkpoint.mjs';
 import { pause, start } from './controller.mjs';
 import { prepare } from './registration.mjs';
 import { preflight } from './preflight.mjs';
 import { batchReport } from './report.mjs';
-import { referenceReport } from './reuse.mjs';
 
 export { checkProducts, preflight } from './preflight.mjs';
 
@@ -17,11 +15,17 @@ async function main([mode, batch, ...args]) {
     !args.length || (mode === '--resume' && args.length === 4 && args[0] === '--checked'),
     '首组核验需要 --checked 依据指纹 人工秒数 核验说明',
   );
-  if (mode === '--preflight') return preflight(batch ? readCalibration(batch) : null);
+  if (mode === '--preflight') {
+    assert(batch === undefined, '预检不接受其他批次');
+    return preflight();
+  }
+  assert(
+    ['--prepare', '--status', '--report', '--pause', '--batch', '--resume', '--run'].includes(mode),
+    '未知操作',
+  );
   assert(batch?.startsWith('projects/'), '须指定 projects/YYYY-MM-DD-NNN');
   const dir = readBatch(batch);
   if (mode === '--prepare') return prepare(dir, batch);
-  if (mode === '--reuse') return referenceReport(dir, batch);
   const plan = readSeal(dir, 'registration');
   assert(mode !== '--run', '单场入口不能接管批次或旧格式登记');
   if (mode === '--status' || mode === '--report') {
@@ -52,7 +56,6 @@ async function main([mode, batch, ...args]) {
     '旧格式或异批登记只能查询或另存报告',
   );
   if (mode === '--pause') return pause(dir, plan);
-  assert(['--batch', '--resume'].includes(mode), '未知操作');
   const state = checkpoint(dir, plan);
   assert(!closed(dir) || state?.phase === 'draining', '停止凭证或已关闭授权禁止恢复');
   if (mode === '--batch') assert(!state, '批次已有执行记录，禁止重新启动');
