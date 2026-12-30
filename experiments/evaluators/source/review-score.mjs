@@ -51,54 +51,43 @@ export function scoreReview(input, snapshot) {
   if (Array.isArray(answer)) {
     for (const [finding, original] of answer.entries()) {
       const opinions = votes.map((session) => session.get(finding));
-      const ballots = opinions.flat();
-      if (ballots.length > votes.length && ballots.every((v) => v?.verdict === 'match')) {
-        // 同一发现可分别支持多个根因，不能把一项判断复制给其他根因。
-        for (const root of new Set(ballots.map((v) => v.root))) {
-          assert(registry.has(root), '多根归属不明');
-          const matches = opinions.map((items) => items.find((v) => v.root === root));
-          if (verifyFinding(original, matches, snapshot.files, registry, current) === 'match')
-            registry.get(root).findings.push(finding);
-          else
-            disputes.push({ finding, roots: [root], manual: false, reason: '该根因缺少独立依据' });
+      for (const ballots of groupOpinions(opinions)) {
+        const [first] = ballots;
+        const affected = new Set(
+          ballots.flatMap((b) => [b?.root, b?.control]).filter((id) => registry.has(id)),
+        );
+        const decision = verifyFinding(original, ballots, snapshot.files, registry, current);
+        if (decision === 'unknown' || decision === 'conflict') {
+          // 未能归属的发现可能属于任一预设责任，不能默认为无发现。
+          if (!affected.size || opinions.includes(undefined))
+            for (const row of rows) affected.add(row.root);
+          const conflict = decision === 'conflict';
+          disputes.push({
+            finding,
+            roots: [...affected],
+            manual: conflict,
+            reason: conflict ? '独立盲核结论冲突，需人工裁决' : '原答或独立复核证据不足',
+          });
+        } else if (decision === 'match') {
+          registry.get(first.root).findings.push(finding);
+        } else if (decision === 'extra') {
+          assert(text(first.root) && !registry.has(first.root), '额外发现不能复用预设根因');
+          if (first.control !== undefined) {
+            const control = registry.get(first.control);
+            assert(control && control.variant !== 'fail', '额外发现指向无效对照');
+            // 额外缺陷成立，并不自动推翻同处的合规或例外前提。
+            if (requireRefutation && ballots.some((vote) => !text(vote.refutation))) {
+              disputes.push({
+                finding,
+                roots: [control.root],
+                manual: false,
+                reason: '未说明额外发现如何推翻该对照的适用前提',
+              });
+            } else control.invalidated = true;
+          }
+          if (!extras.has(first.root)) extras.set(first.root, { root: first.root, findings: [] });
+          extras.get(first.root).findings.push(finding);
         }
-        continue;
-      }
-      const [first] = ballots;
-      const affected = new Set(
-        ballots.flatMap((b) => [b?.root, b?.control]).filter((id) => registry.has(id)),
-      );
-      const decision = verifyFinding(original, ballots, snapshot.files, registry, current);
-      if (decision === 'unknown' || decision === 'conflict') {
-        // 未能归属的发现可能属于任一预设责任，不能默认为无发现。
-        if (!affected.size || ballots.includes(undefined))
-          for (const row of rows) affected.add(row.root);
-        const conflict = decision === 'conflict';
-        disputes.push({
-          finding,
-          roots: [...affected],
-          manual: conflict,
-          reason: conflict ? '独立盲核结论冲突，需人工裁决' : '原答或独立复核证据不足',
-        });
-      } else if (decision === 'match') {
-        registry.get(first.root).findings.push(finding);
-      } else if (decision === 'extra') {
-        assert(text(first.root) && !registry.has(first.root), '额外发现不能复用预设根因');
-        if (first.control !== undefined) {
-          const control = registry.get(first.control);
-          assert(control && control.variant !== 'fail', '额外发现指向无效对照');
-          // 额外缺陷成立，并不自动推翻同处的合规或例外前提。
-          if (requireRefutation && ballots.some((vote) => !text(vote.refutation))) {
-            disputes.push({
-              finding,
-              roots: [control.root],
-              manual: false,
-              reason: '未说明额外发现如何推翻该对照的适用前提',
-            });
-          } else control.invalidated = true;
-        }
-        if (!extras.has(first.root)) extras.set(first.root, { root: first.root, findings: [] });
-        extras.get(first.root).findings.push(finding);
       }
     }
   }
@@ -119,8 +108,8 @@ export function scoreReview(input, snapshot) {
       row.sufficient = row.findings.some(
         (i, index) =>
           confirmed[index].core &&
-          votes.every(
-            (session) => session.get(i).find((v) => v.root === row.root)?.sufficient === true,
+          votes.every((session) =>
+            session.get(i).every((v) => v.root !== row.root || v.sufficient === true),
           ),
       );
     }
@@ -135,6 +124,23 @@ export function scoreReview(input, snapshot) {
     answer,
     checks,
   };
+}
+
+function groupOpinions(opinions) {
+  const ballots = opinions.flat();
+  if (
+    !opinions.some((items) => items?.length > 1) ||
+    !ballots.every((v) => v?.verdict === 'match' || v?.verdict === 'extra')
+  )
+    return [ballots];
+
+  // 同一根因的多条理由一起核实，不能用一场的重复意见补另一场的缺票。
+  return [...new Set(ballots.map((v) => v.root))].map((root) =>
+    opinions.flatMap((items) => {
+      const matches = items.filter((v) => v.root === root);
+      return matches.length ? matches : [undefined];
+    }),
+  );
 }
 
 function verifyFinding(original, ballots, files, registry, current) {
@@ -202,10 +208,8 @@ function collectVotes(checks, digest, answer, current) {
         assert(['match', 'extra', 'unrelated', 'unknown'].includes(verdict), '未知盲核结论');
       if (items.length > 1)
         assert(
-          current &&
-            items.every((v) => v.verdict === 'match') &&
-            new Set(items.map((v) => v.root)).size === items.length,
-          '重复原答索引或根因',
+          current && items.every((v) => v.verdict === 'match' || v.verdict === 'extra'),
+          '重复原答索引仅允许列出预设根因和额外问题',
         );
     }
     return votes;

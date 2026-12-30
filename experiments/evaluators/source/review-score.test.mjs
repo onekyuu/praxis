@@ -142,7 +142,7 @@ test('新版同场双根分别核原答位置，无需复写，旧版仍拒绝�
   assert.deepEqual(statuses(current(both, checks([], 'b'))), ['UNKNOWN', 'UNKNOWN']);
   const uncertain = checks([{ ...firstVote, verdict: 'unknown' }], 'b');
   assert.deepEqual(statuses(current(both, uncertain)), ['UNKNOWN', 'UNKNOWN']);
-  assert.throws(() => current(checks([firstVote, firstVote])), /重复/);
+  assert.deepEqual(current(checks([firstVote, firstVote])).rows[0].findings, [0]);
   assert.deepEqual(statuses(current(checks([firstVote, { ...secondVote, cause: '' }]))), [
     'HIT',
     'UNKNOWN',
@@ -161,6 +161,47 @@ test('新版同场双根分别核原答位置，无需复写，旧版仍拒绝�
   assert.deepEqual(statuses(current(checks([]))), ['UNKNOWN', 'UNKNOWN']);
   input.answer[0].locations = ['list.ts:404'];
   assert.deepEqual(statuses(current(checks(joint))), ['UNKNOWN', 'UNKNOWN']);
+});
+
+test('同一发现的多条理由逐条验证，同一根因只计一次，额外问题独立保留', () => {
+  const input = { target, comparison, roots, answer: [finding] };
+  const scoreVotes = (...sessions) =>
+    scoreReview(
+      {
+        ...input,
+        evidenceVersion,
+        checks: sessions.map((judgments, i) => ({
+          session: 'review-' + i,
+          source: '独立只读',
+          digest: fingerprint(input),
+          judgments,
+        })),
+      },
+      snapshot,
+    );
+  const other = { ...match, cause: '两个入口还分别重复了上限的提示' };
+  const extra = { ...match, verdict: 'extra', root: 'unit', cause: '两个入口的单位不一致' };
+  for (const votes of [
+    [match, other, extra],
+    [extra, other, match],
+  ]) {
+    const result = scoreVotes(votes, [extra, match]);
+    assert.deepEqual(statuses(result), ['HIT', 'CLEAR', 'CLEAR']);
+    assert.deepEqual(result.rows[0].findings, [0]);
+    assert.deepEqual(result.extras, [{ root: 'unit', findings: [0] }]);
+    assert.deepEqual(result.checks[0].judgments, votes);
+  }
+  assert.deepEqual(statuses(scoreVotes([match, { ...other, cause: '' }])), [
+    'UNKNOWN',
+    'CLEAR',
+    'CLEAR',
+  ]);
+  const control = { ...extra, control: 'codec' };
+  assert.deepEqual(statuses(scoreVotes([match, control])), ['HIT', 'UNKNOWN', 'CLEAR']);
+  const falsePositive = { ...match, root: 'entry' };
+  const result = scoreVotes([falsePositive, falsePositive]);
+  assert.deepEqual(statuses(result), ['MISS', 'CLEAR', 'FALSE_POSITIVE']);
+  assert.deepEqual(result.rows[2].findings, [0]);
 });
 
 test('充分性只能来自同一条覆盖核心位置的原答和对应的独立意见', () => {
@@ -186,6 +227,20 @@ test('充分性只能来自同一条覆盖核心位置的原答和对应的独�
   assert.equal(assess(false).status, 'LOCATED');
   for (const value of [false, undefined, 'true']) assert.notEqual(assess(value).sufficient, true);
   assert.equal(assess(true, 'project-evidence-v2.3').sufficient, undefined);
+  const yes = { ...match, sufficient: true };
+  const no = { ...match, sufficient: false };
+  for (const pair of [
+    [yes, no],
+    [no, yes],
+  ]) {
+    const judgments = [...pair, { ...yes, finding: 1 }];
+    const checks = [
+      { session: 'blind', source: '独立只读', digest: fingerprint(input), judgments },
+    ];
+    const row = scoreReview({ ...input, checks, evidenceVersion }, snapshot).rows[0];
+    assert.equal(row.status, 'LOCATED');
+    assert.equal(row.sufficient, false);
+  }
   input.answer[0].locations = ['list.ts:2'];
   assert.equal(assess(true).status, 'MISLOCATED');
   assert.equal(assess(true).sufficient, undefined);

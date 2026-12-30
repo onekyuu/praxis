@@ -144,7 +144,7 @@ node experiments/evaluators/source/compare.mjs "$COMPARISON" 2026-12-28-004
 
 合成用例可见 `review-score.test.mjs`。同一结果中的 review.rows、extras 和 disputes 分别列出预设根因、额外发现及盲核分歧。受测回答不得自行提供生效判定。
 
-**v2.4 正式评分。** [`scoreReview`](review-score.mjs) 按登记版本选用判据。同一发现包含多个独立根因时，在同一会话的 `judgments` 中为同一 `finding` 分列不同根因的 `match`。逐根核对原答，禁止复制单根意见推导第二根。复核者无需复写预设位置，已提供的位置仍须存在。若同一条原答的核心位置齐全，全部独立意见都明确判定该条证据足以修复（`sufficient: true`），LOCATED 与 HIT 在能力保护比较中可记保持。实际等级、完整引用率和明确登记的 HIT 目标不变。缺核心或缺依据不得据此放行。
+**v2.4 正式评分。** [`scoreReview`](review-score.mjs) 按登记版本选用判据。同一 `finding` 可同时包含多条 `match` 和 `extra`。保留各条理由，按根因分别核验。同一预设根因只计一次，重复理由不能填补另一场复核的缺票。额外发现单列，不增加预设命中数。逐根核对原答，禁止复制单根意见推导第二根。复核者无需复写预设位置，已提供的位置仍须存在。若同一条原答的核心位置齐全，全部独立意见都明确判定该条证据足以修复（`sufficient: true`），LOCATED 与 HIT 在能力保护比较中可记保持。实际等级、完整引用率和明确登记的 HIT 目标不变。缺核心或缺依据不得据此放行。
 
 生成的已核实例外仅在具有匿名任务指定的共同前提时，把 `task.exception` 原文作为 `condition` 随 `basis: "EXCEPTION"` 一并提交。不得根据两个标签相同推断同一前提。
 
