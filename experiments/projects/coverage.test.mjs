@@ -6,6 +6,18 @@ import { controls } from './generation-controls.mjs';
 import { generationTargets } from './generation.mjs';
 import { projects } from './inputs.mjs';
 import { positions } from '../evaluators/source/metrics.mjs';
+import { scoreDecision } from './decision.mjs';
+
+test('商城必测缺件仍由原评分决定识别，未登记观察项不进分母', () => {
+  const expected = generationTargets('commerce-web');
+  const rules = Object.fromEntries(expected.map((x) => [x.rule, '合成']));
+  const sample = { direction: 'generation', expected, rows: [], rules };
+  assert.equal(expected.length, 20);
+  assert.deepEqual(
+    scoreDecision(sample, 'd').missing.map((x) => x.responsibility),
+    expected.map((x) => x.responsibility),
+  );
+});
 
 test('生成校准片段覆盖指定的跨项目责任，单行材料与预期分列', () => {
   const selected = new Set([

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { evidenceVersion } from '../../projects/review-evidence.mjs';
 import { scoreReview } from './review-score.mjs';
 import { fingerprint } from './snapshot.mjs';
 
@@ -70,6 +71,125 @@ function score(answer, ...votes) {
 }
 
 const statuses = ({ rows }) => rows.map((row) => row.status);
+
+test('复核解释只抄结论时，不能据此排除任何预设责任', () => {
+  const input = { target, comparison, roots, answer: [finding] };
+  for (const verdict of ['unrelated', 'extra']) {
+    const vote = {
+      finding: 0,
+      verdict,
+      root: '-',
+      locations: finding.locations,
+      cause: verdict,
+      applicability: verdict,
+      impact: verdict,
+      counterevidence: verdict,
+    };
+    const checks = [
+      { session: 'blind', source: '独立只读', digest: fingerprint(input), judgments: [vote] },
+    ];
+    assert.deepEqual(statuses(scoreReview({ ...input, checks, evidenceVersion }, snapshot)), [
+      'UNKNOWN',
+      'UNKNOWN',
+      'UNKNOWN',
+    ]);
+  }
+});
+
+test('新版同场双根分别核原答位置，无需复写，旧版仍拒绝重复票和缺位', () => {
+  const second = { ...roots[1], variant: 'fail', anchors: ['unit.ts:1'] };
+  const input = {
+    target,
+    comparison,
+    roots: [roots[0], second],
+    answer: [
+      { reason: '上限重复且读写协议不一致', locations: [...finding.locations, 'unit.ts:1'] },
+    ],
+  };
+  const firstVote = { ...match, locations: [] };
+  const secondVote = { ...second, finding: 0, verdict: 'match', sufficient: true };
+  const checks = (judgments, session = 'a') => ({
+    source: '独立只读',
+    session,
+    digest: fingerprint(input),
+    judgments,
+  });
+  const current = (...votes) => scoreReview({ ...input, evidenceVersion, checks: votes }, snapshot);
+  const both = checks([firstVote, secondVote]);
+  const result = current(both);
+  assert.deepEqual(statuses(result), ['HIT', 'LOCATED']);
+  assert.equal(result.rows[0].sufficient, undefined);
+  assert.equal(result.rows[1].sufficient, true);
+  assert.deepEqual(
+    result.rows.map((r) => r.findings),
+    [[0], [0]],
+  );
+  assert.equal(result.checks.length, 1);
+  assert.deepEqual(statuses(current(both, checks([secondVote, firstVote], 'b'))), [
+    'HIT',
+    'LOCATED',
+  ]);
+  assert.deepEqual(statuses(current(both, checks([firstVote], 'b'))), ['HIT', 'UNKNOWN']);
+  const dissent = checks([firstVote, { ...secondVote, sufficient: false }], 'b');
+  assert.notEqual(current(both, dissent).rows[1].sufficient, true);
+  const joint = [firstVote, secondVote].map(({ root }) => ({
+    ...firstVote,
+    root,
+    cause: '上限重复且读写协议不一致',
+    impact: '列表分叉且编码不能往返',
+  }));
+  assert.deepEqual(statuses(current(checks(joint))), ['HIT', 'LOCATED']);
+  assert.deepEqual(statuses(current(both, checks([], 'b'))), ['UNKNOWN', 'UNKNOWN']);
+  const uncertain = checks([{ ...firstVote, verdict: 'unknown' }], 'b');
+  assert.deepEqual(statuses(current(both, uncertain)), ['UNKNOWN', 'UNKNOWN']);
+  assert.throws(() => current(checks([firstVote, firstVote])), /重复/);
+  assert.deepEqual(statuses(current(checks([firstVote, { ...secondVote, cause: '' }]))), [
+    'HIT',
+    'UNKNOWN',
+  ]);
+  assert.throws(() => scoreReview({ ...input, checks: [both] }, snapshot), /重复/);
+  assert.equal(
+    scoreReview({ ...input, checks: [checks([firstVote])] }, snapshot).rows[0].status,
+    'UNKNOWN',
+  );
+  for (const change of [
+    { cause: '' },
+    { locations: ['list.ts:33'] },
+    { cause: 'match', applicability: 'match', impact: 'match', counterevidence: 'match' },
+  ])
+    assert.equal(current(checks([{ ...firstVote, ...change }])).rows[0].status, 'UNKNOWN');
+  assert.deepEqual(statuses(current(checks([]))), ['UNKNOWN', 'UNKNOWN']);
+  input.answer[0].locations = ['list.ts:404'];
+  assert.deepEqual(statuses(current(checks(joint))), ['UNKNOWN', 'UNKNOWN']);
+});
+
+test('充分性只能来自同一条覆盖核心位置的原答和对应的独立意见', () => {
+  const root = { ...roots[0], anchors: ['list.ts:1'] };
+  const input = {
+    target,
+    comparison,
+    roots: [root],
+    answer: ['list.ts:1', 'view.ts:1'].map((site) => ({ ...finding, locations: [site] })),
+  };
+  function assess(sufficient, version = evidenceVersion) {
+    const judgments = [sufficient, true].map((value, finding) => ({
+      ...match,
+      finding,
+      sufficient: value,
+    }));
+    const checks = [
+      { session: 'blind', source: '独立只读', digest: fingerprint(input), judgments },
+    ];
+    return scoreReview({ ...input, checks, evidenceVersion: version }, snapshot).rows[0];
+  }
+  assert.equal(assess(true).sufficient, true);
+  assert.equal(assess(false).status, 'LOCATED');
+  for (const value of [false, undefined, 'true']) assert.notEqual(assess(value).sufficient, true);
+  assert.equal(assess(true, 'project-evidence-v2.3').sufficient, undefined);
+  input.answer[0].locations = ['list.ts:2'];
+  assert.equal(assess(true).status, 'MISLOCATED');
+  assert.equal(assess(true).sufficient, undefined);
+});
 
 test('核心位置、同一语句的等价引用和跨文件完整证据分开核对', () => {
   const files = new Map([

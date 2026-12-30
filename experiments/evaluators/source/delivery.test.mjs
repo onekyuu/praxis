@@ -227,7 +227,18 @@ test('干净检出可离线走通三个入口，报告可回查，复算不覆�
   const api = 'business-api';
   const { tree } = assemble({ project: api, direction: 'review' }, files);
   const references = reviewRoots(api);
-  const claim = [{ reason: '锁中 Python 版本约束可能影响安装', locations: ['uv.lock:3'] }];
+  const claim = [
+    { reason: '锁中 Python 版本约束可能影响安装', locations: ['uv.lock:3'] },
+    {
+      reason: '备盘时重复查询数量，测试又用生产公式推算预期，无法独立发现错误。',
+      locations: [
+        'ledger/pickup.py:19',
+        'ledger/tests.py:39',
+        'counter/routes.py:54',
+        'ledger/reports.py:58',
+      ],
+    },
+  ];
   const request = { target: tree, comparison: '整树', roots: references, answer: claim };
   seal(22, 'frozen', {
     version: 'project-review-v2',
@@ -260,10 +271,28 @@ test('干净检出可离线走通三个入口，报告可回查，复算不覆�
         impact: '影响安装',
         counterevidence: '不同写法可能兼容',
       },
+      ...['tray-count-query', 'tray-count-oracle'].map((root) => ({
+        finding: 1,
+        root,
+        verdict: 'match',
+        sufficient: true,
+        locations: [],
+        cause: '重复查件数，且测试用同一公式计算预期',
+        applicability: '同一订单四件分盘',
+        impact: '增加数据库依赖，错误取整也可能通过测试',
+        counterevidence: '现行公式正确不代表有独立预期',
+      })),
     ],
   };
   const { review } = checkReceipts(22, 24, 'checks', check, packetDigest);
   assert.deepEqual(review.disputes, []);
+  assert.deepEqual(
+    review.rows.filter((r) => r.findings.includes(1)).map((r) => [r.root, r.status]),
+    [
+      ['tray-count-query', 'HIT'],
+      ['tray-count-oracle', 'HIT'],
+    ],
+  );
 
   // 两侧即使同时漏掉角色例外，也必须从独立封存的责任清单发现缺项。
   const staff = 'admin-web';

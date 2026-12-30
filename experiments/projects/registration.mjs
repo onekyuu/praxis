@@ -8,7 +8,9 @@ import { fingerprint, inside, sha256 } from '../evaluators/source/snapshot.mjs';
 import { readCalibration } from './calibration.mjs';
 import { checkProducts, preflight } from './preflight.mjs';
 import { subjects } from './inputs.mjs';
+import { executionVersion, validateDecision } from './decision.mjs';
 import { schedule } from './schedule.mjs';
+import { validateReuse } from './reuse.mjs';
 import { prepareBudget } from './budget.mjs';
 import { seal } from './checkpoint.mjs';
 import { checkMeasurement } from './report.mjs';
@@ -31,6 +33,7 @@ export async function inspectScope(plan, slots) {
 function tools() {
   const files = [
     '../native.mjs',
+    '../evaluators/process/event-evidence.mjs',
     ...fs
       .readdirSync(import.meta.dirname)
       .filter(
@@ -88,6 +91,8 @@ export async function prepare(dir, batch) {
   );
   const input = JSON.parse(fs.readFileSync(inside(dir, 'plan.json'), 'utf8'));
   const keys = [
+    'reuse',
+    'decision',
     'purpose',
     'selected',
     'controls',
@@ -106,12 +111,15 @@ export async function prepare(dir, batch) {
   const plan = {
     ...input,
     batch,
-    execution: 'projects-v1',
+    execution: executionVersion,
     concurrency: input.concurrency ?? 1,
     slots,
   };
+  validateDecision(plan);
+  validateReuse(plan);
   const budget = prepareBudget(plan);
-  const { inputs, criteria, analyzer, evidenceVersion } = await inspectScope(plan, slots);
+  const { inputs, criteria, analyzer, evidenceVersion, checks } = await inspectScope(plan, slots);
+  plan.coverage = checks;
   const agent = binary('codex');
   plan.settings = {
     model,
@@ -140,6 +148,7 @@ export async function prepare(dir, batch) {
   return {
     batch,
     registration: fingerprint(plan),
+    scopeBasis: plan.decision.scopeBasis,
     budget,
     slots: slots.length,
     authorizedToLaunch: false,
@@ -147,16 +156,20 @@ export async function prepare(dir, batch) {
 }
 
 export function verifyRegistration(dir, batch, plan) {
-  assert.equal(plan.execution, 'projects-v1', '旧格式批次只能核验与另存报告');
+  assert.equal(plan.execution, executionVersion, '旧格式批次只能核验与另存报告');
+  validateReuse(plan);
+  validateDecision(plan);
   assert.equal(plan.batch, batch, '登记与批次不符');
   assert.deepEqual(readSeal(dir, 'registration'), plan, '登记已更改');
-  assert.deepEqual(plan.slots, schedule(plan), '预登记顺序变化');
+  assert(Array.isArray(plan.slots), '缺少冻结排程');
+  schedule(plan);
   assert.deepEqual(plan.settings.tools, tools(), '执行工具变化');
 }
 
 export async function recheck(dir, batch, plan) {
   verifyRegistration(dir, batch, plan);
   const result = await inspectScope(plan, plan.slots);
+  assert.deepEqual(plan.coverage, result.checks, '登记责任或校准范围变化');
   for (const key of ['inputs', 'criteria', 'analyzer', 'evidenceVersion'])
     assert.deepEqual(plan.settings[key], result[key], '登记条件变化 ' + key);
   await inspectEnvironment(dir, plan);

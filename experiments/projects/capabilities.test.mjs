@@ -22,6 +22,7 @@ test('同一维度至少有一组同条款正反对照，只复用已观察且�
   assert.deepEqual([...coveredRules(groups)], ['MOD-20', 'MOD-33']);
   const files = groups.find((g) => g.name === '文件与模块');
   assert.deepEqual(files.paired, ['MOD-20']);
+  assert.deepEqual(files.sides, { 'MOD-20': ['FAIL', 'PASS'], 'MOD-33': ['PASS'] });
   assert.deepEqual(files.unresolved, ['MOD-03']);
   rows[2].rounds[0].complete = false;
   assert.equal(coveredRules(capabilities(rows)).size, 0);

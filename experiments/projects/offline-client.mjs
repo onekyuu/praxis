@@ -37,8 +37,12 @@ case "$1" in
  mkdir "$CODEX_HOME/sessions"
  log="$CODEX_HOME/sessions/one.jsonl"
  echo '{"type":"turn_context","payload":{"model":"offline-model","effort":"high"}}' > "$log"
- echo '{"type":"session_meta","payload":{"id":"mock-'$$'"}}' >> "$log"
+ recipient=$$
+ if test -f "$base/wrong-thread"; then recipient=other; fi
+ echo '{"type":"session_meta","payload":{"id":"mock-'$recipient'"}}' >> "$log"
  if test -d "$CODEX_HOME/plugins"; then
+   reading="$CODEX_HOME/plugins/cache/praxis/praxis/1.0.0/reading.jsonl"
+   if test -f "$reading"; then sed "s|/fixture/.codex/|$CODEX_HOME/|g" "$reading" >> "$log"; fi
    echo '{"payload":{"type":"message","role":"developer","content":[{"type":"input_text","text":"<skills_instructions>praxis:source-guidance</skills_instructions>"}]}}' >> "$log"
    echo '{"payload":{"type":"message","role":"developer","content":[{"type":"input_text","text":"源码实现：按 /skills/source-guidance/SKILL.md 实现，交付前按 /skills/source-review/SKILL.md 审查。"}]}}' >> "$log"
  fi
@@ -61,15 +65,16 @@ case "$1" in
   if test -f "$base/tool"; then echo '{"type":"item.completed","item":{"type":"command_execution"}}'; fi ;;
  *只读审查*)
   grep -Fq "\"$PWD\" = \"read\"" "$CODEX_HOME/config.toml"
-  test -f src/app/App.tsx
+  test -f src/app/App.tsx || test -f ledger/orders.py
   test ! -f first.txt
-  if test -f "$base/findings"; then cat "$base/findings" > "$4"; else echo '[]' > "$4"; fi
+  if test -f src/app/App.tsx && test -f "$base/findings"; then cat "$base/findings" > "$4"; else echo '[]' > "$4"; fi
   if test -f "$base/write"; then echo changed > first.txt; fi
   if test -f "$base/index"; then git rm --cached -q index.html; fi
   if test -f "$base/event"; then echo '{"type":"item.completed","item":{"type":"file_change"}}'; fi ;;
  *)
   grep -Fq "\"$PWD\" = \"write\"" "$CODEX_HOME/config.toml"
   test ! -f src/app/App.tsx
+  if test -f "$base/drop-lock"; then rm package-lock.json; fi
   echo done > "$4"
   echo first > first.txt ;;
  esac
@@ -77,6 +82,55 @@ case "$1" in
  *) exit 1 ;;
 esac
 `;
+
+export function readingFixture(root) {
+  const plugin = '/fixture/.codex/plugins/cache/praxis/praxis/1.0.0';
+  const path = 'references/guidance/design.md';
+  const heading = '### F08';
+  const body = '完整正文';
+  const marker = '> 正文 SHA-256：\x60' + sha256(body) + '\x60\n\n';
+  const plain = heading + '\n\n' + body;
+  const marked = heading + '\n\n' + marker + body;
+  const vocabulary = join(root, 'vocab');
+  fs.writeFileSync(vocabulary, '');
+  // 模拟外部分词器以固定值检查实际交付的两份输入，不测量或依赖本机词表。
+  fs.writeFileSync(
+    join(root, 'python3'),
+    `#!${process.execPath}
+    const fs = require('node:fs');
+    const texts = JSON.parse(fs.readFileSync(0));
+    if (texts[0] === 'test') console.log('[1]');
+    else {
+      fs.writeFileSync(__dirname + '/counted', JSON.stringify(texts));
+      console.log('[105, 69, 102, 65]');
+    }
+  `,
+    { mode: 0o700 },
+  );
+  function receipt(output, file = path) {
+    const rows = [
+      {
+        type: 'function_call',
+        name: 'exec_command',
+        arguments: JSON.stringify({ cmd: 'cat ' + plugin + '/' + file }),
+      },
+      { type: 'function_call_output', output: 'Process exited with code 0\nOutput:\n' + output },
+    ].map((payload) =>
+      JSON.stringify({ type: 'response_item', payload: { ...payload, call_id: 'a' } }),
+    );
+    return rows.join('\n') + '\n';
+  }
+  return {
+    plugin,
+    path,
+    heading,
+    body,
+    marked,
+    plain,
+    receipt,
+    measurement: { kind: 'guidance-digest', vocabulary },
+  };
+}
 
 export function fixture(t) {
   const root = fs.mkdtempSync(join(tmpdir(), 'offline-'));
@@ -121,7 +175,8 @@ export function fixture(t) {
     const fs = require('node:fs');
     const prompt = fs.readFileSync(0, 'utf8');
     const packet = JSON.parse(fs.readFileSync('verification.json', 'utf8'));
-    const text = fs.existsSync(__dirname + '/truncate') ? prompt.slice(0,80) : prompt;
+    let text = fs.existsSync(__dirname + '/truncate') ? prompt.slice(0,80) : prompt;
+    if (fs.existsSync(__dirname + '/packet-only')) text = fs.readFileSync('verification.json', 'utf8');
     const message = { type: 'response_item', payload: { type: 'message', role: 'user', content: text } };
     fs.appendFileSync(process.argv[3], JSON.stringify(message) + '\\n');
     let answer = packet.answer

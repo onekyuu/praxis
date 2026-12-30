@@ -1,12 +1,25 @@
 import assert from 'node:assert/strict';
+import { missingEvidence } from './decision.mjs';
 import { versionGroups } from './schedule.mjs';
 
 export function firstGroupSize({ purpose }) {
   return versionGroups(purpose).length;
 }
 
+// 评分写出到快照发布之间，已结账本也能表明下一次调用必须等待。
+export function pendingScores(plan, { ledger, scores }) {
+  const ready = [];
+  const complete = ledger.entries.filter((row) => row.status === 'complete');
+  for (const [position, rows] of Map.groupBy(complete, (row) => row.position)) {
+    if (!Object.hasOwn(scores, position) && rows.length === 1 + plan.budget.verification)
+      ready.push(position);
+  }
+  return ready;
+}
+
 // 调度前由 batchBudget 核验会话、位置与复核序号。尚未结算的领取仍独占项目。
-export function nextTask(plan, { active, ledger, scores }) {
+export function nextTask(plan, { active, ledger, scores, phase, stop }) {
+  if (stop || (phase && phase !== 'running') || missingEvidence(scores)) return null;
   const { slots, concurrency = 1 } = plan;
   if (active.length >= concurrency || ledger.entries.some((row) => row.status !== 'complete'))
     return null;

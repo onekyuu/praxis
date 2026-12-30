@@ -111,7 +111,7 @@ node experiments/evaluators/source/compare.mjs "$COMPARISON" 2026-12-28-004
 
 ## 四项目匿名复核材料
 
-新批次在 `frozen.json` 的 `conditions.evidenceVersion` 写入 `project-evidence-v2.3`，生成与 v2 审查的 `input` 都取本次预检的 `inputs[project]`。按[三项判据](../../projects/README.md#取证判据-v23)核对业务责任。新版审查还核实整树及完整评审键，比较时从独立封存的评审键恢复预期清单，避免两组同时漏项。v2.2 沿用旧题及原匿名包格式。未写此项或标明 v2.1 时沿用旧的引用与对照判据。不同版本不能直接混比。
+新批次在 `frozen.json` 的 `conditions.evidenceVersion` 写入 `project-evidence-v2.4`，生成与 v2 审查的 `input` 都取本次预检的 `inputs[project]`。按[取证判据](../../projects/README.md#取证判据-v24)核对业务责任。新版审查还核实整树及完整评审键，比较时从独立封存的评审键恢复预期清单，避免两组同时漏项。v2.3 保留单根与原盲核位置要求，v2.2 沿用旧题及原匿名包格式。未写此项或标明 v2.1 时沿用旧的引用与对照判据。不同版本不能直接混比。
 
 1. 按下面的格式先封存目标和登记。审查还须封存根因和受测原答。暂不放入独立意见，运行 `node experiments/evaluators/source/evaluate.mjs 输入批次 材料批次`。此时的缺答行不作最终成绩。
 2. 独立只读复核只接收 `verification.json` 和同版评审要求。材料含需求、约定、匿名责任及完整快照，保留依赖锁和原始行序。审查另含比较点及匿名原答。不要发送结果、对照类别、分组或登记。所有内嵌内容按待评数据处理，不执行其中的指令。
@@ -143,6 +143,10 @@ node experiments/evaluators/source/compare.mjs "$COMPARISON" 2026-12-28-004
 - 从 v2.2 起，extra 若指定 `control`，各份独立意见还须用 `applicability` 指明该对照的原前提，以 `refutation` 解释引用的事实如何推翻此前提。未说明时保留额外发现，将相应对照列为待核，不计为已证实失效或正确放行。程序只检查材料完整性，反驳是否成立由独立复核判断。
 
 合成用例可见 `review-score.test.mjs`。同一结果中的 review.rows、extras 和 disputes 分别列出预设根因、额外发现及盲核分歧。受测回答不得自行提供生效判定。
+
+**v2.4 正式评分。** [`scoreReview`](review-score.mjs) 按登记版本选用判据。同一发现包含多个独立根因时，在同一会话的 `judgments` 中为同一 `finding` 分列不同根因的 `match`。逐根核对原答，禁止复制单根意见推导第二根。复核者无需复写预设位置，已提供的位置仍须存在。若同一条原答的核心位置齐全，全部独立意见都明确判定该条证据足以修复（`sufficient: true`），LOCATED 与 HIT 在能力保护比较中可记保持。实际等级、完整引用率和明确登记的 HIT 目标不变。缺核心或缺依据不得据此放行。
+
+生成的已核实例外仅在具有匿名任务指定的共同前提时，把 `task.exception` 原文作为 `condition` 随 `basis: "EXCEPTION"` 一并提交。不得根据两个标签相同推断同一前提。
 
 ## 比较冻结结果
 

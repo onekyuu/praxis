@@ -36,9 +36,15 @@ Codex 和 Claude Code 在 [UserPromptSubmit](../src/hooks/prompt.ts) 时收到�
 2. **本次交付是否有据。** [生成评分](../experiments/evaluators/source/README.md#四项目生成评分)沿定义和消费者判断遵守、违反、合理例外、未触发或未知。[只读审查评分](../experiments/evaluators/source/README.md#单独评定只读审查)先由独立复核确认根因，再从同一条原答核对位置。额外发现、普通误报和例外误报分开记录。
 3. **比较能说明什么。** [分项指标](experiment-suite/README.md#分项指标)各有分母。根因已识别但缺核心位置记 `MISLOCATED`，核心位置齐全但仍缺其他必要位置记 `LOCATED`，证据齐全才记 `HIT`。核对争议时查[位置匹配](../experiments/evaluators/source/review-score.mjs)和预登记的等价行。完整命中率不能直接回答开发者能否据此完成修复。[版本比较](../experiments/evaluators/source/README.md#比较冻结结果)按项目、方向、轮次和同一责任配对，单列退步与不可比项。
 
-核对版本时分别看[冻结题库](../experiments/projects/inputs.mjs)、[评分登记](../experiments/evaluators/source/evaluate.mjs)和[取证判据](../experiments/projects/README.md#取证判据-v23)。当前管理后台和商城用题版 v3，业务 API 与 Rust 用 v2。生成登记 `project-generation-v1`、审查登记 `project-review-v2`，新批次取证版本为 `project-evidence-v2.3`。复算历史交付先读原登记。新判另存，禁止把不同版本的判定拼成同一批成绩。
+核对版本时分别看[冻结题库](../experiments/projects/inputs.mjs)、[评分登记](../experiments/evaluators/source/evaluate.mjs)和[取证判据](../experiments/projects/README.md#取证判据-v24)。当前管理后台和商城用题版 v3，业务 API 与 Rust 用 v2。生成登记 `project-generation-v1`、审查登记 `project-review-v2`，新批次取证版本为 `project-evidence-v2.4`。复算历史交付先读原登记。新判另存，禁止把不同版本的判定拼成同一批成绩。
 
 改动索引或清单前先核对摘要范围。[校准交接](../experiments/projects/calibration.mjs)包含整个 `content/guidance/` 目录，[评分标准](../experiments/evaluators/source/snapshot.mjs)还绑定包版本、实验覆盖索引和部分正文。即使只改导航，也要核实旧校准还能否复用。
+
+### 验收器维护原则
+
+- **先看哪项决定会出错。** 用历史原件或可复现的失败路径说明误采纳、误拒绝、正常实验无法判定或实际成本损失。新增强制判据前，指出没有它会漏掉的具体缺陷。保留授权、预算、调用隔离和原件完整性保护。
+- **先减再加。** 先核实删除重复要求、合并判断或复用已有独立意见能否解决问题。程序核对可确定的事实，独立 AI 只判断必要的语义。不能仅因存在不确定性就增加字段、状态、复核轮次或人工检查。简化不得放过已确认的退步，也不得为改善成绩改动判据。
+- **确认正常实验能得出结论。** 设计判据时说明证据从哪里取得、由谁判断、结果如何用于决定。既要核实真实退步会被拒绝，也要核实符合要求的交付能凭正常流程取得的证据通过。必要证据不足时保留未知，无关缺口不阻断已证结论。测试通过或任务勾选不能代替这两方面的验证。
 
 ## 实验设计
 

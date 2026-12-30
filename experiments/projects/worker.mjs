@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
-import { basename } from 'node:path';
+import fs from 'node:fs';
+import { basename, join } from 'node:path';
 import { readBatch, readSeal } from '../evaluators/source/batch.mjs';
 import { inside } from '../evaluators/source/snapshot.mjs';
-import { batchBudget } from './budget.mjs';
-import { checkpoint, taskDirectory } from './checkpoint.mjs';
+import { checkpoint, checkDispatch, seal, taskDirectory } from './checkpoint.mjs';
+import { pendingScores } from './dispatch.mjs';
 import { sessionOptions, verifyRegistration } from './registration.mjs';
 import { recoverSession, runPosition, verifyPosition } from './session.mjs';
 import { runVerification, verifyVerification } from './verification.mjs';
@@ -45,12 +46,44 @@ if (import.meta.main && process.send) {
         ({ worker }) => worker?.pid === process.pid && worker.id === process.argv[2],
       );
       assert(task, '没有当前工作进程的派发凭据');
-      batchBudget(plan, readSeal(dir, 'authorization'), state.ledger);
       const { position, role, ordinal } = task;
       const options = sessionOptions(plan, plan.slots[position], taskDirectory(dir, task));
+      const unissued = 'unissued-' + task.worker.id;
+      let preparing = true;
+      // 隔离环境准备期间可能已经停派。仅调用前的凭证可证明未发出。
+      options.beforeInvoke = () => {
+        preparing = false;
+        const current = checkpoint(dir, plan);
+        assert(
+          current.active.some(
+            (t) => t.worker?.id === task.worker.id && t.worker.pid === process.pid,
+          ),
+          '领取已失效',
+        );
+        try {
+          checkDispatch(dir, plan, current);
+        } catch (error) {
+          seal(dir, unissued, { task, reason: error.message });
+          return false;
+        }
+        if (
+          current.phase === 'running' &&
+          current.owner &&
+          !pendingScores(plan, current).length &&
+          !fs.existsSync(join(dir, 'pause-' + current.owner.id))
+        )
+          return true;
+        seal(dir, unissued, { task });
+        return false;
+      };
       if (role === 'verification') {
-        const subject = inside(dir, 'slot-' + position);
-        await runVerification({ ...options, subject, ordinal, position });
+        try {
+          const subject = inside(dir, 'slot-' + position);
+          await runVerification({ ...options, subject, ordinal, position });
+        } catch (error) {
+          if (!preparing) throw error;
+          seal(dir, unissued, { task, reason: error.message || '复核准备失败' });
+        }
       } else await runPosition(options);
     } catch (error) {
       console.error(error.message);

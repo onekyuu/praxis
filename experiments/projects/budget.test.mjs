@@ -240,3 +240,43 @@ test('无会话号的缺测记录保留未决预留，已知超支不能挤占�
   assert.equal(reserved.sessions, 96);
   assert(incomplete.includes('sessions'));
 });
+
+test('在途实耗抵扣自身预留，超过预估一单位时不挤用待复核额度', () => {
+  const { plan, ledger, approval } = fixture();
+  const task = {
+    position: 2,
+    ordinal: 0,
+    role: plan.slots[2].direction,
+    session: 'active',
+    status: 'running',
+    tokens: 100,
+  };
+  const { spent, reserved } = batchBudget(plan, approval, ledger, [task]);
+  assert.equal(spent.tokens, 300);
+  assert.equal(reserved.tokens, 6420);
+  assert.equal(spent.sessions + reserved.sessions, 96);
+  assert.throws(() => batchBudget(plan, approval, ledger, [{ ...task, tokens: 101 }]), /待结复核/);
+  assert.throws(
+    () => batchBudget(plan, approval, ledger, [task, { ...task, session: 'other' }]),
+    /重复预留/,
+  );
+  assert.throws(() => batchBudget(plan, approval, ledger, [{ ...task, usageGap: '冲突' }]), /在途/);
+  assert.equal(ledger.entries.length, 2);
+});
+
+test('累计秒在毫秒边界允许相等，预算少一毫秒即停', () => {
+  const { plan, ledger } = fixture();
+  ledger.entries[0].seconds = 0.1;
+  ledger.entries[1].seconds = 0.2;
+  const run = (seconds) => {
+    plan.budget.limits.seconds = seconds;
+    const registration = fingerprint(plan);
+    return batchBudget(
+      plan,
+      { registration, approved: true, evidence: '仅合成' },
+      { ...ledger, registration },
+    );
+  };
+  assert.equal(run(700.3).spent.seconds, 0.3);
+  assert.throws(() => run(700.299), /seconds 不足/);
+});

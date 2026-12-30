@@ -3,7 +3,15 @@ import fs from 'node:fs';
 import { join } from 'node:path';
 import { materials, subjects } from './inputs.mjs';
 import { generationTargets } from './generation.mjs';
-import { reviewRoots } from './review-evidence.mjs';
+import { reviewPositions, reviewRoots } from './review-evidence.mjs';
+
+export function requiredPositions({ project, direction }, input) {
+  return direction === 'generation'
+    ? generationTargets(project)
+    : reviewPositions(reviewRoots(project, input));
+}
+
+export const directionKey = ({ project, direction }) => project + '/' + direction;
 
 const names = { A: 'admin-web', B: 'business-api', C: 'commerce-web', R: 'workspace-cli' };
 const read = (file) => fs.readFileSync(join(import.meta.dirname, file), 'utf8');

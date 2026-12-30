@@ -4,7 +4,7 @@ import { readBatch, readSeal, saveBatch } from './batch.mjs';
 import { compare } from './comparison.mjs';
 import { comparisonReport } from './comparison-report.mjs';
 import { fingerprint, inside, sha256 } from './snapshot.mjs';
-import { evidenceVersion, reviewPositions } from '../../projects/review-evidence.mjs';
+import { reviewPositions, usesCurrentTasks } from '../../projects/review-evidence.mjs';
 
 function sample({ batch, id, sha256: digest }) {
   const data = fs.readFileSync(inside(readBatch(batch), 'results.json'));
@@ -48,10 +48,11 @@ function sample({ batch, id, sha256: digest }) {
       '独立目标或比较点不符',
     );
     let expected;
-    if (frozen.conditions?.evidenceVersion === evidenceVersion) {
+    const version = frozen.conditions?.evidenceVersion;
+    if (usesCurrentTasks(version)) {
       const roots = readSeal(readBatch(result.registration), 'roots');
       assert.equal(fingerprint(roots), frozen.roots, '审查责任与登记不符');
-      expected = reviewPositions(roots);
+      expected = reviewPositions(roots, version);
     }
     return {
       project: frozen.project,

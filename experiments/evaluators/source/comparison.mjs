@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { isDeepStrictEqual } from 'node:util';
+import { evidenceVersion } from '../../projects/review-evidence.mjs';
 import { positions, positionKey, summarize } from './metrics.mjs';
 import { usageSummary } from './usage.mjs';
 
@@ -65,14 +66,18 @@ const ranks = {
   FALSE_POSITIVE: 0,
   CLEAR: 1,
 };
-function change(a, b) {
+function change(a, b, current) {
   if (!a || !b || a.missing || b.missing) {
     if (a?.missing && b?.missing) return ['未测', '双方均缺少预期位置'];
     return ['未测', !a || a.missing ? '新增责任或未映射到基线' : '责任消失或候选缺件'];
   }
-  if (a.variant !== b.variant || !isDeepStrictEqual(a.condition, b.condition))
+  const unknown = a.status === 'UNKNOWN' || b.status === 'UNKNOWN';
+  if (
+    (!current || !unknown) &&
+    (a.variant !== b.variant || !isDeepStrictEqual(a.condition, b.condition))
+  )
     return ['不可比', '适用条件发生变化'];
-  if (a.status === 'UNKNOWN' || b.status === 'UNKNOWN')
+  if (unknown)
     return [
       '未决',
       [a, b]
@@ -81,6 +86,14 @@ function change(a, b) {
         .join('，'),
     ];
   if (a.status === 'NOT_TRIGGERED' && b.status === 'NOT_TRIGGERED') return ['未测', '双方均未触发'];
+  if (current) {
+    const left = a.status === 'LOCATED' && a.sufficient === true;
+    const right = b.status === 'LOCATED' && b.sufficient === true;
+    if ((left && b.status === 'HIT') || (right && a.status === 'HIT'))
+      return ['保持', a.status + ' → ' + b.status + '，核心定位和证据充分性保持'];
+    if (left && b.status === 'LOCATED' && !right)
+      return ['退步', '核心定位保留，原答证据充分性未保持'];
+  }
   if (a.status === b.status) return ['保持', a.status];
   if (!(a.status in ranks) || !(b.status in ranks)) return ['不可比', '触发条件或例外前提变化'];
   return [ranks[b.status] > ranks[a.status] ? '改善' : '退步', a.status + ' → ' + b.status];
@@ -153,12 +166,13 @@ export function compare({ baseline, candidate, repetitions = 1 }) {
       }
       const old = new Map(a.rows.map((row) => [positionKey(row), row]));
       const next = new Map(b.rows.map((row) => [positionKey(row), row]));
+      const current = a.conditions.evidenceVersion === evidenceVersion;
       const changes = [];
       for (const position of new Set([...old.keys(), ...next.keys()])) {
         const before = old.get(position);
         const after = next.get(position);
         const { rule, responsibility } = before ?? after;
-        const [status, reason] = change(before, after);
+        const [status, reason] = change(before, after, current);
         changes.push({ rule, responsibility, status, reason, before, after });
         const required = [before, after].some((row) => row && row.required !== false);
         if (before && !after && required) {

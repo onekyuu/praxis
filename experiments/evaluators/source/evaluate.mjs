@@ -12,8 +12,8 @@ import { generationSources, scoreGeneration } from './generation-score.mjs';
 import { generationTargets } from '../../projects/generation.mjs';
 import { frozenMaterials } from '../../projects/inputs.mjs';
 import {
-  evidenceVersion,
-  previousEvidenceVersion,
+  legacyEvidenceVersion,
+  usesCurrentTasks,
   verificationPacket,
 } from '../../projects/review-evidence.mjs';
 import { coveredRules, dimension } from '../../projects/capabilities.mjs';
@@ -171,8 +171,8 @@ function evaluateTarget(registration, dir, frozen) {
     }),
   };
   const version = frozen.conditions?.evidenceVersion;
-  const current = version === evidenceVersion;
-  const revised = current || version === previousEvidenceVersion;
+  const current = usesCurrentTasks(version);
+  const revised = current || version === legacyEvidenceVersion;
   assert(version === undefined || version === 'project-evidence-v2.1' || revised, '未知取证判据');
   if (revised)
     assert(
@@ -220,6 +220,7 @@ function evaluateTarget(registration, dir, frozen) {
         rules,
         opinions,
         authorizedSessions,
+        evidenceVersion: version,
         eligible: unavailable ? new Set() : eligible,
       },
       generationSources(snapshot, index.files, revised),
@@ -254,7 +255,15 @@ function evaluateTarget(registration, dir, frozen) {
     const { target, comparison } = frozen;
     prepareVerification(roots, checks, { comparison, answer });
     results.review = scoreReview(
-      { target, comparison, roots, answer, checks, requireRefutation: revised },
+      {
+        target,
+        comparison,
+        roots,
+        answer,
+        checks,
+        requireRefutation: revised,
+        evidenceVersion: version,
+      },
       snapshot,
     );
   }

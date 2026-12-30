@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
+import { isDeepStrictEqual } from 'node:util';
 import {
   command,
   configure,
@@ -81,10 +82,10 @@ function verifyClient({ agent, options, tools, login, readonly, project, out, se
   fs.copyFileSync(file, join(out, 'config.toml'));
 }
 
-export function sessionEvidence(options, out, settings, enabled, packet) {
+export function sessionEvidence(options, out, settings, enabled, prompt) {
   const log = archiveLog(options.env.CODEX_HOME, out);
   assert(log, '缺少唯一会话');
-  return verifySessionLog(log, settings, enabled, packet);
+  return verifySessionLog(log, settings, enabled, prompt);
 }
 
 function archiveLog(home, out) {
@@ -100,7 +101,7 @@ function archiveLog(home, out) {
   return log;
 }
 
-export function verifySessionLog(log, settings, enabled, packet) {
+export function verifySessionLog(log, settings, enabled, prompt) {
   const records = lines(fs.readFileSync(log, 'utf8'));
   const contexts = records.filter((event) => event.type === 'turn_context');
   assert(
@@ -118,12 +119,10 @@ export function verifySessionLog(log, settings, enabled, packet) {
       return payload.content.flatMap((part) => (typeof part.text === 'string' ? [part.text] : []));
     });
   }
-  if (packet !== undefined) {
+  if (prompt !== undefined) {
     assert(
-      typeof packet === 'string' &&
-        packet.trim() &&
-        messages('user').some((text) => text.includes(packet)),
-      '独立复核包实收字节不符',
+      typeof prompt === 'string' && prompt.trim() && messages('user').includes(prompt),
+      '独立复核完整提示实收字节不符',
     );
   }
   // 技能目录也列出 source-guidance。开启组只计实际提醒，关闭组仍拒绝泄露技能。
@@ -145,7 +144,17 @@ export function preflightPosition(options) {
 
 // 由入口在核对整轮登记后调用。位置目录独占创建，中断也保留原件。
 export function runPosition(
-  { slot, settings, out, agent, client, product, preflight = false, login: credential },
+  {
+    slot,
+    settings,
+    out,
+    agent,
+    client,
+    product,
+    preflight = false,
+    login: credential,
+    beforeInvoke,
+  },
   verification,
 ) {
   const { model, effort, timeout } = verification ? settings.reviewer : settings;
@@ -211,6 +220,7 @@ export function runPosition(
     assert.deepEqual(scan(work).files, scan(join(out, 'input')).files, '预检改变了起点');
     assert.equal(scan(join(work, '.git')).digest, git, '初始索引变化');
     if (preflight) return binding;
+    if (beforeInvoke && !beforeInvoke()) return;
     const owner = fs.realpathSync(out);
     const site = { scratch, home, work, login, owner, binding: fingerprint(binding) };
     fs.writeFileSync(join(scratch, 'owner.json'), JSON.stringify(site), { flag: 'wx' });
@@ -340,18 +350,17 @@ function archiveSession(out, { home, work }, binding) {
   if (fs.existsSync(join(out, 'answer.txt'))) summary.answer = digest(inside(out, 'answer.txt'));
   saveJSON(out, 'summary.json', summary);
   assert.equal(status, 0, status === 124 ? '会话超时' : '客户端异常');
-  const packet = verification
-    ? fs.readFileSync(inside(out, 'verification.json'), 'utf8')
-    : undefined;
-  if (verification) assert.equal(sha256(packet), verification.packetDigest, '复核包变化');
+  if (verification)
+    assert.equal(digest(inside(out, 'verification.json')), verification.packetDigest, '复核包变化');
+  const prompt = fs.readFileSync(inside(out, 'prompt.md'), 'utf8');
+  assert.equal(sha256(prompt), binding.prompt, '发送材料变化');
   const records = sessionEvidence(
     { env: { CODEX_HOME: config } },
     out,
     verification ? settings.reviewer : settings,
     !!product,
-    packet,
+    verification ? prompt : undefined,
   );
-  assert.equal(digest(inside(out, 'prompt.md')), binding.prompt, '发送材料变化');
   assert.equal(
     digest(inside(config, 'config.toml')),
     digest(inside(out, 'config.toml')),
@@ -402,7 +411,10 @@ function archiveSession(out, { home, work }, binding) {
     );
   const usage = tokenUsage(completed[0].usage);
   const responses = responseUsage(records, session);
-  if (responses) assert.deepEqual(responses, usage, '逐笔用量与整场不符');
+  if (responses) {
+    assert.equal(responses.tokens, usage.tokens, '逐笔用量与整场不符');
+    assert.equal(responses.uncachedInput, usage.uncachedInput, '逐笔用量与整场不符');
+  }
   const toolEvents = countTools(events);
   if (verification) {
     assert.equal(toolEvents, 0, '独立复核读取越界');
@@ -420,6 +432,7 @@ function archiveSession(out, { home, work }, binding) {
     reused: false,
     seconds,
     ...usage,
+    ...(responses && { requests: responses.requests }),
     toolEvents,
   };
   saveJSON(out, 'usage.json', record);
@@ -448,30 +461,43 @@ function tokenUsage(usage) {
   };
 }
 
-function responseUsage(records, session, partial = false) {
+export function responseUsage(records, session, partial = false) {
   const responses = new Map();
+  let gap;
   for (const { type, payload } of records) {
     if (type !== 'token_usage_record' && payload?.type !== 'token_usage_record') continue;
     const id = payload?.response_id;
-    if (partial && (!id || (payload.thread_id && payload.thread_id !== session))) continue;
+    if (
+      partial &&
+      (typeof id !== 'string' || !id.trim() || (payload.thread_id && payload.thread_id !== session))
+    ) {
+      gap = '响应标识或会话不符';
+      continue;
+    }
     assert(typeof id === 'string' && id.trim(), '缺少响应标识');
     if (payload.thread_id) assert.equal(payload.thread_id, session, '用量跨会话');
-    if (responses.has(id) && !partial)
-      assert.deepEqual(responses.get(id), payload.usage, '响应费用冲突');
-    if (!responses.has(id)) responses.set(id, payload.usage);
+    if (responses.has(id)) {
+      if (!isDeepStrictEqual(responses.get(id), payload.usage)) {
+        assert(partial, '响应费用冲突');
+        responses.set(id, null);
+        gap = '响应费用冲突';
+      }
+    } else responses.set(id, payload.usage);
   }
   let result;
   for (const row of responses.values()) {
     try {
       const usage = tokenUsage(row);
-      result ??= { tokens: 0, uncachedInput: 0 };
+      result ??= { tokens: 0, uncachedInput: 0, requests: 0 };
+      result.requests++;
       result.tokens += usage.tokens;
       result.uncachedInput += usage.uncachedInput;
     } catch (error) {
       if (!partial) throw error;
+      gap ??= error.message;
     }
   }
-  return result;
+  return gap ? { ...result, usageGap: gap } : result;
 }
 
 // 中断可能留下未写完的最后一行。只从可解析的完整事件中取得用量下界。

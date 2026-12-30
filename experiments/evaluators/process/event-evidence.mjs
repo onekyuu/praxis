@@ -136,17 +136,39 @@ export function visibleText(event) {
 }
 
 function shellReads(event) {
-  const call = event.call;
+  const { call, packageRoot } = event;
   if (!['exec_command', 'Bash'].includes(call?.name?.split('.').at(-1))) return [];
   const cmd = call.args?.cmd ?? call.args?.command ?? '';
+  if (typeof cmd !== 'string') return [];
   const paths = [];
   const bindings = new Map();
-  for (const segment of cmd.match(/(?:"[^"\n]*"|'[^'\n]*'|[^"';&|\n])+/g) ?? []) {
+  const segments = cmd.match(/(?:"[^"\n]*"|'[^'\n]*'|[^"';&|\n])+/g) ?? [];
+  let cwd = call.args?.workdir || call.args?.cwd || event.raw?.cwd || event.workspace;
+  const moved = packageRoot && /(?:^|[\s;&|])(?:cd|pushd|popd)(?:\s|$)/.test(cmd);
+  if (moved) {
+    if (segments.join('&&') !== cmd) return [];
+    const first = segments.shift()?.trim();
+    cwd = first?.match(/^cd\s+(['"]?)(\/[\w./-]+)\1$/)?.[2];
+    if (![packageRoot, path.join(packageRoot, 'references/guidance')].includes(cwd)) return [];
+  }
+  for (const segment of segments) {
     const assignment = segment.trim().match(/^([a-zA-Z_]\w*)=(\/[\w./-]+)$/);
     if (assignment) bindings.set(assignment[1], assignment[2]);
     const words = segment.trim().match(/"[^"]*"|'[^']*'|[^\s]+/g) ?? [];
-    if (!['cat', 'sed', 'head', 'tail', 'nl', 'rg', 'grep', 'bat'].includes(words.shift()))
+    const program = words.shift();
+    if (!['cat', 'sed', 'head', 'tail', 'nl', 'rg', 'grep', 'bat'].includes(program)) {
+      const listing = program === 'ls' || /^git (?:diff|ls-files|status)\b/.test(segment.trim());
+      if (packageRoot && !assignment && !listing) return [];
       continue;
+    }
+    if (packageRoot && program === 'sed') {
+      // 只接受打印行段，不能忽略可读入其他文件的 sed 脚本。
+      const [flag, script] = words.splice(0, 2);
+      const range = /^(?:\d+|\/[^/]+\/)(?:,(?:\d+|\$|\/[^/]+\/))?p$/;
+      const ranges = script?.replace(/^["']|["']$/g, '').split(';');
+      if (flag !== '-n' || !ranges?.every((s) => range.test(s))) return [];
+    } else if (packageRoot && ['rg', 'grep'].includes(program) && words[0] === '-n')
+      words.splice(0, 2);
     paths.push(
       ...words
         .filter((word) => !word.startsWith('-'))
@@ -161,11 +183,21 @@ function shellReads(event) {
         }),
     );
   }
-  return paths;
+  if (!packageRoot) return paths;
+  // 仅对正文计量核实整条内部命令。不能用包内文件的名字认领包外返回。
+  const files = paths.map((file) => path.resolve(cwd, file));
+  return files.every((file) => file.startsWith(packageRoot + path.sep)) ? files : [];
 }
 
 export function reads(event, filename) {
   const files = event.call?.name === 'Read' ? [event.call.args?.file_path] : shellReads(event);
+  if (event.packageRoot) {
+    const target = path.join(event.packageRoot, filename);
+    return (
+      files.includes(target) &&
+      !files.some((file) => file !== target && path.basename(file) === path.basename(target))
+    );
+  }
   return files.some((file) =>
     /^source-(?:guidance|review)\/SKILL\.md$/.test(filename)
       ? typeof file === 'string' &&

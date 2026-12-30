@@ -4,7 +4,9 @@ import fs from 'node:fs';
 import { join } from 'node:path';
 import { batchJSON, readSeal } from '../evaluators/source/batch.mjs';
 import { fingerprint, inside, sha256 } from '../evaluators/source/snapshot.mjs';
-import { balances } from './budget.mjs';
+import { balances, batchBudget } from './budget.mjs';
+import { missingEvidence } from './decision.mjs';
+import { partialUsage } from './session.mjs';
 
 export function taskDirectory(dir, { position, role, ordinal = 0 }) {
   assert(Number.isSafeInteger(position) && position >= 0, '位置无效');
@@ -72,6 +74,33 @@ export function processState(owner) {
   return result.stdout.trim().split(/\s+/).includes(owner.id) ? 'running' : 'mismatch';
 }
 
+export function inFlight(dir, state) {
+  const charges = [];
+  for (const { position, role, ordinal } of state.active) {
+    const out = taskDirectory(dir, { position, role, ordinal });
+    if (!fs.existsSync(join(out, 'events.jsonl'))) continue;
+    const row = partialUsage(out);
+    charges.push({ position, role, ordinal, status: 'running', ...row });
+  }
+  return charges;
+}
+
+export function closed(dir) {
+  return (
+    fs.existsSync(join(dir, 'stop.json')) ||
+    fs.existsSync(join(dir, 'closed', 'authorization.json'))
+  );
+}
+
+export function checkDispatch(dir, plan, state) {
+  assert(!closed(dir) && !state.stop && !missingEvidence(state.scores), '已有停止决定或必测缺证');
+  const authorization = readSeal(dir, 'authorization');
+  const digest = fingerprint(authorization);
+  assert(!state.authorization || state.authorization === digest, '授权凭据已变化');
+  batchBudget(plan, authorization, state.ledger, inFlight(dir, state));
+  return digest;
+}
+
 export function status(dir, plan, state) {
   const entries = state.ledger.entries.filter((row) => row.status === 'complete');
   const subjects = entries.filter((row) => row.role !== 'verification').length;
@@ -94,6 +123,8 @@ export function status(dir, plan, state) {
   const interrupted = controller === 'exited';
   return {
     phase: interrupted ? 'interrupted' : state.phase,
+    stop: state.stop,
+    closed: closed(dir) || Boolean(state.stop),
     reason: state.reason ?? (interrupted ? '调度进程已退出，请核对现场后显式恢复' : undefined),
     controller,
     owner: state.owner,
@@ -108,6 +139,6 @@ export function status(dir, plan, state) {
       planned: plan.slots.length * plan.budget.verification,
     },
     groups: { completed: finished, planned: positions.size },
-    ...balances(plan, state.ledger),
+    ...balances(plan, state.ledger, inFlight(dir, state)),
   };
 }
