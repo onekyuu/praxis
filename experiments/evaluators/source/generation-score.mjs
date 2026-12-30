@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import { exceptionPremise } from '../../projects/generation.mjs';
+import { evidenceVersion as currentEvidence } from '../../projects/review-evidence.mjs';
 import { judgmentStatus } from './judgment.mjs';
 import { positionKey, positions } from './metrics.mjs';
 import { fingerprint, validSites } from './snapshot.mjs';
@@ -24,7 +26,16 @@ function sourceSites(sites, { files, context }) {
 }
 
 export function scoreGeneration(
-  { target, criteria, expected, rules, opinions = [], authorizedSessions = [], eligible },
+  {
+    target,
+    criteria,
+    expected,
+    rules,
+    opinions = [],
+    authorizedSessions = [],
+    eligible,
+    evidenceVersion,
+  },
   snapshot,
 ) {
   assert(text(target) && target === snapshot.digest, '生成目标树不符');
@@ -56,6 +67,12 @@ export function scoreGeneration(
       assert(scope.has(key) && !seen.has(key), '未登记或重复的生成责任');
       seen.add(key);
       const status = judgmentStatus(judgment);
+      const condition = evidenceVersion === currentEvidence ? judgment.condition : undefined;
+      if (condition !== undefined)
+        assert(
+          basis === 'EXCEPTION' && condition === exceptionPremise(rule, responsibility),
+          '例外前提与责任不符',
+        );
       const sites = sourceSites(locations, snapshot);
       const uses = sourceSites(consumers, snapshot);
       let gap;
@@ -75,6 +92,7 @@ export function scoreGeneration(
         session,
         conformance,
         basis,
+        ...(condition && { condition }),
         impact,
         counterevidence,
         locations: sites,

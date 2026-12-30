@@ -1,8 +1,21 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { spawnSync } from 'node:child_process';
+import fs from 'node:fs';
 import { join } from 'node:path';
 import { checkProducts, preflight } from './run.mjs';
+
+test('商城生成即使不排首位也要核对 MOD-36 同版资料，其他方向不依赖该资料', async (t) => {
+  const first = { project: 'admin-web', direction: 'generation' };
+  const project = 'commerce-web';
+  const read = fs.readFileSync;
+  t.mock.method(fs, 'readFileSync', (path, ...args) =>
+    String(path).endsWith('/commerce-web/next-reference.md') ? '' : read(path, ...args),
+  );
+  await assert.rejects(preflight(null, [first, { project, direction: 'generation' }]), /MOD-36/);
+  const result = await preflight(null, [first, { project, direction: 'review' }]);
+  assert.equal(result.checks.length, 2);
+});
 
 test('首场前核对所有组别，禁止未采纳的对照与同包复用', () => {
   const slots = [{ group: 'stable' }, { group: 'candidate' }];
@@ -58,6 +71,20 @@ test('缺校准时即使给出发题标志也只有静态证据', async () => {
     (item) => item.project === 'commerce-web' && item.direction === 'review',
   );
   assert(shop.requiredRules.includes('RE-19'));
+  const storefront = result.checks.find(
+    (c) => c.project === 'commerce-web' && c.direction === 'generation',
+  );
+  assert.deepEqual(
+    [
+      storefront.expected.length,
+      storefront.conditional.length,
+      storefront.observations.length,
+      storefront.processOnly.length,
+    ],
+    [20, 24, 126, 27],
+  );
+  assert(storefront.conditional.includes('MOD-21'));
+  assert.equal(storefront.calibration['RE-09'], null);
   for (const [project, stack] of [
     ['commerce-web', 'next'],
     ['business-api', 'python'],

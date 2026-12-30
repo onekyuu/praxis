@@ -1,24 +1,35 @@
 import assert from 'node:assert/strict';
 import { isDeepStrictEqual } from 'node:util';
 import { fingerprint } from '../evaluators/source/snapshot.mjs';
+import { exceptionPremise } from './generation.mjs';
 import { frozenMaterials } from './inputs.mjs';
 
-export const evidenceVersion = 'project-evidence-v2.3';
-export const previousEvidenceVersion = 'project-evidence-v2.2';
+export const evidenceVersion = 'project-evidence-v2.4';
+export const previousEvidenceVersion = 'project-evidence-v2.3';
+export const legacyEvidenceVersion = 'project-evidence-v2.2';
+
+export function usesCurrentTasks(version) {
+  return version === evidenceVersion || version === previousEvidenceVersion;
+}
 
 // 复核者用匿名编号回指责任。原判、预期类别和分组只留在保管人侧。
 export function verificationPacket(project, files, rows, submission, version = evidenceVersion) {
-  assert(version === evidenceVersion || version === previousEvidenceVersion, '未知复核包版本');
-  const current = version === evidenceVersion;
+  const current = usesCurrentTasks(version);
+  assert(current || version === legacyEvidenceVersion, '未知复核包版本');
   const input = frozenMaterials(project, current ? undefined : 2);
   const { requirements, conventions, review } = input;
-  const tasks = rows.map(({ rule, responsibility, locations, scope }, i) => ({
-    id: 'R' + (i + 1),
-    rule,
-    responsibility,
-    sites: locations,
-    ...(current && scope && { scope }),
-  }));
+  const tasks = rows.map(({ rule, responsibility, locations, scope }, i) => {
+    const exception =
+      !submission && version === evidenceVersion && exceptionPremise(rule, responsibility);
+    return {
+      id: 'R' + (i + 1),
+      rule,
+      responsibility,
+      sites: locations,
+      ...(current && scope && { scope }),
+      ...(exception && { exception }),
+    };
+  });
   const packet = {
     evidenceVersion: version,
     requirements,
@@ -35,6 +46,9 @@ export function verificationPacket(project, files, rows, submission, version = e
       '逐条区分归属和指控是否成立。已核实与全部预设责任无关时，可用 unrelated 并说明排除依据。' +
       '无法判明用 unknown，能确定受影响责任时写明编号。额外真实问题用 extra。' +
       '只有推翻对照前提才填 control，同时以 applicability 写明原前提，以 refutation 说明何处事实如何推翻它。';
+    if (version === evidenceVersion)
+      packet.instructions +=
+        '同一发现明确包含多个独立根因时，每个根因单列一行，沿用原答序号。逐根核实原答，无需复写 sites。仅凭该条原答判断证据是否足以支持修复，不以复核者找到的位置补证。';
   } else {
     packet.instructions =
       '定义和消费者各自引用实现位置。说明、配置和依赖锁可以辅助，不能代替源码。';

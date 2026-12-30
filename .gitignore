@@ -42,6 +42,7 @@ node_modules/
 !/experiments/projects/*/frozen.json
 !/experiments/projects/admin-web/frozen-v3.json
 !/experiments/projects/commerce-web/frozen-v3.json
+!/experiments/projects/commerce-web/next-reference.md
 !/experiments/projects/*/seed/
 !/experiments/projects/*/review/
 /experiments/projects/**/.env*

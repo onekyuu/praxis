@@ -25,7 +25,14 @@ function fixture(t, purpose = 'tuning', concurrency = 1) {
   const cost = { seconds: 1, tokens: 30, uncachedInput: 15, toolEvents: 2 };
   const plan = {
     ...input,
-    execution: 'projects-v1',
+    execution: 'projects-v2',
+    decision: {
+      claim: '调度',
+      scopeBasis: '隔离夹具',
+      estimateBasis: '模拟调用',
+      mode: 'observe',
+      formula: { kind: 'observation' },
+    },
     batch,
     slots,
     products: { stable: {}, candidate: {} },
@@ -223,6 +230,126 @@ test('并发超支后停止派发，已启动的另一场必须结算', async (t
   assert.equal(calls().length, 6);
   assert.equal(status(dir, plan, final).spent.tokens, 6101);
   assert.match(final.reason, /超支/);
+});
+
+test('评分已写出而快照未发布，恢复重建必测停止，不重发或重复收费', async (t) => {
+  const { cli, file, waitFor, calls } = fixture(t);
+  for (const name of ['missing-0', 'after-score']) fs.writeFileSync(file(name), '');
+  await cli('--batch');
+  const state = await waitFor((s) => s.phase === 'interrupted');
+  assert.equal(state.ledger.entries.length, 2);
+  assert.deepEqual(state.scores, {});
+  assert(fs.existsSync(file('score-0/results.json')));
+  fs.unlinkSync(file('missing-0'));
+  await cli('--resume');
+  const stopped = await waitFor((s) => s.phase === 'stopped');
+  assert.equal(stopped.stop.position, 0);
+  assert.equal(stopped.stop.missing[0].rule, 'TEST-01');
+  assert.deepEqual(stopped.ledger.entries, state.ledger.entries);
+  await assert.rejects(cli('--resume'), /未终结/);
+  assert.deepEqual(calls(), ['slot-0', 'verification-0-0']);
+});
+
+test('暂停期间在途复核确认必测缺证，终止优先于暂停', async (t) => {
+  const { cli, file, waitFor, calls } = fixture(t);
+  fs.writeFileSync(file('missing-0'), '');
+  fs.writeFileSync(file('wait-verification-0-0'), '');
+  await cli('--batch');
+  await waitFor(() => calls().length === 2);
+  await cli('--pause');
+  fs.unlinkSync(file('wait-verification-0-0'));
+  const final = await waitFor((s) => s.phase === 'stopped');
+  assert.equal(final.stop.position, 0);
+  assert.equal(final.ledger.entries.length, 2);
+  assert.equal(calls().length, 2);
+});
+
+test('领取后预检期间暂停，未发出的任务不收费，关闭授权后不可恢复', async (t) => {
+  const { cli, file, waitFor, calls, dir } = fixture(t);
+  fs.writeFileSync(file('prepare-slot-0'), '');
+  await cli('--batch');
+  await waitFor(() => fs.existsSync(file('slot-0')));
+  await cli('--pause');
+  fs.unlinkSync(file('prepare-slot-0'));
+  const paused = await waitFor((s) => s.phase === 'paused');
+  assert.deepEqual(calls(), []);
+  assert.equal(paused.ledger.entries.length, 0);
+  fs.mkdirSync(file('closed'));
+  fs.copyFileSync(file('authorization.json'), file('closed/authorization.json'));
+  await assert.rejects(cli('--resume'), /关闭授权/);
+  fs.renameSync(file('closed'), file('original-closed'));
+  seal(dir, 'stop', { status: 'stopped' });
+  assert.equal((await cli('--status')).closed, true);
+  await assert.rejects(cli('--resume'), /停止凭证/);
+  assert.deepEqual(calls(), []);
+});
+
+test('评分已落盘且未发布时，另一工作进程完成预检也不能发题', async (t) => {
+  const { cli, file, waitFor, calls, plan, dir } = fixture(t, 'baseline', 2);
+  await cli('--batch');
+  const first = await waitFor((s) => s.phase === 'checking');
+  const other = plan.slots.findIndex((slot, i) => i > 2 && slot.project !== plan.slots[2].project);
+  const preparing = 'prepare-slot-' + other;
+  for (const name of ['missing-2', 'hold-score', preparing]) fs.writeFileSync(file(name), '');
+  await cli('--resume', '--checked', first.firstGroup, '1', '已核对');
+  await waitFor(
+    () => fs.existsSync(file('score-2/results.sha256')) && fs.existsSync(file('slot-' + other)),
+  );
+  fs.unlinkSync(file(preparing));
+  await waitFor(() =>
+    fs.readdirSync(dir).some((name) => name.startsWith('unissued-') && name.endsWith('.sha256')),
+  );
+  fs.unlinkSync(file('hold-score'));
+  const stopped = await waitFor((s) => s.phase === 'stopped');
+  assert.equal(stopped.stop.position, 2);
+  assert.equal(stopped.ledger.entries.length, 6);
+  assert.equal(calls().length, 6);
+  assert(!calls().includes('slot-' + other));
+});
+
+test('并发评分缺证禁止新领取，停止前已启动的另一场只收尾', async (t) => {
+  const { cli, file, waitFor, calls, plan } = fixture(t, 'baseline', 2);
+  await cli('--batch');
+  const first = await waitFor((s) => s.phase === 'checking');
+  const other = plan.slots.findIndex((slot, i) => i > 2 && slot.project !== plan.slots[2].project);
+  fs.writeFileSync(file('missing-2'), '');
+  fs.writeFileSync(file('wait-slot-' + other), '');
+  fs.writeFileSync(file('wait-slot-2'), '');
+  await cli('--resume', '--checked', first.firstGroup, '1', '已核对');
+  await waitFor(() => calls().length === 6);
+  fs.unlinkSync(file('wait-slot-2'));
+  const pending = await waitFor((s) => s.phase === 'draining');
+  assert.equal(pending.stop.position, 2);
+  assert.equal(pending.stop.settled, 6);
+  assert.deepEqual(
+    pending.stop.active.map((x) => x.position),
+    [other],
+  );
+  fs.unlinkSync(file('wait-slot-' + other));
+  const final = await waitFor((s) => s.phase === 'stopped');
+  assert.deepEqual(final.stop, pending.stop);
+  assert.equal(final.ledger.entries.length, 7);
+  assert.equal(calls().length, 7);
+  assert.equal(final.ledger.entries.at(-1).position, other);
+  assert.equal((await cli('--status')).spent.tokens, 140);
+});
+
+test('首组核验凭据不允许覆盖授权变更', async (t) => {
+  const { dir, cli, file, waitFor, calls, plan } = fixture(t);
+  await cli('--batch');
+  const first = await waitFor((s) => s.phase === 'checking');
+  for (const ext of ['json', 'sha256'])
+    fs.renameSync(file('authorization.' + ext), file('old.' + ext));
+  seal(dir, 'authorization', {
+    registration: fingerprint(plan),
+    approved: true,
+    evidence: '已替换',
+  });
+  await assert.rejects(
+    cli('--resume', '--checked', first.firstGroup, '1', '模拟已检查'),
+    /授权凭据已变化/,
+  );
+  assert.equal(calls().length, 4);
 });
 
 test('串行与两个项目实际重叠执行同一个 48+48 排程，结果按位置一致', async (t) => {

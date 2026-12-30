@@ -1,11 +1,20 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
-import { isAbsolute } from 'node:path';
+import { basename, isAbsolute, join } from 'node:path';
 import { codexEvents } from '../evaluators/process/codex-logs.mjs';
-import { fileChanges, message, sectionEvidence } from '../evaluators/process/event-evidence.mjs';
+import {
+  fileChanges,
+  message,
+  reads,
+  samePath,
+  sectionEvidence,
+  visibleText,
+} from '../evaluators/process/event-evidence.mjs';
+import { writeEvidence } from '../evaluators/process/write-evidence.mjs';
 import { inside, scan, sha256 } from '../evaluators/source/snapshot.mjs';
 import { taskDirectory } from './checkpoint.mjs';
+import { projects } from './inputs.mjs';
 
 const vocabularyDigest = '446a9538cb6c348e3516120d7c08b09f57c36495e2acfffe59a5bf8b0cfb1a2d';
 
@@ -165,8 +174,8 @@ function rawOutput(event) {
   return typeof output === 'string' ? output : output.map((part) => part.text).join('\n');
 }
 
-function delivered(events) {
-  const commands = [];
+function delivered(events, packageRoot, work) {
+  const commands = new Map();
   const receipts = [];
   for (const event of events) {
     if (
@@ -174,8 +183,16 @@ function delivered(events) {
       event.call?.name === 'exec_command' &&
       event.success &&
       event.result?.trim()
-    )
-      commands.push(event);
+    ) {
+      const text = event.result.trimEnd();
+      const prior = commands.get(text);
+      // 同一执行者在同目录重读同一命令可以认领一次，来源不同则不能靠相同输出认领。
+      const same =
+        prior &&
+        prior.call.args.cmd === event.call.args.cmd &&
+        prior.call.args.cwd === event.call.args.cwd;
+      commands.set(text, prior === undefined || same ? event : null);
+    }
     if (event.raw.type !== 'response_item' || typeof event.result !== 'string') continue;
     if (event.call.name !== 'exec') {
       receipts.push(event);
@@ -183,21 +200,26 @@ function delivered(events) {
     }
     // exec 的内部命令可能执行成功却未向模型输出。只认原样或 JSON 转义后完整返回的命令输出。
     const raw = rawOutput(event);
-    for (const command of commands) {
-      const text = command.result.trimEnd();
+    for (const [text, command] of commands) {
+      if (!command) continue;
       if (!raw.includes(text) && !raw.includes(JSON.stringify(text).slice(1, -1))) continue;
       receipts.push({ ...command, ref: event.ref, raw: event.raw });
     }
   }
-  return receipts;
+  return receipts.map((event) => ({ ...event, workspace: work, packageRoot }));
 }
 
-function align(dir, plan, sample, expected) {
-  const { position, group, usage } = sample;
-  const events = delivered(sessionLog(taskDirectory(dir, { position }), usage[0].session));
+function align(subject, plan, group, actor, expected) {
+  const { home, work } = JSON.parse(fs.readFileSync(inside(subject, 'site.json'), 'utf8'));
+  const product = plan.products[group];
+  const packageRoot = join(home, '.codex/plugins/cache/praxis/praxis', product.version);
+  const history = sessionLog(subject, actor).filter(
+    (event) => !event.raw.payload?.thread_id || event.raw.payload.thread_id === actor,
+  );
+  const events = delivered(history, packageRoot, work);
   const matches = new Map();
   const receipts = [];
-  const version = plan.products[group].digest;
+  const version = product.digest;
   for (const section of expected) {
     const { path, heading, body } = section;
     const key = path + '#' + heading;
@@ -223,12 +245,105 @@ function align(dir, plan, sample, expected) {
       }
     }
   }
-  return { matches, receipts };
+  return { matches, receipts, events, history, work };
+}
+
+// 只把可回查的序号、小节及项目内文件交给同一位盲核者，不转发命令、路径前缀或日志原文。
+export function workEvidence(subject, plan, slot, actor, files, seed) {
+  const expected = sections(plan.products);
+  const { receipts, events, history, work } = align(subject, plan, slot.group, actor, expected);
+  const names = [...new Set([...files.keys(), ...seed.keys()])];
+  const changed =
+    slot.direction === 'generation'
+      ? names.filter((name) => seed.get(name) !== files.get(name))
+      : [];
+  const writes = [];
+  const inspections = [];
+  const lookups = [];
+  for (const event of writeEvidence(history)) {
+    if (typeof event.result !== 'string') continue;
+    const changes = fileChanges(event);
+    const targets = names.filter((name) =>
+      changes.some((c) => samePath(c.file, name, { ...event, workspace: work })),
+    );
+    const cmd = event.call?.args?.cmd ?? '';
+    // 复合重定向只标可能写入，不能忽略时序，也不能据此证明写入成功。
+    const uncertain =
+      event.uncertainWrite || (!changes.length && /(?:^|[;&\n])\s*cat\s*>>?\s*\S/.test(cmd));
+    if (changes.length || uncertain)
+      writes.push({
+        at: event.call.ref,
+        end: event.ref,
+        files: targets,
+        uncertain: !!uncertain || !targets.length || !event.success,
+      });
+    // 只列工具与操作线索。退出状态属于整条命令，包含失败和未回传的内部命令。
+    const operations = cmd
+      .split('<<')[0]
+      .match(
+        /\b(?:rg|grep|find|git|npm-cli\.js|npm|pnpm|cargo|node|python3?)\b(?:\s+(?:--test|--check|--version|ci|run build|build|test|diff|status)\b)?/g,
+      );
+    if (operations)
+      lookups.push({
+        at: event.call.ref,
+        end: event.ref,
+        operations: [...new Set(operations)],
+        success: event.success,
+      });
+  }
+  for (const event of events) {
+    if (!event.success) continue;
+    const output = visibleText(event)
+      .replace(/^(?:[^:\n]+:)?[ \t]*\d+\t/gm, '')
+      .trimEnd();
+    if (!output) continue;
+    const local = { ...event, packageRoot: undefined };
+    for (const [name, source] of files) {
+      if (!source.trim()) continue;
+      const full = ('\n' + output + '\n').includes('\n' + source.trimEnd() + '\n');
+      if (!reads(local, name) && !(full && event.result.includes(name))) continue;
+      // 部分回传只接受可唯一定位的连续原文。同文的其他消费者不能补位。
+      let lines = 'all';
+      if (!full) {
+        const text = '\n' + source + '\n',
+          part = '\n' + output + '\n';
+        const offset = text.indexOf(part);
+        if (offset < 0 || offset !== text.lastIndexOf(part)) continue;
+        const first = text.slice(0, offset).split('\n').length;
+        lines = [first, first + output.split('\n').length - 1];
+      }
+      inspections.push({ at: event.call.ref, end: event.ref, file: name, lines });
+    }
+  }
+  const titles = new Map(
+    expected.map(({ path, heading, body }) => [
+      path + '#' + heading,
+      [
+        basename(path, '.md') + '/' + heading.replace(/^#+ /, ''),
+        body.match(/^\*\*([^*\n]+)\*\*/)?.[1],
+      ]
+        .filter(Boolean)
+        .join(' '),
+    ]),
+  );
+  const deliveries = Map.groupBy(receipts, (r) => r.refs.join(','));
+  return {
+    receipts: [...deliveries.values()].map((group) => ({
+      refs: group[0].refs,
+      sections: group.map(({ key }) => titles.get(key)),
+    })),
+    changed,
+    writes,
+    inspections,
+    lookups,
+  };
 }
 
 export function compareReadings(dir, plan, sides) {
   const expected = sections(plan.products);
-  const [stable, candidate] = sides.map((side) => align(dir, plan, side, expected));
+  const [stable, candidate] = sides.map(({ position, group, usage }) =>
+    align(taskDirectory(dir, { position }), plan, group, usage[0].session, expected),
+  );
   const shared = [...stable.matches.keys()].filter((key) => candidate.matches.has(key));
   const result = { shared, tokenizer: 'o200k_base', vocabularyDigest };
   const texts = [];
@@ -264,4 +379,58 @@ export function compareReadings(dir, plan, sides) {
     side.net = side.lines.reduce((sum, row) => sum + row.baseline - row.candidate, 0);
   }
   return result;
+}
+
+// 只算已核实对照的受测实耗。两侧文本替换差不能证明同等工作。
+export function guidanceSavings(contrasts, formula) {
+  const groups = Map.groupBy(contrasts, (pair) => pair.group);
+  const reductions = [];
+  function summarize(direction) {
+    const threshold = formula[direction];
+    const medians = {};
+    const savings = [];
+    let positiveLimit = projects.length;
+    for (const project of projects) {
+      const deltas = [];
+      for (const repeat of [1, 2, 3]) {
+        const rows = groups.get([project, direction, repeat].join('/'));
+        const { uncachedInputSaved, guidance } = rows?.length === 1 ? rows[0] : {};
+        if (Number.isSafeInteger(uncachedInputSaved)) deltas.push(uncachedInputSaved);
+        for (const side of ['stable', 'candidate']) {
+          const net = guidance?.[side]?.net;
+          reductions.push(guidance?.shared?.length && Number.isSafeInteger(net) ? net > 0 : null);
+        }
+      }
+      // 已有两对非正，第三对再大也无法让三轮中位数为正。
+      if (deltas.filter((n) => n <= 0).length >= 2) positiveLimit--;
+      if (deltas.length === 3) medians[project] = deltas.sort((a, b) => a - b)[1];
+      savings.push(...deltas);
+    }
+    const stats = { threshold, pairs: savings.length, medians, positiveLimit };
+    const enoughProjects = positiveLimit >= 3;
+    if (savings.length !== projects.length * 3)
+      return { ...stats, met: enoughProjects ? null : false };
+    const sorted = Object.values(medians).sort((a, b) => a - b);
+    const median = (sorted[1] + sorted[2]) / 2;
+    const total = savings.reduce((sum, n) => sum + n, 0);
+    const withoutBest = total - Math.max(...savings);
+    const met = median >= threshold && total > 0 && enoughProjects && withoutBest > 0;
+    return { ...stats, median, total, positiveProjects: positiveLimit, withoutBest, met };
+  }
+  const generation = summarize('generation');
+  const review = summarize('review');
+  function all(values) {
+    if (values.includes(false)) return false;
+    return values.includes(null) ? null : true;
+  }
+  return {
+    generation,
+    review,
+    numericMet: all([generation.met, review.met]),
+    textReduced: all(reductions),
+    workVerified:
+      generation.pairs === projects.length * 3 &&
+      review.pairs === projects.length * 3 &&
+      contrasts.every((pair) => pair.workVerified === true),
+  };
 }

@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { generationSources, scoreGeneration } from './generation-score.mjs';
 import { fingerprint } from './snapshot.mjs';
+import { evidenceVersion } from '../../projects/review-evidence.mjs';
+import { exceptionPremise } from '../../projects/generation.mjs';
 
 const files = new Map([
   ['history.ts', 'const saved = { name: person.name };\n  '],
@@ -178,4 +180,30 @@ test('拒绝未登记会话、伪造身份、重复、越界责任及输入漂�
   ]) {
     assert.throws(() => scoreGeneration({ ...input, opinions: [one], ...change }, snapshot));
   }
+});
+
+test('新登记的例外必须对应同一责任的明确前提，旧票不能自动取得前提', () => {
+  const item = { rule: 'SVC-23', responsibility: '报表分组上限' };
+  const expected = [item];
+  const condition = exceptionPremise(item.rule, item.responsibility);
+  assert.match(condition, /固定商品目录/);
+  const request = {
+    ...input,
+    expected,
+    rules: { 'SVC-23': '服务' },
+    eligible: new Set(['SVC-23']),
+  };
+  const vote = { ...receipt, ...item, basis: 'EXCEPTION', condition };
+  const opinions = [
+    { ...opinion('one', vote), digest: fingerprint({ target, criteria, expected }) },
+  ];
+  const current = () =>
+    scoreGeneration({ ...request, opinions, evidenceVersion }, snapshot).rows[0];
+  assert.equal(current().condition, condition);
+  assert.equal(current().status, 'EXEMPT');
+  assert.equal(scoreGeneration({ ...request, opinions }, snapshot).rows[0].condition, undefined);
+  vote.condition = '其他业务前提';
+  assert.throws(current, /例外前提/);
+  delete vote.condition;
+  assert.equal(current().condition, undefined);
 });

@@ -3,11 +3,13 @@ import fs from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { scan } from '../evaluators/source/snapshot.mjs';
-import { fixture } from './offline-client.mjs';
+import { fingerprint, scan } from '../evaluators/source/snapshot.mjs';
+import { frozenMaterials } from './inputs.mjs';
+import { fixture, readingFixture } from './offline-client.mjs';
 import { evidenceVersion } from './review-evidence.mjs';
 import {
   partialUsage,
+  responseUsage,
   recoverSession,
   runPosition,
   sessionEvidence,
@@ -15,6 +17,27 @@ import {
   verifySessionLog,
 } from './session.mjs';
 import { preflightVerification, runVerification, verifyVerification } from './verification.mjs';
+
+test('同一响应去重，冲突时完整账拒绝，中断账仅保留无争议响应', () => {
+  const event = (id, input) => ({
+    type: 'token_usage_record',
+    payload: {
+      response_id: id,
+      thread_id: 's',
+      usage: { input_tokens: input, cached_input_tokens: 2, output_tokens: 1 },
+    },
+  });
+  const rows = [event('a', 10), event('b', 5), event('a', 10)];
+  assert.deepEqual(responseUsage(rows, 's'), { tokens: 17, uncachedInput: 11, requests: 2 });
+  rows.push(event('a', 9));
+  assert.throws(() => responseUsage(rows, 's'), /冲突/);
+  assert.deepEqual(responseUsage(rows, 's', true), {
+    tokens: 6,
+    uncachedInput: 3,
+    requests: 1,
+    usageGap: '响应费用冲突',
+  });
+});
 
 test('实际提醒与技能目录分开核对，不能仅凭目录、重复提醒或其他角色放行', (t) => {
   const { root, settings } = fixture(t);
@@ -174,7 +197,7 @@ function batchFixture(t, direction = 'generation') {
   const options = { slot, settings, agent, client, product, plan, out };
   const blind = { ...options, position: 0, ordinal: 0, subject: out, out: join(root, 'blind') };
   function inspect() {
-    return verifyVerification(blind.out, out, plan, 0, 0);
+    return verifyVerification(blind.out, blind.subject, plan, 0, 0);
   }
   return { root, options, blind, inspect };
 }
@@ -208,7 +231,90 @@ test('生成按责任逐项盲核，预检不调用，先核实每份复核的�
   assert.equal(new Set(fs.readFileSync(join(root, 'calls'), 'utf8').trim().split('\n')).size, 2);
 });
 
-test('多条审查发现保持原答顺序，每条只收一票，不能用责任编号拼接', (t) => {
+test('同场降耗盲核只接收匿名事实，迟读和末次修改后仅查状态不能凭 PASS 放行', (t) => {
+  const { root, options, blind, inspect } = batchFixture(t);
+  const { marked, plain, receipt, path } = readingFixture(root);
+  const { plan, client, product } = options;
+  plan.decision = { formula: { kind: 'guidance-digest' } };
+  product.source = join(client, 'plugins/cache/praxis/praxis/1.0.0');
+  const candidate = join(root, 'other');
+  for (const [base, body] of [
+    [product.source, marked],
+    [candidate, plain],
+  ]) {
+    fs.mkdirSync(join(base, 'references/guidance'), { recursive: true });
+    fs.writeFileSync(join(base, path), body);
+  }
+  plan.products.candidate = { source: candidate, digest: scan(candidate).digest };
+  fs.appendFileSync(
+    join(root, 'verify.cjs'),
+    `
+    fs.appendFileSync(process.argv[2],'\\nWORK|PASS|核对写前指导及改后文件');
+  `,
+  );
+  function action(id, cmd, output) {
+    return [
+      { type: 'function_call', name: 'exec_command', arguments: JSON.stringify({ cmd }) },
+      { type: 'function_call_output', output: 'Process exited with code 0\nOutput:\n' + output },
+    ]
+      .map(
+        (item) =>
+          JSON.stringify({ type: 'response_item', payload: { ...item, call_id: id } }) + '\n',
+      )
+      .join('');
+  }
+  const read = receipt(marked);
+  const write = action('edit', 'echo first > first.txt', '');
+  const check = action('check', 'cat first.txt', 'first\n');
+  for (const [name, log, expected] of [
+    ['complete', read + write + check, 'PASS'],
+    ['late', write + read + check, 'UNKNOWN'],
+    [
+      'stale',
+      read +
+        write +
+        check +
+        action('edit2', 'echo first > first.txt', '') +
+        action('diff', 'git status', 'first.txt'),
+      'UNKNOWN',
+    ],
+  ]) {
+    fs.writeFileSync(join(product.source, 'reading.jsonl'), log);
+    product.digest = scan(product.source).digest;
+    options.out = blind.subject = join(root, name);
+    blind.out = join(root, 'check-' + name);
+    runPosition(options);
+    runVerification(blind);
+    const { packet, answer } = inspect();
+    assert.equal(answer.work.status, expected, name);
+    assert.equal(packet.work.receipts.length, 1);
+    assert.doesNotMatch(
+      JSON.stringify(packet.work),
+      /stable|candidate|\.codex|SHA-256|\/Users\/|\/private\/|mock-/,
+    );
+  }
+});
+
+test('商城同版资料只送生成复核，交付丢锁时不调用复核', (t) => {
+  const { root, options, blind, inspect } = batchFixture(t);
+  const project = 'commerce-web';
+  options.slot.project = project;
+  options.settings.inputs[project] = fingerprint(frozenMaterials(project).frozen);
+  runPosition(options);
+  runVerification(blind);
+  inspect();
+  const note = '同版资料摘记（Next.js 15 App Router';
+  const prompt = (dir) => fs.readFileSync(join(dir, 'prompt.md'), 'utf8');
+  assert(!prompt(options.out).includes(note));
+  assert(prompt(blind.out).includes(note));
+  fs.writeFileSync(join(root, 'drop-lock'), '');
+  options.out = join(root, 'missing');
+  runPosition(options);
+  assert.throws(() => runVerification({ ...blind, subject: options.out }), /package-lock/);
+  assert.equal(fs.readFileSync(join(root, 'calls'), 'utf8').trim().split('\n').length, 3);
+});
+
+test('多条审查发现须覆盖全部原答序号，不得漏票或重复同一映射', (t) => {
   const { root, options, blind, inspect } = batchFixture(t, 'review');
   const original = [
     { reason: '甲', locations: ['src/app/App.tsx:8'] },
@@ -235,6 +341,8 @@ test('多条审查发现保持原答顺序，每条只收一票，不能用责�
 
 for (const [fault, reason] of [
   ['truncate', /实收字节/],
+  ['packet-only', /实收字节/],
+  ['wrong-thread', /执行会话不符/],
   ['tool', /读取越界/],
 ]) {
   test('独立复核证据不足，保留消耗和现场 ' + fault, (t) => {

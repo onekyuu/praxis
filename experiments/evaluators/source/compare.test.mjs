@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { evidenceVersion } from '../../projects/review-evidence.mjs';
 import { compare } from './comparison.mjs';
 import { comparisonReport } from './comparison-report.mjs';
 
@@ -15,6 +16,39 @@ const conditions = {
   criteria: '同判据',
 };
 const rule = 'MOD-33';
+
+test('同版独立确认的充分定位只保护已有能力，完整引用率仍按原答计算', () => {
+  function review(status, sufficient, version = evidenceVersion) {
+    return generation([row('调用失败', status, { variant: 'fail', sufficient })], {
+      direction: 'review',
+      conditions: {
+        ...conditions,
+        target: '审查树',
+        comparison: '同版',
+        roots: '独立根因',
+        evidenceVersion: version,
+      },
+    });
+  }
+  const diff = (a, b) => compare({ baseline: [a], candidate: [b] });
+  const hit = review('HIT');
+  const enough = review('LOCATED', true);
+  const kept = diff(hit, enough);
+  assert.deepEqual(kept.blockers, []);
+  assert.equal(kept.pairs[0].changes[0].status, '保持');
+  assert.match(kept.pairs[0].changes[0].reason, /HIT → LOCATED/);
+  assert.equal(kept.candidate.totals[0].completeEvidence.value, 0);
+  assert.equal(diff(enough, hit).pairs[0].changes[0].status, '保持');
+  for (const after of [review('LOCATED'), review('LOCATED', false), review('MISLOCATED', true)]) {
+    assert.equal(diff(hit, after).pairs[0].changes[0].status, '退步');
+    assert.equal(diff(enough, after).pairs[0].changes[0].status, '退步');
+  }
+  const old = 'project-evidence-v2.3';
+  assert.equal(
+    diff(review('HIT', undefined, old), review('LOCATED', true, old)).pairs[0].changes[0].status,
+    '退步',
+  );
+});
 
 test('三档检出分别计数，只和同次审查的合规及例外配对，证据退步不能抵消', () => {
   function review(repeat, status, control) {
@@ -228,6 +262,25 @@ test('等价条件按内容配对，新增可选项不阻断，必需位置消�
   assert.equal(missing.outcome.goalMet, false);
   assert.equal(missing.candidate.totals[0].missing, 1);
   assert.equal(missing.candidate.totals[0].determined.value, 0);
+});
+
+test('新判据中缺证不证明例外前提改变，已证实的前提差异仍不可比', () => {
+  function sample(status, condition, version = evidenceVersion) {
+    return generation([row('例外', status, { condition })], {
+      conditions: { ...conditions, evidenceVersion: version },
+    });
+  }
+  const status = (a, b) => compare({ baseline: [a], candidate: [b] }).pairs[0].changes[0].status;
+  const known = sample('EXEMPT', '受限协议');
+  const missing = sample('UNKNOWN');
+  assert.equal(status(known, missing), '未决');
+  assert.equal(status(missing, known), '未决');
+  assert.equal(status(known, sample('EXEMPT', '加载器要求')), '不可比');
+  const old = 'project-evidence-v2.3';
+  assert.equal(
+    status(sample('EXEMPT', '受限协议', old), sample('UNKNOWN', undefined, old)),
+    '不可比',
+  );
 });
 
 test('每对都匹配却在重复间换了判据时，保留各次计数且不能通过', () => {

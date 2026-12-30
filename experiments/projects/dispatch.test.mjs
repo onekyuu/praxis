@@ -2,6 +2,46 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { nextTask, firstGroupSize } from './dispatch.mjs';
 import { schedule } from './schedule.mjs';
+import { scoreDecision } from './decision.mjs';
+
+test('必要工作未证会阻止扩大发题，不影响原有源码判定', () => {
+  const { state, next } = fixture('baseline', 1);
+  const result = {
+    direction: 'generation',
+    expected: [],
+    rules: {},
+    rows: [],
+    process: { work: [{ status: 'UNKNOWN', reason: '写后未复查' }] },
+  };
+  state.scores[0] = scoreDecision(result, 'a');
+  assert.equal(next(), null);
+  assert.equal(state.scores[0].missing[0].reason, '写后未复查');
+  result.process.work[0].status = 'PASS';
+  assert.deepEqual(scoreDecision(result, 'b').missing, []);
+});
+
+test('按登记区分观察与必测，缺行也不能派发另一侧', () => {
+  const { plan, state, next } = fixture('baseline', 2);
+  const item = { rule: 'MOD-20', responsibility: '共享政策' };
+  const result = {
+    direction: 'generation',
+    rules: { 'MOD-20': '模块' },
+    expected: [item],
+    rows: [{ ...item, status: 'UNKNOWN' }],
+  };
+  state.ledger.entries = [
+    { position: 0, status: 'complete', role: plan.slots[0].direction },
+    { position: 0, status: 'complete', role: 'verification', ordinal: 0 },
+  ];
+  state.scores[0] = scoreDecision(result, 'a');
+  assert.equal(next(), null);
+  state.scores[0] = scoreDecision({ ...result, rows: [] }, 'b');
+  assert.equal(next(), null);
+  state.scores[0] = scoreDecision({ ...result, expected: [{ ...item, required: false }] }, 'c');
+  assert.equal(next().position, 1);
+  state.stop = { reason: '已终止' };
+  assert.equal(next(), null);
+});
 
 function fixture(purpose, concurrency, verification = 1) {
   const slots = schedule({ purpose, seed: '1a'.repeat(32), concurrency });

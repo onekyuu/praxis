@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
+import { evidenceVersion } from '../../projects/review-evidence.mjs';
 import { classify } from '../../tasks/review/match.mjs';
 import { cites, fingerprint, validSites } from './snapshot.mjs';
 
 const text = (value) => typeof value === 'string' && value.trim().length > 0;
-const explained = (row) =>
-  [row.cause, row.applicability, row.impact, row.counterevidence].every(text);
+const explanation = (row) => [row.cause, row.applicability, row.impact, row.counterevidence];
+const explained = (row) => explanation(row).every(text);
 const covers = (actual, required) => required.every((site) => actual.includes(site));
 
 function validateLocations({ root, locations, anchors = locations, equivalents = {} }, files) {
@@ -28,10 +29,9 @@ function validateLocations({ root, locations, anchors = locations, equivalents =
   }
 }
 
-export function scoreReview(
-  { target, comparison, roots, answer, checks = [], requireRefutation = true },
-  snapshot,
-) {
+export function scoreReview(input, snapshot) {
+  const { target, comparison, roots, answer, checks = [], requireRefutation = true } = input;
+  const current = input.evidenceVersion === evidenceVersion;
   assert(text(target) && target === snapshot.digest, '审查目标树不符');
   assert(text(comparison) && Array.isArray(roots) && roots.length, '缺少比较点或预设根因');
   const digest = fingerprint({ target, comparison, roots, answer });
@@ -47,15 +47,28 @@ export function scoreReview(
   const rows = [...registry.values()];
   const extras = new Map();
   const disputes = [];
-  const votes = collectVotes(checks, digest, answer);
+  const votes = collectVotes(checks, digest, answer, current);
   if (Array.isArray(answer)) {
     for (const [finding, original] of answer.entries()) {
-      const ballots = votes.map((session) => session.get(finding));
+      const opinions = votes.map((session) => session.get(finding));
+      const ballots = opinions.flat();
+      if (ballots.length > votes.length && ballots.every((v) => v?.verdict === 'match')) {
+        // 同一发现可分别支持多个根因，不能把一项判断复制给其他根因。
+        for (const root of new Set(ballots.map((v) => v.root))) {
+          assert(registry.has(root), '多根归属不明');
+          const matches = opinions.map((items) => items.find((v) => v.root === root));
+          if (verifyFinding(original, matches, snapshot.files, registry, current) === 'match')
+            registry.get(root).findings.push(finding);
+          else
+            disputes.push({ finding, roots: [root], manual: false, reason: '该根因缺少独立依据' });
+        }
+        continue;
+      }
       const [first] = ballots;
       const affected = new Set(
         ballots.flatMap((b) => [b?.root, b?.control]).filter((id) => registry.has(id)),
       );
-      const decision = verifyFinding(original, ballots, snapshot.files, registry);
+      const decision = verifyFinding(original, ballots, snapshot.files, registry, current);
       if (decision === 'unknown' || decision === 'conflict') {
         // 未能归属的发现可能属于任一预设责任，不能默认为无发现。
         if (!affected.size || ballots.includes(undefined))
@@ -101,6 +114,16 @@ export function scoreReview(
     }));
     row.status = classify(row.variant, row.reason ? null : confirmed);
     if (row.status === 'MISLOCATED' && confirmed.some((item) => item.core)) row.status = 'LOCATED';
+    if (current && row.status === 'LOCATED') {
+      // 同一条原答、同一根因的全部独立意见才可证明充分，完整引用的统计不变。
+      row.sufficient = row.findings.some(
+        (i, index) =>
+          confirmed[index].core &&
+          votes.every(
+            (session) => session.get(i).find((v) => v.root === row.root)?.sufficient === true,
+          ),
+      );
+    }
   }
   return {
     target,
@@ -114,7 +137,7 @@ export function scoreReview(
   };
 }
 
-function verifyFinding(original, ballots, files, registry) {
+function verifyFinding(original, ballots, files, registry, current) {
   const [first] = ballots;
   if (
     !first ||
@@ -125,13 +148,19 @@ function verifyFinding(original, ballots, files, registry) {
   )
     return 'unknown';
   for (const vote of ballots) {
-    if (
-      !vote ||
-      vote.verdict === 'unknown' ||
-      !explained(vote) ||
-      !validSites(vote.locations, files)
-    )
-      return 'unknown';
+    if (!vote || vote.verdict === 'unknown' || !explained(vote)) return 'unknown';
+    if (current && explanation(vote).every((v) => v === vote.verdict)) return 'unknown';
+    if (current && vote.verdict === 'match') {
+      if (!registry.has(vote.root) || !validSites(original.locations, files)) return 'unknown';
+      if (
+        vote.locations !== undefined &&
+        (!Array.isArray(vote.locations) ||
+          (vote.locations.length && !validSites(vote.locations, files)))
+      )
+        return 'unknown';
+      continue;
+    }
+    if (!validSites(vote.locations, files)) return 'unknown';
     // 每份意见先按自己指向的责任核实证据，缺证不交人工裁决。
     if (vote.verdict === 'match') {
       const root = registry.get(vote.root);
@@ -151,7 +180,7 @@ function verifyFinding(original, ballots, files, registry) {
   return first.verdict;
 }
 
-function collectVotes(checks, digest, answer) {
+function collectVotes(checks, digest, answer, current) {
   assert(Array.isArray(checks), '盲核须为数组');
   const sessions = new Set();
   return checks.map(({ session, source, digest: binding, judgments }) => {
@@ -160,19 +189,24 @@ function collectVotes(checks, digest, answer) {
     sessions.add(session);
     assert.equal(binding, digest, '盲核输入摘要不符');
     assert(Array.isArray(judgments), '盲核意见须为数组');
-    const votes = new Map();
-    for (const judgment of judgments) {
-      const { finding, verdict } = judgment;
+    const votes = Map.groupBy(judgments, (v) => v.finding);
+    for (const [finding, items] of votes) {
       assert(
         Array.isArray(answer) &&
           Number.isInteger(finding) &&
           finding >= 0 &&
-          finding < answer.length &&
-          !votes.has(finding),
-        '无效或重复原答索引',
+          finding < answer.length,
+        '无效原答索引',
       );
-      assert(['match', 'extra', 'unrelated', 'unknown'].includes(verdict), '未知盲核结论');
-      votes.set(finding, judgment);
+      for (const { verdict } of items)
+        assert(['match', 'extra', 'unrelated', 'unknown'].includes(verdict), '未知盲核结论');
+      if (items.length > 1)
+        assert(
+          current &&
+            items.every((v) => v.verdict === 'match') &&
+            new Set(items.map((v) => v.root)).size === items.length,
+          '重复原答索引或根因',
+        );
     }
     return votes;
   });

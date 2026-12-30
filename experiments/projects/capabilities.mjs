@@ -50,6 +50,7 @@ export function capabilities(controls) {
       samples: samples.length,
       observed: [...statuses].sort(),
       paired,
+      sides: Object.fromEntries([...seen].map(([rule, values]) => [rule, [...values].sort()])),
       supported: paired.length ? [...seen.keys()].sort() : [],
       unresolved: [...unresolved].sort(),
     };

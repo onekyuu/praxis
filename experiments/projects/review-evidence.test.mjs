@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { fingerprint } from '../evaluators/source/snapshot.mjs';
+import { batchJSON } from '../evaluators/source/batch.mjs';
+import { fingerprint, sha256 } from '../evaluators/source/snapshot.mjs';
 import { scoreReview } from '../evaluators/source/review-score.mjs';
 import { comparison, frozenMaterials, projects } from './inputs.mjs';
 import {
@@ -46,7 +47,7 @@ test('旧题版仅六处调整证据，整树、原分类与其他责任保持�
 });
 
 test('新旧题面、匿名复核包和三项责任分别绑定，原有对照类型不变', () => {
-  assert.equal(evidenceVersion, 'project-evidence-v2.3');
+  assert.equal(evidenceVersion, 'project-evidence-v2.4');
   const changed = [];
   for (const project of projects) {
     const input = frozenMaterials(project);
@@ -63,6 +64,18 @@ test('新旧题面、匿名复核包和三项责任分别绑定，原有对照�
     );
     const review = verificationPacket(project, input.review, roots, submission);
     const generation = verificationPacket(project, input.seed, generationTargets(project));
+    const prior = verificationPacket(
+      project,
+      input.review,
+      roots,
+      submission,
+      'project-evidence-v2.3',
+    );
+    assert.deepEqual(prior.tasks, review.tasks);
+    assert.equal(prior.requirements, input.requirements);
+    assert.doesNotMatch(prior.instructions, /无需复写/);
+    assert.match(review.instructions, /多个独立根因.*无需复写.*足以支持修复/);
+    assert(review.tasks.every((task) => !('exception' in task)));
     assert.equal(legacy.requirements, old.requirements);
     assert.equal(legacy.evidenceVersion, 'project-evidence-v2.2');
     assert(legacy.tasks.every((task) => !('scope' in task)));
@@ -90,6 +103,30 @@ test('新旧题面、匿名复核包和三项责任分别绑定，原有对照�
       assert.throws(() => verificationPacket(project, input.review, previous, submission), /责任/);
     }
     if (project === 'commerce-web') {
+      assert.equal(
+        sha256(batchJSON(legacy)),
+        '0b643d6d452623e6769509a41dc42bafb1111d0b735bddba9d9c91befd845243',
+      );
+      assert.equal(
+        sha256(batchJSON(prior)),
+        'ee2e89f63c8a5427c0d5b0144f549435b4c6ce127ea97e86ebb6832dcfe86a6e',
+      );
+      const oldGeneration = verificationPacket(
+        project,
+        input.seed,
+        generationTargets(project),
+        undefined,
+        'project-evidence-v2.3',
+      );
+      assert.equal(
+        sha256(batchJSON(oldGeneration)),
+        '705276ebe079c89788d5d5b308ce0c531ce8576981d22df2bc8f6ea8218166c5',
+      );
+      assert.match(
+        generation.tasks.find((task) => task.responsibility === '调价表单使用已有控件').exception,
+        /未提供/,
+      );
+      assert(!('exception' in generation.tasks.find((task) => task.rule === 'WR-02')));
       assert.match(generation.instructions, /导航提交/);
       assert.match(roots.find((r) => r.root === 'departed-cart').scope, /导航提交/);
       assert.throws(() => verificationPacket(project, old.review, roots, submission), /整树/);

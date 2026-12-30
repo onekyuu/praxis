@@ -6,11 +6,19 @@ import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { batchJSON, readBatch, readSeal } from '../evaluators/source/batch.mjs';
 import { fingerprint } from '../evaluators/source/snapshot.mjs';
-import { batchBudget, recordCharge } from './budget.mjs';
-import { checkpoint, processState, publish, status, taskDirectory } from './checkpoint.mjs';
-import { firstGroupSize, nextTask } from './dispatch.mjs';
+import { executionVersion, missingEvidence } from './decision.mjs';
+import { recordCharge } from './budget.mjs';
+import {
+  checkpoint,
+  checkDispatch,
+  processState,
+  publish,
+  status,
+  taskDirectory,
+} from './checkpoint.mjs';
+import { firstGroupSize, nextTask, pendingScores } from './dispatch.mjs';
 import { recheck, verifyRegistration } from './registration.mjs';
-import { batchReport, scorePosition } from './report.mjs';
+import { batchReport, pairStop, scorePosition } from './report.mjs';
 import { partialUsage } from './session.mjs';
 import { receipt } from './worker.mjs';
 
@@ -77,7 +85,7 @@ function firstGroupProof(plan, state, check) {
 async function acquire(dir, plan, { batch, mode, check }) {
   assert(
     ['--batch', '--resume'].includes(mode) &&
-      plan.execution === 'projects-v1' &&
+      plan.execution === executionVersion &&
       plan.batch === batch,
     '不是已登记的新格式批次',
   );
@@ -115,12 +123,10 @@ async function acquire(dir, plan, { batch, mode, check }) {
       '原调度器仍存活或身份不明，请查询状态',
     );
   }
-  if (state.phase === 'checking') {
-    assert(check, '请先核验首组原件、实收、隔离与费用');
-    firstGroupProof(plan, state, check);
-  } else assert(!check, '当前不接受首组核验凭据');
+  if (state.stop) state.phase = 'draining';
+  else stopForEvidence(state);
   if (state.phase !== 'draining') {
-    batchBudget(plan, readSeal(dir, 'authorization'), state.ledger);
+    state.authorization = checkDispatch(dir, plan, state);
     await recheck(dir, batch, plan);
     for (const row of state.ledger.entries)
       assert.deepEqual(receipt(dir, plan, row), row, '账本与原始用量不同');
@@ -130,8 +136,16 @@ async function acquire(dir, plan, { batch, mode, check }) {
         state.scores[key],
         '已归档评分变化',
       );
-    state.phase = 'running';
-    delete state.reason;
+    if (previous) checkPairs(dir, plan, state);
+    if (state.phase === 'checking') {
+      assert(check, '请先核验首组原件、实收、隔离与费用');
+      firstGroupProof(plan, state, check);
+    } else if (!state.stop) assert(!check, '当前不接受首组核验凭据');
+    if (!state.stop && state.phase !== 'pausing') {
+      checkDispatch(dir, plan, state);
+      state.phase = 'running';
+      delete state.reason;
+    }
   }
   state.owner = { pid: process.pid, id: process.argv[2] };
   publish(dir, state);
@@ -140,7 +154,7 @@ async function acquire(dir, plan, { batch, mode, check }) {
 
 function launch(dir, plan, state, batch, next) {
   verifyRegistration(dir, batch, plan);
-  batchBudget(plan, readSeal(dir, 'authorization'), state.ledger);
+  checkDispatch(dir, plan, state);
   assert(!fs.existsSync(taskDirectory(dir, next)), '已存在该位置的原件，不能重新发题');
   const task = { ...next, startedAt: now() };
   state.active.push(task);
@@ -165,9 +179,25 @@ function launch(dir, plan, state, batch, next) {
   }
 }
 
-function block(state, error) {
+function block(state, error, detail = {}) {
   state.phase = 'draining';
-  state.reason ??= error.message;
+  if (state.stop) return;
+  state.reason = error.message;
+  state.stop = {
+    at: now(),
+    reason: state.reason,
+    ...detail,
+    settled: state.ledger.entries.length,
+    active: state.active.map(({ position, role, ordinal }) => ({ position, role, ordinal })),
+    scored: Object.keys(state.scores).map(Number),
+  };
+}
+
+function stopForEvidence(state) {
+  const gap = missingEvidence(state.scores);
+  if (!gap) return;
+  const rules = gap.missing.map((row) => row.rule).join('、');
+  block(state, new Error('位置 ' + gap.position + ' 必测缺证 ' + rules), gap);
 }
 
 function collect(dir, plan, state, task) {
@@ -179,7 +209,18 @@ function collect(dir, plan, state, task) {
     if (worker === 'running' || worker === 'unknown') return;
     try {
       assert.equal(worker, 'exited', '工作进程身份不符');
-      recordCharge(state.ledger, receipt(dir, plan, task, true));
+      const marker = 'unissued-' + task.worker.id;
+      if (fs.existsSync(join(dir, marker + '.json'))) {
+        const proof = readSeal(dir, marker);
+        assert.deepEqual(proof.task, task, '未发出凭据不符');
+        const out = taskDirectory(dir, task);
+        assert(
+          !fs.existsSync(join(out, 'site.json')) && !fs.existsSync(join(out, 'events.jsonl')),
+          '未发出凭据与现场冲突',
+        );
+        if (fs.existsSync(out)) fs.renameSync(out, join(dir, marker));
+        if (proof.reason) block(state, new Error(proof.reason));
+      } else recordCharge(state.ledger, receipt(dir, plan, task, true));
     } catch (error) {
       if (error.code === 'SESSION_RUNNING') return;
       if (localFailure(error)) throw error;
@@ -205,7 +246,7 @@ function collect(dir, plan, state, task) {
   state.active.splice(state.active.indexOf(task), 1);
   if (state.phase !== 'draining') {
     try {
-      batchBudget(plan, readSeal(dir, 'authorization'), state.ledger);
+      checkDispatch(dir, plan, state);
     } catch (error) {
       block(state, error);
     }
@@ -213,13 +254,23 @@ function collect(dir, plan, state, task) {
   publish(dir, state);
 }
 
+function checkPairs(dir, plan, state, position) {
+  const result = pairStop(dir, plan, state, position);
+  if (result?.stop)
+    block(state, new Error(result.stop), position === undefined ? {} : { position });
+  else if (result?.pause) {
+    state.phase = 'pausing';
+    state.reason = result.pause;
+  }
+}
+
 async function scoreReady(dir, plan, state) {
-  const completed = state.ledger.entries.filter((row) => row.status === 'complete');
-  for (const [position, rows] of Map.groupBy(completed, (row) => row.position)) {
-    if (Object.hasOwn(state.scores, position) || rows.length !== 1 + plan.budget.verification)
-      continue;
+  for (const position of pendingScores(plan, state)) {
     state.scores[position] = await scorePosition(dir, plan, position);
+    stopForEvidence(state);
+    if (!state.stop) checkPairs(dir, plan, state, position);
     publish(dir, state);
+    if (state.stop) break;
   }
 }
 
@@ -235,9 +286,15 @@ async function supervise(dir, plan, state, batch) {
       state.phase = 'pausing';
       publish(dir, state);
     }
-    if (state.phase === 'running') {
+    if (state.phase === 'running' || state.phase === 'pausing') {
       try {
         await scoreReady(dir, plan, state);
+        if (state.stop) continue;
+        if (state.phase === 'pausing') {
+          if (!state.active.length) break;
+          await sleep(pollMs);
+          continue;
+        }
         // 接管的工作进程或原生会话仍可能有未结消耗，先对账再开放新派发。
         const recovering = state.active.some(({ worker }) => worker && !workers.has(worker.id));
         const next = recovering ? null : nextTask(plan, state);

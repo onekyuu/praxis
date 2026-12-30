@@ -1,17 +1,20 @@
 import assert from 'node:assert/strict';
 import { isDeepStrictEqual } from 'node:util';
 import { fingerprint } from '../evaluators/source/snapshot.mjs';
+import { executionVersion } from './decision.mjs';
 import { usageSummary } from '../evaluators/source/usage.mjs';
 
 const dimensions = ['tokens', 'uncachedInput', 'toolEvents', 'seconds'];
 const natural = (n) => Number.isSafeInteger(n) && n >= 0;
 const seconds = (n) => Number.isFinite(n) && n >= 0;
+const milliseconds = (value) => Math.round(value * 1000);
 
 function checkAmounts(values) {
   for (const field of dimensions) {
     assert((field === 'seconds' ? seconds : natural)(values?.[field]), field + ' 缺测或无效');
   }
   assert(values.uncachedInput <= values.tokens, '非缓存输入超过总量');
+  assert(milliseconds(values.seconds) / 1000 === values.seconds, '累计秒须按原生毫秒精度登记');
 }
 
 export function nextPosition(plan, authorization, ledger) {
@@ -28,7 +31,7 @@ export function nextPosition(plan, authorization, ledger) {
   return next;
 }
 
-export function batchBudget(plan, authorization, ledger) {
+export function batchBudget(plan, authorization, ledger, active = []) {
   const registration = fingerprint(plan);
   assert(
     authorization?.approved === true &&
@@ -37,8 +40,16 @@ export function batchBudget(plan, authorization, ledger) {
       authorization.evidence.trim(),
     '没有对应整轮授权',
   );
+  if (plan.execution === executionVersion) {
+    const { approved, registration: id, evidence } = authorization;
+    assert.deepEqual(
+      authorization,
+      { approved, registration: id, evidence },
+      '授权条件须统一绑定到登记',
+    );
+  }
   assert.equal(ledger.registration, registration, '账本与登记不符');
-  return checkBudget(plan, ledger);
+  return checkBudget(plan, ledger, active);
 }
 
 export function prepareBudget(plan) {
@@ -52,7 +63,9 @@ export function recordCharge({ entries }, row) {
   } else assert.equal(row.status, 'interrupted', '未识别的会话状态');
   const index = entries.findIndex(
     (entry) =>
-      entry.position === row.position && entry.role === row.role && entry.ordinal === row.ordinal,
+      entry.position === row.position &&
+      entry.role === row.role &&
+      (entry.ordinal ?? 0) === (row.ordinal ?? 0),
   );
   const prior = entries[index];
   if (isDeepStrictEqual(prior, row)) return false;
@@ -73,12 +86,14 @@ export function recordCharge({ entries }, row) {
   return true;
 }
 
-// 已发出但尚无回执的任务仍在未结位置中，不能再按活动进程数多预留一次。
-export function balances(plan, ledger) {
+// 在途下界只参与本次估算，结算前不进入账本。未发出的领取仍占原预留。
+export function balances(plan, ledger, active = []) {
   const { slots, budget } = plan;
   const { humanSeconds } = ledger;
   // 用冻结位置累加小数秒数，保持不同完工顺序下的预算判断一致。
-  const entries = ledger.entries.toSorted((a, b) => (a.position ?? -1) - (b.position ?? -1));
+  const entries = [...ledger.entries, ...active].sort(
+    (a, b) => (a.position ?? -1) - (b.position ?? -1),
+  );
   const { forecast, verification, calibration, setup } = budget;
   const pending = {
     generation: 0,
@@ -91,11 +106,22 @@ export function balances(plan, ledger) {
     assert(['generation', 'review'].includes(slot.direction), '受测方向错误');
     pending[slot.direction]++;
   }
+  const tasks = new Set();
+  const seen = new Set();
   for (const row of entries) {
     assert(
       typeof row.role === 'string' && Object.hasOwn(pending, row.role) && pending[row.role] > 0,
       '角色或次数超限',
     );
+    if (row.session) {
+      assert(!seen.has(row.session), '会话重复计费');
+      seen.add(row.session);
+    }
+    if (row.position != null) {
+      const key = [row.position, row.role, row.ordinal ?? 0].join('/');
+      assert(!tasks.has(key), '重复预留或结算');
+      tasks.add(key);
+    }
     pending[row.role]--;
   }
   const remaining = Object.entries(pending).filter(([, count]) => count);
@@ -126,10 +152,13 @@ export function balances(plan, ledger) {
       reserved[field] += Math.max(0, forecast[row.role][field] - (row[field] ?? 0));
     }
   }
+  // 原生调用按毫秒计时，避免相等的秒数在累加后被误判超限。
+  if (spent.seconds !== null) spent.seconds = milliseconds(spent.seconds) / 1000;
+  reserved.seconds = milliseconds(reserved.seconds) / 1000;
   return { spent, reserved, incomplete };
 }
 
-function checkBudget(plan, ledger) {
+function checkBudget(plan, ledger, active = []) {
   const { slots, budget } = plan;
   const { entries } = ledger;
   const { limits, verification, calibration, setup } = budget;
@@ -181,14 +210,28 @@ function checkBudget(plan, ledger) {
   }
   const totals = entries.length ? usageSummary([{ usage: entries }]) : null;
   assert(!totals?.gaps.length, '原始用量未决');
-  const { spent, reserved } = balances(plan, ledger);
+  for (const row of active) {
+    const slot = slots[row.position];
+    assert(slot && row.status === 'running' && !row.usageGap, '在途状态或用量不明');
+    if (row.role === 'verification')
+      assert(
+        subjects.has(row.position) && natural(row.ordinal) && row.ordinal < verification,
+        '在途复核未绑定',
+      );
+    else assert(row.role === slot.direction && row.ordinal === 0, '在途位置与角色不符');
+    for (const field of dimensions)
+      if (row[field] != null)
+        assert((field === 'seconds' ? seconds : natural)(row[field]), '在途用量无效');
+  }
+  const { spent, reserved } = balances(plan, ledger, active);
   assert(spent.sessions + reserved.sessions <= limits.sessions, '整轮会话超限');
   for (const field of dimensions) {
     assert(spent[field] <= limits[field], field + ' 已超支');
-    assert(
-      spent[field] + reserved[field] <= limits[field],
-      field + ' 不足以支付余下场次和待结复核',
-    );
+    const projected =
+      field === 'seconds'
+        ? (milliseconds(spent.seconds) + milliseconds(reserved.seconds)) / 1000
+        : spent[field] + reserved[field];
+    assert(projected <= limits[field], field + ' 不足以支付余下场次和待结复核');
   }
   const prepared = entries.filter((row) => ['calibration', 'setup'].includes(row.role));
   assert.equal(prepared.length, calibration + setup, '校准或环境准备账单未结');

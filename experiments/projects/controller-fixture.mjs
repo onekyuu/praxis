@@ -6,6 +6,10 @@ import { basename, dirname, join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { readSeal } from '../evaluators/source/batch.mjs';
 import { seal } from './checkpoint.mjs';
+import { scoreDecision } from './decision.mjs';
+export { verificationReferences } from './verification.mjs';
+// 此夹具只模拟领取和结算，没有封存的两侧源码。真实配对由 runner.test 覆盖。
+export function pairStop() {}
 
 registerHooks({
   resolve(name, context, next) {
@@ -35,11 +39,16 @@ export function sessionOptions(plan, slot, out) {
   return { plan, slot, out };
 }
 
-export async function runPosition({ plan, slot, out }) {
+export async function runPosition({ plan, slot, out, beforeInvoke }) {
   const dir = dirname(out);
   const key = basename(out);
   const role = key.startsWith('slot-') ? slot.direction : 'verification';
   fs.mkdirSync(out);
+  for (let i = 0; fs.existsSync(join(dir, 'prepare-' + key)); i++) {
+    assert(i < 1500, '等待模拟预检超时');
+    await sleep(20);
+  }
+  if (beforeInvoke && !beforeInvoke()) return;
   fs.appendFileSync(join(dir, 'calls'), key + '\n');
   for (let i = 0; fs.existsSync(join(dir, 'wait-' + key)); i++) {
     assert(i < 1500, '等待离线工作进程超时');
@@ -85,9 +94,27 @@ export function partialUsage(out) {
   return { session: basename(out), tokens: 7 };
 }
 
-export function scorePosition(dir, plan, position) {
+export async function scorePosition(dir, plan, position) {
   if (fs.existsSync(join(dir, 'offline-error')))
     throw Object.assign(new Error('评分暂时无法落盘'), { code: 'EIO' });
+  const score = join(dir, 'score-' + position);
+  if (fs.existsSync(join(dir, 'missing-' + position)) && !fs.existsSync(score)) {
+    const row = { rule: 'TEST-01', responsibility: '独立预期' };
+    fs.mkdirSync(score);
+    seal(score, 'results', {
+      direction: 'generation',
+      rules: { 'TEST-01': '测试' },
+      expected: [row],
+      rows: [{ ...row, status: 'UNKNOWN' }],
+    });
+    for (let i = 0; fs.existsSync(join(dir, 'hold-score')); i++) {
+      assert(i < 750, '等待评分发布超时');
+      await sleep(20);
+    }
+    if (fs.existsSync(join(dir, 'after-score')))
+      throw Object.assign(new Error('模拟评分后快照前中断'), { code: 'EIO' });
+  }
+  if (fs.existsSync(score)) return scoreDecision(readSeal(score, 'results'), 'offline');
   return { project: plan.slots[position].project, position };
 }
 

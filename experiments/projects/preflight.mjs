@@ -2,9 +2,9 @@ import assert from 'node:assert/strict';
 import { analyzer } from '../evaluators/source/batch.mjs';
 import { fingerprint } from '../evaluators/source/snapshot.mjs';
 import { indexProject, parserVersions } from '../evaluators/source/project.mjs';
-import { coverage } from './coverage.mjs';
-import { generationTargets } from './generation.mjs';
-import { evidenceVersion, reviewPositions, reviewRoots } from './review-evidence.mjs';
+import { coverage, requiredPositions } from './coverage.mjs';
+import { evidenceVersion } from './review-evidence.mjs';
+import { verificationReferences } from './verification.mjs';
 import { frozenMaterials, projects, subjects } from './inputs.mjs';
 import { loadCalibration, scoringCriteria } from './calibration.mjs';
 import { coveredRules, dimension } from './capabilities.mjs';
@@ -23,6 +23,17 @@ export async function preflight(calibration, scope = subjects) {
   const { rules } = coverage();
   const { groups, sessions } = loadCalibration(calibration);
   const supported = coveredRules(groups);
+  const calibrationByRule = Object.fromEntries(
+    groups.flatMap((group) =>
+      group.supported.map((rule) => [
+        rule,
+        {
+          paired: group.paired.includes(rule),
+          observed: group.sides[rule],
+        },
+      ]),
+    ),
+  );
   const inputs = {},
     parsers = {},
     checks = [];
@@ -45,10 +56,8 @@ export async function preflight(calibration, scope = subjects) {
       await check(input.review);
     }
     for (const { direction } of selected) {
-      const expected =
-        direction === 'generation'
-          ? generationTargets(project)
-          : reviewPositions(reviewRoots(project, input));
+      verificationReferences({ project, direction }, input.seed);
+      const expected = requiredPositions({ project, direction }, input);
       const requiredRules = [...new Set(expected.map((row) => row.rule))];
       const areas = [...new Set(requiredRules.map(dimension))];
       const conditional = [],
@@ -77,6 +86,10 @@ export async function preflight(calibration, scope = subjects) {
         requiredRules,
         areas,
         uncovered,
+        calibration: Object.fromEntries(
+          requiredRules.map((rule) => [rule, calibrationByRule[rule] ?? null]),
+        ),
+        gaps: direction === 'review' ? index.gaps : [],
         conditional,
         observations,
         processOnly,
