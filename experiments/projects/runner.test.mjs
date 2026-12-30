@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { randomInt } from 'node:crypto';
 import fs from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join, relative } from 'node:path';
 import test from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
@@ -12,16 +13,16 @@ import { fixture, readingFixture } from './offline-client.mjs';
 import { schedule } from './schedule.mjs';
 import { requiredPositions } from './coverage.mjs';
 
-function batchDirectory(t) {
+function batchDirectory(t, projects) {
   const batch = 'projects/' + randomInt(8000, 10000) + '-01-01-' + randomInt(100, 1000);
-  const dir = join(import.meta.dirname, '../runs', batch);
+  const dir = join(projects, '../runs', batch);
   fs.mkdirSync(join(dir, '..'), { recursive: true });
   fs.mkdirSync(dir, { mode: 0o700 });
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   return { batch, dir };
 }
 
-function offlineBatch(t, purpose, direction = 'review') {
+function offlineBatch(t, purpose, direction = 'review', projects = import.meta.dirname) {
   const { root, client, product, plugin, settings } = fixture(t);
   const candidate = join(root, 'candidate');
   fs.cpSync(client, candidate, { recursive: true });
@@ -81,11 +82,11 @@ function offlineBatch(t, purpose, direction = 'review') {
     };
     plan.decision.mode = 'decide';
   }
-  const { batch, dir } = batchDirectory(t);
+  const { batch, dir } = batchDirectory(t, projects);
   fs.writeFileSync(join(dir, 'plan.json'), JSON.stringify(plan));
   function cli(mode, ...args) {
     const result = spawnSync(process.execPath, ['run.mjs', mode, batch, ...args], {
-      cwd: import.meta.dirname,
+      cwd: projects,
       env: {
         PATH: root + ':' + process.env.PATH,
         CARGO_HOME: process.env.CARGO_HOME ?? join(process.env.HOME, '.cargo'),
@@ -107,9 +108,10 @@ function offlineBatch(t, purpose, direction = 'review') {
     const deadline = Date.now() + 45000;
     while (Date.now() < deadline) {
       const state = cli('--status');
-      if (state.phase === phase) return state;
+      if (state.phase === phase && (phase !== 'interrupted' || !state.owner)) return state;
       assert(
         state.phase === 'running' ||
+          (phase === 'interrupted' && state.phase === 'interrupted') ||
           (phase === 'stopped' && state.phase === 'draining') ||
           (phase === 'paused' && state.phase === 'pausing'),
         state.reason,
@@ -219,6 +221,112 @@ test('正式三版预检覆盖四个项目及两个方向，材料漂移时不�
   });
   assert.throws(() => cli('--batch'), /登记条件变化 inputs/);
   assert(!fs.existsSync(join(root, 'calls')));
+});
+
+test('正式 CLI 修复归档与评分后续行，冻结条件和已封存分数不能随实现改变', async (t) => {
+  const copy = fs.mkdtempSync(join(tmpdir(), 'repair-'));
+  t.after(() => fs.rmSync(copy, { recursive: true, force: true }));
+  const repo = join(import.meta.dirname, '../..');
+  for (const path of [
+    'package.json',
+    'docs',
+    'content',
+    'experiments/projects',
+    'experiments/native.mjs',
+    'experiments/evaluators',
+    'experiments/tasks/review/match.mjs',
+  ])
+    fs.cpSync(join(repo, path), join(copy, path), {
+      recursive: true,
+      filter: (path) => !path.endsWith('/target') && !path.endsWith('/node_modules'),
+    });
+  fs.symlinkSync(join(repo, 'node_modules'), join(copy, 'node_modules'));
+  const projects = join(copy, 'experiments/projects');
+  const { root, dir, cli, waitFor } = offlineBatch(t, 'tuning', 'review', projects);
+  const calls = () => fs.readFileSync(join(root, 'calls'), 'utf8').trim().split('\n').length;
+  function change(path, from, to) {
+    const file = join(projects, path);
+    const original = fs.readFileSync(file, 'utf8');
+    assert(original.includes(from));
+    fs.writeFileSync(file, original.replace(from, to));
+    return () => fs.writeFileSync(file, original);
+  }
+
+  const fixLaunch = change(
+    'controller.mjs',
+    'const child = fork(',
+    "throw new Error('工作进程未启动'); $&",
+  );
+  // 复现归档排除了 .git、核对现场却包含 .git 的错误。
+  const fixArchive = change('session.mjs', '.filter(({ file }) => isSourcePath(file))', '');
+  const fixScore = change(
+    '../evaluators/source/review-score.mjs',
+    'function scoreReview(input, snapshot) {',
+    "$& throw new Error('评分故障');",
+  );
+  const { registration } = cli('--prepare');
+  seal(dir, 'authorization', { approved: true, registration, evidence: '离线核对' });
+  const restore = change('controller.mjs', 'const pollMs = 150', 'const pollMs = 151');
+  assert.throws(() => cli('--batch'), /执行工具变化/);
+  restore();
+  cli('--batch');
+  const unissued = await waitFor('interrupted');
+  assert.match(unissued.reason, /工作进程未启动/);
+  assert.equal(unissued.spent.sessions, 0);
+  assert.equal(unissued.reserved.sessions, 4);
+  assert(!fs.existsSync(join(root, 'calls')));
+  fixLaunch();
+  cli('--resume');
+  const archive = await waitFor('interrupted');
+  assert.match(archive.reason, /交付与现场不符/);
+  assert.equal(archive.closed, false);
+  assert.equal(archive.active.length, 1);
+  assert.equal(archive.spent.tokens, 30);
+  const pending = cli('--report');
+  assert.equal(pending.lowerBound, true);
+  assert.equal(pending.usage.fresh.tokens, 30);
+  assert.equal(pending.progress.subjects.completed, 0);
+  assert.equal(calls(), 1);
+  fixArchive();
+  const restorePrompt = change('verification.mjs', '独立只读复核。', '另一题。');
+  assert.throws(() => cli('--resume'), /执行工具变化/);
+  restorePrompt();
+  cli('--resume');
+  const score = await waitFor('interrupted');
+  assert.match(score.reason, /评分故障/);
+  assert.notEqual(score.implementation, archive.implementation);
+  assert.equal(score.spent.tokens, 60);
+  assert.equal(score.reserved.sessions, 2);
+  assert.equal(calls(), 2);
+  const restoreCriteria = change('coverage.md', '#', '# ');
+  assert.throws(() => cli('--resume'), /登记条件变化 criteria/);
+  restoreCriteria();
+  const original = scan(join(dir, 'slot-0')).digest;
+  fixScore();
+  cli('--resume');
+  const first = await waitFor('checking');
+  assert.notEqual(first.implementation, score.implementation);
+  const check = () => cli('--resume', '--checked', first.firstGroup, '1', '已核对');
+  const restoreResult = change(
+    'report.mjs',
+    'conditions: { ...conditions,',
+    'conditions: { changed: true, ...conditions,',
+  );
+  assert.throws(check, /评分结果或依据已变化/);
+  restoreResult();
+  assert.throws(
+    () => cli('--resume', '--checked', first.firstGroup, '6', '已核对'),
+    /人工抽查超支/,
+  );
+  check();
+  await waitFor('complete');
+  const report = cli('--report');
+  assert.equal(report.registration, registration);
+  assert.equal(report.implementation, first.implementation);
+  assert.equal(report.usage.fresh.sessions, 4);
+  assert.equal(report.usage.fresh.tokens, 120);
+  assert.equal(scan(join(dir, 'slot-0')).digest, original);
+  assert.equal(calls(), 4);
 });
 
 test('项目 CLI 生成丢锁时保留制包失败原因，只结算已发出的生成会话', async (t) => {

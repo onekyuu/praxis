@@ -55,7 +55,15 @@ export function preflightVerification(options) {
 export function runVerification(options) {
   const { subject, plan, position, ordinal } = options;
   assert.equal(plan.settings.evidenceVersion, evidenceVersion, '旧版只允许核对原件');
-  const material = packetFor(subject, plan, position, ordinal);
+  let material;
+  try {
+    material = packetFor(subject, plan, position, ordinal);
+  } catch (error) {
+    // 冻结交付缺件或原答不符合格式，重做本地准备也不能补齐。
+    if (error instanceof assert.AssertionError || error instanceof SyntaxError)
+      error.invalidMaterial = true;
+    throw error;
+  }
   return runPosition(
     {
       ...options,

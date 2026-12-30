@@ -308,7 +308,15 @@ export function recoverSession(out) {
   }
   const binding = readJSON(out, 'binding.json');
   assert.equal(fingerprint(binding), site.binding, '现场登记变化');
-  const record = sealed?.record ?? archiveSession(out, site, binding);
+  let record = sealed?.record;
+  if (!sealed) {
+    try {
+      record = archiveSession(out, site, binding);
+    } catch (error) {
+      if (error.recoverable) error.recoverable = readJSON(out, 'exit.json').status === 0;
+      throw error;
+    }
+  }
   fs.rmSync(site.scratch, { recursive: true });
   return { binding, record };
 }
@@ -316,8 +324,13 @@ export function recoverSession(out) {
 // 只发布完整副本。若复制途中掉电，原现场和未发布副本均留在本地。
 function publishArchive(path, write) {
   const pending = path + '.pending-' + randomUUID();
-  write(pending);
-  fs.renameSync(pending, path);
+  try {
+    write(pending);
+    fs.renameSync(pending, path);
+  } catch (error) {
+    if (!(error instanceof assert.AssertionError)) error.recoverable = true;
+    throw error;
+  }
 }
 
 function saveJSON(out, name, value) {
@@ -347,7 +360,8 @@ function archiveSession(out, { home, work }, binding) {
     events: digest(inside(out, 'events.jsonl')),
   };
   const tracked = scan(work).inventory.filter(({ file }) => isSourcePath(file));
-  assert.equal(summary.source, fingerprint(tracked), '交付与现场不符');
+  if (summary.source !== fingerprint(tracked))
+    throw Object.assign(new Error('交付与现场不符'), { recoverable: status === 0 });
   if (fs.existsSync(join(out, 'answer.txt'))) summary.answer = digest(inside(out, 'answer.txt'));
   saveJSON(out, 'summary.json', summary);
   assert.equal(status, 0, status === 124 ? '会话超时' : '客户端异常');

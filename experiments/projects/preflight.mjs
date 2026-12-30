@@ -71,7 +71,10 @@ export async function preflight(scope = subjects) {
       });
     }
   }
-  const tools = analyzer({ scripts: scope.some(({ project }) => project.endsWith('-web')) });
+  const tools = analyzer({
+    scripts: scope.some(({ project }) => project.endsWith('-web')),
+    project: true,
+  });
   tools.stacks = Object.fromEntries(
     Object.entries(parsers).map(([project, info]) => [project, info.stacks]),
   );

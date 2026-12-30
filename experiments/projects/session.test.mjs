@@ -371,6 +371,7 @@ test('归档中断后复核原件，只补缺失归档，重复恢复不发题',
     return original(source, target, ...args);
   });
   assert.throws(() => runPosition(options), /模拟归档中断/);
+  assert.throws(() => recoverSession(options.out), { recoverable: true });
   interrupted.mock.restore();
   const site = retainedSite(t, options.out);
   const first = recoverSession(options.out);

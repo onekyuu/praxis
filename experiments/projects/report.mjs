@@ -8,7 +8,7 @@ import { indexProject, parserVersions } from '../evaluators/source/project.mjs';
 import { scoreReview } from '../evaluators/source/review-score.mjs';
 import { fingerprint, inside, scan, sha256 } from '../evaluators/source/snapshot.mjs';
 import { usageSummary } from '../evaluators/source/usage.mjs';
-import { seal, taskDirectory } from './checkpoint.mjs';
+import { inFlight, seal, taskDirectory } from './checkpoint.mjs';
 import { candidateDecision, missingEvidence, scoreDecision } from './decision.mjs';
 import { dimension, directionKey, eligibleRules, scoringCriteria } from './coverage.mjs';
 import { generationTargets } from './generation.mjs';
@@ -451,7 +451,8 @@ export async function batchReport(dir, plan, state) {
   const { entries, humanSeconds } = state.ledger;
   assert.equal(state.ledger.registration, registration, '账本与登记不符');
   const legacy = state.phase === 'legacy';
-  const usage = usageSummary([{ usage: entries }]);
+  const pending = state.active?.length ? inFlight(dir, state) : [];
+  const usage = usageSummary([{ usage: [...entries, ...pending] }]);
   const blockers = [...usage.gaps];
   const samples = new Map();
   const verified = [];
@@ -526,6 +527,7 @@ export async function batchReport(dir, plan, state) {
       }));
   return {
     registration,
+    implementation: state.implementation,
     phase: state.phase,
     ...(plan.decision && {
       decision: {
@@ -557,7 +559,7 @@ export async function batchReport(dir, plan, state) {
     sessionSeconds: usage.fresh.seconds,
     humanSeconds: plan.decision && !state.ledger.check && !humanSeconds ? null : humanSeconds,
     usage,
-    lowerBound: interrupted.length > 0 || usage.gaps.length > 0,
+    lowerBound: pending.length > 0 || interrupted.length > 0 || usage.gaps.length > 0,
     interrupted,
     verified,
     contrasts,

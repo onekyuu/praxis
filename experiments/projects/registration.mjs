@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { command, independentInput } from '../native.mjs';
-import { readSeal } from '../evaluators/source/batch.mjs';
+import { projectScorers, readSeal } from '../evaluators/source/batch.mjs';
 import { fingerprint, inside, sha256 } from '../evaluators/source/snapshot.mjs';
 import { checkProducts, preflight } from './preflight.mjs';
 import { subjects } from './inputs.mjs';
@@ -29,6 +29,13 @@ export async function inspectScope(plan, slots) {
 }
 
 function tools() {
+  const implementation = [
+    'controller.mjs',
+    'worker.mjs',
+    'session.mjs',
+    'report.mjs',
+    ...projectScorers.map((file) => '../evaluators/source/' + file),
+  ];
   const files = [
     '../native.mjs',
     '../evaluators/process/event-evidence.mjs',
@@ -42,8 +49,11 @@ function tools() {
       )
       .sort(),
   ];
+  const identity = (names) =>
+    fingerprint(names.map((file) => [file, digest(join(import.meta.dirname, file))]));
   return {
-    runner: fingerprint(files.map((file) => [file, digest(join(import.meta.dirname, file))])),
+    runner: identity(files.filter((file) => !implementation.includes(file))),
+    implementation: identity(implementation),
     git: command('git', ['--version']),
     timeout: digest('/usr/bin/timeout'),
     hookVerifier: digest(join(dirname(binary('praxis')), 'hosts/codex-hook-status.js')),
@@ -145,7 +155,7 @@ export async function prepare(dir, batch) {
   };
 }
 
-export function verifyRegistration(dir, batch, plan) {
+export function verifyRegistration(dir, batch, plan, { implementation, mode }) {
   assert.equal(plan.execution, executionVersion, '旧格式批次只能核验与另存报告');
   assert(
     !Object.hasOwn(plan, 'reuse') && !Object.hasOwn(plan, 'handoff'),
@@ -156,14 +166,26 @@ export function verifyRegistration(dir, batch, plan) {
   assert.deepEqual(readSeal(dir, 'registration'), plan, '登记已更改');
   assert(Array.isArray(plan.slots), '缺少冻结排程');
   schedule(plan);
-  assert.deepEqual(plan.settings.tools, tools(), '执行工具变化');
+  const current = tools();
+  const original = plan.settings.tools;
+  assert.deepEqual(
+    { ...current, implementation: original.implementation },
+    original,
+    '执行工具变化',
+  );
+  if (mode !== '--resume' && current.implementation !== (implementation ?? original.implementation))
+    throw Object.assign(new Error('执行工具变化，首次启动须使用登记版本，已启动批次须显式恢复'), {
+      recoverable: true,
+    });
+  return current.implementation;
 }
 
-export async function recheck(dir, batch, plan) {
-  verifyRegistration(dir, batch, plan);
+export async function recheck(dir, batch, plan, mode) {
+  const implementation = verifyRegistration(dir, batch, plan, { mode });
   const result = await inspectScope(plan, plan.slots);
   assert.deepEqual(plan.coverage, result.checks, '登记责任范围变化');
   for (const key of ['inputs', 'criteria', 'analyzer', 'evidenceVersion'])
     assert.deepEqual(plan.settings[key], result[key], '登记条件变化 ' + key);
   await inspectEnvironment(dir, plan);
+  return implementation;
 }

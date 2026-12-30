@@ -40,19 +40,16 @@ if (import.meta.main && process.send) {
     try {
       const dir = readBatch(batch);
       const plan = readSeal(dir, 'registration');
-      verifyRegistration(dir, batch, plan);
       const state = checkpoint(dir, plan);
       const task = state.active.find(
         ({ worker }) => worker?.pid === process.pid && worker.id === process.argv[2],
       );
       assert(task, '没有当前工作进程的派发凭据');
       const { position, role, ordinal } = task;
-      const options = sessionOptions(plan, plan.slots[position], taskDirectory(dir, task));
       const unissued = 'unissued-' + task.worker.id;
       let preparing = true;
       // 隔离环境准备期间可能已经停派。仅调用前的凭证可证明未发出。
-      options.beforeInvoke = () => {
-        preparing = false;
+      const beforeInvoke = () => {
         const current = checkpoint(dir, plan);
         assert(
           current.active.some(
@@ -71,20 +68,30 @@ if (import.meta.main && process.send) {
           current.owner &&
           !pendingScores(plan, current).length &&
           !fs.existsSync(join(dir, 'pause-' + current.owner.id))
-        )
+        ) {
+          assert.equal(current.implementation, state.implementation, '执行工具变化');
+          preparing = false;
           return true;
+        }
         seal(dir, unissued, { task });
         return false;
       };
-      if (role === 'verification') {
-        try {
+      try {
+        verifyRegistration(dir, batch, plan, { implementation: state.implementation });
+        const options = sessionOptions(plan, plan.slots[position], taskDirectory(dir, task));
+        options.beforeInvoke = beforeInvoke;
+        if (role === 'verification') {
           const subject = inside(dir, 'slot-' + position);
           await runVerification({ ...options, subject, ordinal, position });
-        } catch (error) {
-          if (!preparing) throw error;
-          seal(dir, unissued, { task, reason: error.message || '复核准备失败' });
-        }
-      } else await runPosition(options);
+        } else await runPosition(options);
+      } catch (error) {
+        if (!preparing) throw error;
+        seal(dir, unissued, {
+          task,
+          reason: error.message || '调用准备失败',
+          recoverable: !error.invalidMaterial,
+        });
+      }
     } catch (error) {
       console.error(error.message);
       process.exitCode = 2;

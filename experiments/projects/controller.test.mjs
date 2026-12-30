@@ -144,6 +144,60 @@ test('调度器退出后接管存活任务，补归档和评分不重发', async
   assert.equal(calls().length, 4);
 });
 
+test('受测与复核准备失败只暂停，修好后只补尚未发出的任务', async (t) => {
+  const { file, cli, calls, waitFor } = fixture(t);
+  const expected = ['slot-0', 'verification-0-0', 'slot-1', 'verification-1-0'];
+  for (const key of expected.slice(0, 2)) fs.writeFileSync(file('broken-' + key), '');
+  for (const [i, key] of expected.slice(0, 2).entries()) {
+    await cli(i ? '--resume' : '--batch');
+    const state = await waitFor((s) => s.phase === 'interrupted' && !s.owner);
+    assert.equal(state.stop, undefined);
+    assert.match(state.reason, /本地准备失败/);
+    assert.deepEqual(calls(), expected.slice(0, i));
+    assert.equal(state.ledger.entries.length, i);
+    assert.equal(state.active.length, 0);
+    fs.unlinkSync(file('broken-' + key));
+  }
+  await cli('--resume');
+  const first = await waitFor((s) => s.phase === 'checking');
+  assert.deepEqual(calls(), expected);
+  assert.deepEqual(
+    first.ledger.entries.map((row) => row.session),
+    expected,
+  );
+});
+
+test('归档和评分先后出错，反复恢复只处理本地步骤，不重调或重记账', async (t) => {
+  const { cli, file, calls, waitFor } = fixture(t);
+  for (const flag of ['recover-verification-0-0', 'archive-verification-0-0', 'broken-score'])
+    fs.writeFileSync(file(flag), '');
+  const pair = ['slot-0', 'verification-0-0'];
+  for (const mode of ['--batch', '--resume']) {
+    await cli(mode);
+    const state = await waitFor((s) => s.phase === 'interrupted' && !s.owner);
+    assert.match(state.reason, /归档失败/);
+    assert.equal(state.active.length, 1);
+    assert.equal(state.ledger.entries.length, 1);
+    assert.deepEqual(calls(), pair);
+  }
+  fs.unlinkSync(file('archive-verification-0-0'));
+  await cli('--resume');
+  const settled = await waitFor((s) => s.phase === 'interrupted' && !s.owner);
+  assert.match(settled.reason, /评分器异常/);
+  assert.equal(settled.active.length, 0);
+  assert.deepEqual(
+    settled.ledger.entries.map((row) => row.session),
+    pair,
+  );
+  assert.deepEqual(calls(), pair);
+  fs.unlinkSync(file('broken-score'));
+  await cli('--resume');
+  const first = await waitFor((s) => s.phase === 'checking');
+  assert.deepEqual(calls(), [...pair, 'slot-1', 'verification-1-0']);
+  assert.deepEqual(first.ledger.entries.slice(0, 2), settled.ledger.entries);
+  assert.equal(first.ledger.entries.length, 4);
+});
+
 test('会话中途退出保留真实下界，已停止的登记拒绝恢复', async (t) => {
   const { file, cli, calls, waitFor } = fixture(t);
   fs.writeFileSync(file('fail-verification-0-0'), '');
@@ -230,6 +284,33 @@ test('并发超支后停止派发，已启动的另一场必须结算', async (t
   assert.equal(calls().length, 6);
   assert.equal(status(dir, plan, final).spent.tokens, 6101);
   assert.match(final.reason, /超支/);
+});
+
+test('一场待补归档时另一场超支，永久停止优先，保留双方费用', async (t) => {
+  const { cli, plan, file, waitFor, calls } = fixture(t, 'baseline', 2);
+  await cli('--batch');
+  const first = await waitFor((s) => s.phase === 'checking');
+  const other = plan.slots.findIndex((slot, i) => i > 2 && slot.project !== plan.slots[2].project);
+  for (const flag of [
+    'wait-slot-2',
+    'recover-slot-2',
+    'archive-slot-2',
+    'wait-slot-' + other,
+    'over-slot-' + other,
+  ])
+    fs.writeFileSync(file(flag), '');
+  await cli('--resume', '--checked', first.firstGroup, '1', '已核对');
+  await waitFor(() => calls().length === 6);
+  fs.unlinkSync(file('wait-slot-2'));
+  await waitFor((s) => s.phase === 'interrupted' && s.active.length === 2);
+  fs.unlinkSync(file('wait-slot-' + other));
+  const final = await waitFor((s) => s.phase === 'stopped');
+  assert.match(final.stop.reason, /超支/);
+  assert.equal(final.ledger.entries.length, 6);
+  assert.equal(final.ledger.entries.find((row) => row.position === 2).tokens, 7);
+  assert.equal(final.active.length, 0);
+  await assert.rejects(cli('--resume'), /未终结/);
+  assert.equal(calls().length, 6);
 });
 
 test('评分已写出而快照未发布，恢复重建必测停止，不重发或重复收费', async (t) => {
